@@ -2,19 +2,18 @@
 
 #include "Gameplay/FRDebugTeleportSubsystem.h"
 #include "Gameplay/FRDebugTeleportPoint.h"
+#include "Gameplay/FRRunSubsystem.h"
+#include "Character/FRRunnerCharacter.h"
 #include "Core/FRLogChannels.h"
-#include "Animation/AnimInstance.h"
-#include "Components/CapsuleComponent.h"
-#include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
-#include "GameFramework/Character.h"
-#include "GameFramework/CharacterMovementComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 
 namespace FRDebugTeleport
 {
 	constexpr float MessageDuration = 2.f;
-	constexpr float ExtraHeight = 2.f;
+	/** 샘플 캐릭터처럼 FreeRunner 캐릭터가 아닌 폰을 옮길 때 띄우는 높이 (캡슐 반높이 정도). */
+	constexpr float FallbackHeight = 100.f;
 }
 
 bool UFRDebugTeleportSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -67,28 +66,23 @@ bool UFRDebugTeleportSubsystem::TeleportToSlot(APlayerController* Controller, in
 	}
 
 	const FRotator Rotation(0.f, Point->GetActorRotation().Yaw, 0.f);
-	FVector Location = Point->GetActorLocation();
 
-	if (ACharacter* Character = Cast<ACharacter>(Pawn))
+	if (AFRRunnerCharacter* Runner = Cast<AFRRunnerCharacter>(Pawn))
 	{
-		// Traversal 몽타주 도중에 옮기면 이동 모드가 Flying으로 남으므로 동작을 먼저 끊는다.
-		if (USkeletalMeshComponent* Mesh = Character->GetMesh())
-		{
-			if (UAnimInstance* AnimInstance = Mesh->GetAnimInstance())
-			{
-				AnimInstance->StopAllMontages(0.f);
-			}
-		}
-		if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
-		{
-			Movement->StopMovementImmediately();
-			Movement->SetMovementMode(MOVE_Falling);
-		}
-		Location.Z += Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + FRDebugTeleport::ExtraHeight;
+		Runner->ResetForRespawn(FTransform(Rotation, Point->GetActorLocation()));
+	}
+	else
+	{
+		// FreeRunner 캐릭터가 아닌 폰(샘플 캐릭터 등)은 위치만 옮긴다.
+		Pawn->TeleportTo(Point->GetActorLocation() + FVector(0.f, 0.f, FRDebugTeleport::FallbackHeight), Rotation, false, true);
+		Controller->SetControlRotation(Rotation);
 	}
 
-	Pawn->TeleportTo(Location, Rotation, false, true);
-	Controller->SetControlRotation(Rotation);
+	// 디버그 이동을 쓴 판은 기록에 남기지 않는다.
+	if (UFRRunSubsystem* Run = GetWorld()->GetSubsystem<UFRRunSubsystem>())
+	{
+		Run->NotifyDebugTeleportUsed();
+	}
 
 	UE_LOG(LogFRGameplay, Log, TEXT("디버그 순간이동: [%d] %s"), SlotIndex, *Point->Label);
 	if (GEngine)

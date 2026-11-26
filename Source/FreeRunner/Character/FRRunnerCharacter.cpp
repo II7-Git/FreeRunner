@@ -2,6 +2,18 @@
 
 #include "Character/FRRunnerCharacter.h"
 #include "Movement/FRCharacterMovementComponent.h"
+#include "Gameplay/FRRunSubsystem.h"
+#include "Animation/AnimInstance.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Controller.h"
+
+namespace FRRunnerCharacter
+{
+	/** 리스폰 위치에서 바닥에 끼지 않도록 띄우는 높이. */
+	constexpr float RespawnLift = 2.f;
+}
 
 AFRRunnerCharacter::AFRRunnerCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UFRCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
@@ -12,4 +24,56 @@ AFRRunnerCharacter::AFRRunnerCharacter(const FObjectInitializer& ObjectInitializ
 UFRCharacterMovementComponent* AFRRunnerCharacter::GetFRMovementComponent() const
 {
 	return CastChecked<UFRCharacterMovementComponent>(GetCharacterMovement());
+}
+
+void AFRRunnerCharacter::ResetForRespawn(const FTransform& FeetTransform)
+{
+	// Traversal 몽타주 도중에 옮기면 이동 모드가 Flying으로 남으므로 동작을 먼저 끊는다.
+	if (USkeletalMeshComponent* SkeletalMesh = GetMesh())
+	{
+		if (UAnimInstance* AnimInstance = SkeletalMesh->GetAnimInstance())
+		{
+			AnimInstance->StopAllMontages(0.f);
+		}
+	}
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+		Movement->SetMovementMode(MOVE_Falling);
+	}
+
+	const FRotator Rotation(0.f, FeetTransform.Rotator().Yaw, 0.f);
+	FVector Location = FeetTransform.GetLocation();
+	Location.Z += GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + FRRunnerCharacter::RespawnLift;
+
+	TeleportTo(Location, Rotation, false, true);
+	if (AController* OwnerController = GetController())
+	{
+		OwnerController->SetControlRotation(Rotation);
+	}
+}
+
+void AFRRunnerCharacter::FellOutOfWorld(const UDamageType& DmgType)
+{
+	if (UFRRunSubsystem* Run = GetWorld()->GetSubsystem<UFRRunSubsystem>())
+	{
+		Run->NotifyFell(this);
+		return;
+	}
+	Super::FellOutOfWorld(DmgType);
+}
+
+void AFRRunnerCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
+{
+	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
+
+	// 착지와 Traversal 종료 모두 Walking으로 바뀌므로 여기서 한 번에 처리한다.
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (Movement && Movement->MovementMode == MOVE_Walking)
+	{
+		if (UFRRunSubsystem* Run = GetWorld()->GetSubsystem<UFRRunSubsystem>())
+		{
+			Run->NotifyPawnGrounded(this);
+		}
+	}
 }

@@ -15,3 +15,70 @@ enum class EFRCustomMovementMode : uint8
 	None	UMETA(DisplayName = "None"),
 	Slide	UMETA(DisplayName = "Slide"),
 };
+
+/** 한 판(런)의 진행 상태. */
+UENUM(BlueprintType)
+enum class EFRRunState : uint8
+{
+	/** 출발 옥상에서 대기 중. 출발 영역을 벗어나면 Running이 된다. */
+	Ready		UMETA(DisplayName = "Ready"),
+	Running		UMETA(DisplayName = "Running"),
+	/** 도착 옥상에 섰다. 재시작 전까지 낙하·획득을 무시한다. */
+	Finished	UMETA(DisplayName = "Finished"),
+};
+
+/** 옥상 영역의 역할. */
+UENUM(BlueprintType)
+enum class EFRRooftopRole : uint8
+{
+	Normal	UMETA(DisplayName = "Normal"),
+	Start	UMETA(DisplayName = "Start"),
+	Goal	UMETA(DisplayName = "Goal"),
+};
+
+/** 기록 한 건. 저장 파일과 결과 화면에서 같이 쓴다. */
+USTRUCT(BlueprintType)
+struct FFRRunRecord
+{
+	GENERATED_BODY()
+
+	/** 최종 기록 = 주행 시간 + 패널티 - 보너스 (초) */
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
+	float TotalTime = 0.f;
+
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
+	float RunTime = 0.f;
+
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
+	int32 FallCount = 0;
+
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
+	float PenaltyTime = 0.f;
+
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
+	int32 BonusCount = 0;
+
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
+	float BonusTime = 0.f;
+
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
+	FDateTime Date;
+};
+
+/** 완료한 판의 결과. */
+USTRUCT(BlueprintType)
+struct FFRRunResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "FreeRunner|Run")
+	FFRRunRecord Record;
+
+	/** 코스 기록 중 순위 (1부터). 저장하지 않았거나 10위 밖이면 0. */
+	UPROPERTY(BlueprintReadOnly, Category = "FreeRunner|Run")
+	int32 Rank = 0;
+
+	/** 디버그 순간이동을 써서 기록에 저장하지 않은 판인지. */
+	UPROPERTY(BlueprintReadOnly, Category = "FreeRunner|Run")
+	bool bDebugRun = false;
+};
