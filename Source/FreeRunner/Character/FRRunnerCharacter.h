@@ -36,6 +36,26 @@ public:
 	/** 월드 KillZ 아래로 떨어지면 액터를 지우는 대신 낙하로 처리해 리스폰한다. */
 	virtual void FellOutOfWorld(const UDamageType& DmgType) override;
 
+	/**
+	 * 샘플 BP는 Traversal이 안 될 때만 Jump를 부른다.
+	 * 그때 앞에 2~3.5m 벽이 있으면 일반 점프 대신 벽 차고 오르기를 시작한다.
+	 */
+	virtual void Jump() override;
+
 protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode = 0) override;
+
+	/**
+	 * 샘플 Traversal(AC_TraversalLogic의 TryTraversalAction)을 한 번 시도한다. BP_FRRunner가 구현한다.
+	 * 벽 차고 오르기로 손이 가장자리에 닿았을 때 잡기·올라서기 동작으로 넘기는 데 쓴다.
+	 */
+	UFUNCTION(BlueprintImplementableEvent, Category = "FreeRunner|Character")
+	void RequestSampleTraversal();
+
+private:
+	void HandleWallRunUpReachedLedge();
+
+	FDelegateHandle WallRunUpLedgeHandle;
 };

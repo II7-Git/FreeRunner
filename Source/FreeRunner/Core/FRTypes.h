@@ -14,6 +14,8 @@ enum class EFRCustomMovementMode : uint8
 {
 	None	UMETA(DisplayName = "None"),
 	Slide	UMETA(DisplayName = "Slide"),
+	/** 벽을 차고 위로 올라가 가장자리를 잡으러 가는 짧은 구간. */
+	WallRunUp	UMETA(DisplayName = "Wall Run Up"),
 };
 
 /** 한 판(런)의 진행 상태. */

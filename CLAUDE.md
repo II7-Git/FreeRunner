@@ -130,6 +130,8 @@ UE 5.9의 최신 기능을 적극 활용하고, 실행 성능(CPU/메모리)을 
   - **세로로 긴 블록에서는 동작하지 않는다.** 건물은 본체 `LevelBlock` + 상단 200cm `LevelBlock_Traversable` 캡으로 나눠 만든다. (`L_FR_Rooftops` 참고)
   - 측정값(CMC, 달리기 500/질주 650~700): 얇은 벽 75~125cm 허들, 150cm 이상 통과 불가 / 블록 100~150cm 맨틀, 200cm 높은 벽 오르기, 250cm 이상 불가 / 깊이 59cm 미만 허들, 59cm 이상 맨틀 / **Vault는 장애물 뒤에 바닥이 없을 때만**(옥상 끝 난간 등) 선택된다 (`CHT_TraversalMontages_CMC`: 앞·뒤 가장자리 있음 + `HasBackFloor` 거짓 + 깊이 59cm 미만) / 평지 갭: 달리기 5m, 질주 7m
   - **파이프·빔(`BP_FRPipe`)**: 길이 방향 끝으로 다가가면 폭 20cm까지 맨틀로 올라타고 위를 걸어 건넌다(허공 위 14m 확인). 옆에서 다가가면 허들. 바닥에 놓인 45cm 이하 파이프는 맨틀 없이 계단처럼 올라선다. 액터 스케일 X=길이, Y=폭, Z=높이(cm/100), 기준점은 모서리.
+  - **벽 차고 오르기 (`UFRCharacterMovementComponent` WallRunUp)**: 샘플 점프 입력이 Traversal에 실패해 `ACharacter::Jump`를 부를 때 끼어든다. 발 기준 200~350cm 벽(가장자리는 `LevelBlock_Traversable`), 수평 속도 400 이상, 벽까지 150cm 이내. 손이 가장자리에 닿으면 `BP_FRRunner`의 `RequestSampleTraversal` 이벤트로 샘플 잡기(`Catch_Cliff`)에 넘긴다. 400cm 벽은 일반 점프. 측정용 `WALL GYM`(키 9).
+  - **BP 그래프 수정 시 주의:** `BlueprintDslToolset.Write`로 기존 그래프에 항목을 추가하면 다른 항목의 코멘트 박스가 사라진다(2026-11-27 확인). 기존 그래프에는 `BlueprintToolset`의 노드 단위 도구(AddEvent/CreateNode/ConnectPins)를 쓰고, 샘플 BP 복제본의 노드는 `declaringClass`를 복제본 클래스로 지정한다.
   - 테스트에서 Traversal 몽타주 도중 캐릭터를 순간이동시키면 이동 모드가 Flying으로 남는다. 테스트 스크립트에서는 몽타주를 멈추고 이동 모드를 초기화한 뒤 옮긴다.
 - **코스 맵 필수 구성 (게임 루프):** 옥상마다 `AFRRooftopZone`(옥상 위 박스 + 리스폰 화살표, Start 1개·Goal 1개), 거리 위에 `AFRFallVolume`, 월드 KillZ 설정. 점수 오브젝트는 `AFRTimeBonusPickup`. GameMode는 `GM_FR`(기본 Pawn `BP_FRRunner`, PC `PC_FR`, HUD `AFRDebugHUD`).
   - 맵 테스트용으로 기록이 저장되면(`Saved/SaveGames/FreeRunnerRecords.sav`) 테스트 후 지운다.

@@ -8,6 +8,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
+#include "TimerManager.h"
 
 namespace FRRunnerCharacter
 {
@@ -26,8 +27,43 @@ UFRCharacterMovementComponent* AFRRunnerCharacter::GetFRMovementComponent() cons
 	return CastChecked<UFRCharacterMovementComponent>(GetCharacterMovement());
 }
 
+void AFRRunnerCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	WallRunUpLedgeHandle = GetFRMovementComponent()->OnWallRunUpReachedLedge.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpReachedLedge);
+}
+
+void AFRRunnerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UFRCharacterMovementComponent* Movement = Cast<UFRCharacterMovementComponent>(GetCharacterMovement()))
+	{
+		Movement->OnWallRunUpReachedLedge.Remove(WallRunUpLedgeHandle);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void AFRRunnerCharacter::Jump()
+{
+	if (GetFRMovementComponent()->TryStartWallRunUp())
+	{
+		return;
+	}
+	Super::Jump();
+}
+
+void AFRRunnerCharacter::HandleWallRunUpReachedLedge()
+{
+	// 이동 컴포넌트 갱신 도중이므로, 샘플 Traversal(몽타주·이동 모드 변경)은 다음 틱에 요청한다.
+	GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		RequestSampleTraversal();
+	}));
+}
+
 void AFRRunnerCharacter::ResetForRespawn(const FTransform& FeetTransform)
 {
+	GetFRMovementComponent()->CancelWallRunUp();
+
 	// Traversal 몽타주 도중에 옮기면 이동 모드가 Flying으로 남으므로 동작을 먼저 끊는다.
 	if (USkeletalMeshComponent* SkeletalMesh = GetMesh())
 	{
