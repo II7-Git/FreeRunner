@@ -6,8 +6,8 @@
 *.cmd text eol=crlf
 
 # 언리얼 에셋과 바이너리 원본은 Git LFS로 저장한다 (CLAUDE.md 3장)
-*.uasset filter=lfs diff=lfs merge=lfs -text lockable
-*.umap filter=lfs diff=lfs merge=lfs -text lockable
+*.uasset filter=lfs diff=lfs merge=lfs -text
+*.umap filter=lfs diff=lfs merge=lfs -text
 *.fbx filter=lfs diff=lfs merge=lfs -text
 *.png filter=lfs diff=lfs merge=lfs -text
 *.tga filter=lfs diff=lfs merge=lfs -text
