@@ -85,15 +85,31 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
 	float WallRunUpMontageBlendOut = 0.2f;
 
-	/** 벽 달리기 중 반복 재생할 몽타주. 벽이 왼쪽에 있을 때 / 오른쪽에 있을 때. 루프 구간을 몽타주에서 설정한다. */
+	/** 벽 달리기 중 재생할 몽타주. 벽이 왼쪽에 있을 때 / 오른쪽에 있을 때. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun")
 	TObjectPtr<UAnimMontage> WallRunLeftMontage;
 
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun")
 	TObjectPtr<UAnimMontage> WallRunRightMontage;
 
+	/** 켜면 몽타주의 첫 구간을 벽 달리기가 끝날 때까지 반복한다. 한 걸음 주기짜리 반복 몽타주에 쓴다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun")
+	bool bLoopWallRunMontage = false;
+
+	/** 고정 재생 속도. WallRunAnimReferenceSpeed가 0일 때만 쓴다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0.1"))
 	float WallRunMontagePlayRate = 1.f;
+
+	/**
+	 * 몽타주를 1배속으로 재생할 때 디딤 발이 몸에 대해 뒤로 가는 속도 (cm/s). 0이면 고정 재생 속도를 쓴다.
+	 * 재생 속도 = 벽 달리기 속도 / 이 값. 발이 벽에서 미끄러지지 않게 걸음 속도를 이동 속도에 맞춘다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float WallRunAnimReferenceSpeed = 0.f;
+
+	/** 속도 맞춤 재생 속도의 범위. 너무 빠른 발놀림을 막는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0.1"))
+	FFloatInterval WallRunPlayRateRange = FFloatInterval(1.f, 3.f);
 
 	/** 벽 달리기가 끝날 때 몽타주를 끄는 블렌드 시간 (초). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))

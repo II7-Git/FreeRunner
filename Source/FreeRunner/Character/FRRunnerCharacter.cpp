@@ -92,7 +92,17 @@ void AFRRunnerCharacter::HandleWallRunStarted(EFRWallSide Side)
 	}
 	if (UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr)
 	{
-		AnimInstance->Montage_Play(Montage, WallRunMontagePlayRate);
+		float PlayRate = WallRunMontagePlayRate;
+		if (WallRunAnimReferenceSpeed > KINDA_SMALL_NUMBER)
+		{
+			PlayRate = FMath::Clamp(GetFRMovementComponent()->GetWallRunSpeed() / WallRunAnimReferenceSpeed, WallRunPlayRateRange.Min, WallRunPlayRateRange.Max);
+		}
+		if (AnimInstance->Montage_Play(Montage, PlayRate) > 0.f && bLoopWallRunMontage && Montage->GetNumSections() > 0)
+		{
+			// 한 걸음 주기 몽타주를 벽 달리기가 끝날 때까지 반복한다. 끝날 때 HandleWallRunEnded가 끈다.
+			const FName Section = Montage->GetSectionName(0);
+			AnimInstance->Montage_SetNextSection(Section, Section, Montage);
+		}
 	}
 }
 

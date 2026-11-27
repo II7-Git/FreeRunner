@@ -73,6 +73,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "FreeRunner|Movement")
 	EFRWallSide GetWallRunSide() const { return WallRunSide; }
 
+	/** 벽 달리기 중 벽을 따라가는 수평 속도 (cm/s). 시작할 때 정해져 끝날 때까지 유지된다. */
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Movement")
+	float GetWallRunSpeed() const { return WallRunSpeed; }
+
 	/**
 	 * 벽 달리기 중이면 벽 반대쪽으로 차고 점프한다. 점프 입력에서 호출한다.
 	 * @return 점프했으면 true
