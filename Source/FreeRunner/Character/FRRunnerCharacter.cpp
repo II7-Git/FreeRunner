@@ -35,6 +35,8 @@ void AFRRunnerCharacter::BeginPlay()
 	WallRunUpLedgeHandle = Movement->OnWallRunUpReachedLedge.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpReachedLedge);
 	WallRunUpStartedHandle = Movement->OnWallRunUpStarted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpStarted);
 	WallRunUpEndedHandle = Movement->OnWallRunUpEnded.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpEnded);
+	WallRunStartedHandle = Movement->OnWallRunStarted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunStarted);
+	WallRunEndedHandle = Movement->OnWallRunEnded.AddUObject(this, &AFRRunnerCharacter::HandleWallRunEnded);
 }
 
 void AFRRunnerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -44,6 +46,8 @@ void AFRRunnerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Movement->OnWallRunUpReachedLedge.Remove(WallRunUpLedgeHandle);
 		Movement->OnWallRunUpStarted.Remove(WallRunUpStartedHandle);
 		Movement->OnWallRunUpEnded.Remove(WallRunUpEndedHandle);
+		Movement->OnWallRunStarted.Remove(WallRunStartedHandle);
+		Movement->OnWallRunEnded.Remove(WallRunEndedHandle);
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -79,6 +83,36 @@ void AFRRunnerCharacter::HandleWallRunUpEnded(bool bReachedLedge)
 	}
 }
 
+void AFRRunnerCharacter::HandleWallRunStarted(EFRWallSide Side)
+{
+	UAnimMontage* Montage = Side == EFRWallSide::Left ? WallRunLeftMontage : WallRunRightMontage;
+	if (!Montage)
+	{
+		return;
+	}
+	if (UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr)
+	{
+		AnimInstance->Montage_Play(Montage, WallRunMontagePlayRate);
+	}
+}
+
+void AFRRunnerCharacter::HandleWallRunEnded(EFRWallRunEndReason Reason)
+{
+	UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	if (!AnimInstance)
+	{
+		return;
+	}
+	// 반복 몽타주라 끝날 때 반드시 끈다. 이어지는 동작(샘플 잡기 등)은 자기 몽타주로 덮어쓴다.
+	for (UAnimMontage* Montage : { WallRunLeftMontage.Get(), WallRunRightMontage.Get() })
+	{
+		if (Montage && AnimInstance->Montage_IsPlaying(Montage))
+		{
+			AnimInstance->Montage_Stop(WallRunMontageBlendOut, Montage);
+		}
+	}
+}
+
 void AFRRunnerCharacter::Jump()
 {
 	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
@@ -93,6 +127,10 @@ void AFRRunnerCharacter::Jump()
 		return;
 	}
 
+	if (Movement->TryWallJump())
+	{
+		return;
+	}
 	if (Movement->TryStartWallRunUp())
 	{
 		return;
@@ -124,6 +162,7 @@ void AFRRunnerCharacter::HandleWallRunUpReachedLedge()
 void AFRRunnerCharacter::ResetForRespawn(const FTransform& FeetTransform)
 {
 	GetFRMovementComponent()->CancelWallRunUp();
+	GetFRMovementComponent()->CancelWallRun();
 	UnCrouch();
 
 	// Traversal 몽타주 도중에 옮기면 이동 모드가 Flying으로 남으므로 동작을 먼저 끊는다.

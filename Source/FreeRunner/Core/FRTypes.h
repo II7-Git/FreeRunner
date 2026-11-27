@@ -16,6 +16,36 @@ enum class EFRCustomMovementMode : uint8
 	Slide	UMETA(DisplayName = "Slide"),
 	/** 벽을 차고 위로 올라가 가장자리를 잡으러 가는 짧은 구간. */
 	WallRunUp	UMETA(DisplayName = "Wall Run Up"),
+	/** 공중에서 옆 벽을 따라 달린다. */
+	WallRun		UMETA(DisplayName = "Wall Run"),
+};
+
+/** 벽 달리기 중 벽이 캐릭터의 어느 쪽에 있는지. */
+UENUM(BlueprintType)
+enum class EFRWallSide : uint8
+{
+	Left	UMETA(DisplayName = "Left"),
+	Right	UMETA(DisplayName = "Right"),
+};
+
+/** 벽 달리기가 끝난 이유. 겉모습(몽타주 정리)과 로그에 쓴다. */
+UENUM(BlueprintType)
+enum class EFRWallRunEndReason : uint8
+{
+	/** 벽이 끝났거나 벽이 크게 꺾였다. */
+	WallEnded	UMETA(DisplayName = "Wall Ended"),
+	/** 최대 시간을 다 썼다. */
+	Timeout		UMETA(DisplayName = "Timeout"),
+	/** 벽 차고 점프로 떨어졌다. */
+	Jumped		UMETA(DisplayName = "Jumped"),
+	/** 바닥에 닿았다. */
+	Landed		UMETA(DisplayName = "Landed"),
+	/** 앞이 막혔거나 천장에 닿았다. */
+	Blocked		UMETA(DisplayName = "Blocked"),
+	/** 입력을 벽 반대쪽으로 꺾어 스스로 떨어졌다. */
+	Released	UMETA(DisplayName = "Released"),
+	/** 리스폰 등 외부에서 끊었다. */
+	Cancelled	UMETA(DisplayName = "Cancelled"),
 };
 
 /** 한 판(런)의 진행 상태. */

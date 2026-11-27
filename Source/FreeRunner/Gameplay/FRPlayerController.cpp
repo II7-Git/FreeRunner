@@ -13,13 +13,13 @@
 
 namespace FRDebugTeleportKeys
 {
-	/** 슬롯 1~9에 대응하는 키. 인덱스 + 1 = 슬롯 번호. */
+	/** 슬롯 1~10에 대응하는 키 (0 키 = 10번). 인덱스 + 1 = 슬롯 번호. */
 	const FKey& GetKey(int32 Index)
 	{
-		static const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+		static const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero };
 		return Keys[Index];
 	}
-	constexpr int32 NumKeys = 9;
+	constexpr int32 NumKeys = 10;
 }
 
 void AFRPlayerController::BeginPlay()

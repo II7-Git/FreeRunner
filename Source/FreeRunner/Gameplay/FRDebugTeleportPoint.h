@@ -23,8 +23,8 @@ class FREERUNNER_API AFRDebugTeleportPoint : public AActor
 public:
 	AFRDebugTeleportPoint();
 
-	/** 이 지점을 부르는 숫자 키 (1~9). 같은 번호가 여러 개면 먼저 등록된 지점이 쓰인다. */
-	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "FreeRunner|Debug", meta = (ClampMin = "1", ClampMax = "9"))
+	/** 이 지점을 부르는 숫자 키 (1~9, 10 = 0 키). 같은 번호가 여러 개면 먼저 등록된 지점이 쓰인다. */
+	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "FreeRunner|Debug", meta = (ClampMin = "1", ClampMax = "10"))
 	int32 SlotIndex = 1;
 
 	/** 이동할 때 화면에 표시할 구역 이름. */

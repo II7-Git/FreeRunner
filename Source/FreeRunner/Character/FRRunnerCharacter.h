@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Core/FRTypes.h"
 #include "FRRunnerCharacter.generated.h"
 
 class UFRCharacterMovementComponent;
@@ -39,6 +40,7 @@ public:
 	/**
 	 * 샘플 BP는 Traversal이 안 될 때만 Jump를 부른다 (공중에서 누른 경우 포함).
 	 * 그때 앞에 점프로 못 넘는 벽이 있으면 일반 점프 대신 벽 타고 오르기를 시작한다.
+	 * 벽 달리기 중이면 벽 차고 점프를 한다.
 	 */
 	virtual void Jump() override;
 
@@ -83,7 +85,23 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
 	float WallRunUpMontageBlendOut = 0.2f;
 
+	/** 벽 달리기 중 반복 재생할 몽타주. 벽이 왼쪽에 있을 때 / 오른쪽에 있을 때. 루프 구간을 몽타주에서 설정한다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun")
+	TObjectPtr<UAnimMontage> WallRunLeftMontage;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun")
+	TObjectPtr<UAnimMontage> WallRunRightMontage;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0.1"))
+	float WallRunMontagePlayRate = 1.f;
+
+	/** 벽 달리기가 끝날 때 몽타주를 끄는 블렌드 시간 (초). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float WallRunMontageBlendOut = 0.2f;
+
 private:
+	void HandleWallRunStarted(EFRWallSide Side);
+	void HandleWallRunEnded(EFRWallRunEndReason Reason);
 	void HandleWallRunUpReachedLedge();
 	void HandleWallRunUpStarted();
 	void HandleWallRunUpEnded(bool bReachedLedge);
@@ -91,4 +109,6 @@ private:
 	FDelegateHandle WallRunUpLedgeHandle;
 	FDelegateHandle WallRunUpStartedHandle;
 	FDelegateHandle WallRunUpEndedHandle;
+	FDelegateHandle WallRunStartedHandle;
+	FDelegateHandle WallRunEndedHandle;
 };

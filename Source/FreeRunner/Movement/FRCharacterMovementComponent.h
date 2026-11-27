@@ -13,6 +13,10 @@ DECLARE_MULTICAST_DELEGATE(FFROnWallRunUpReachedLedgeSignature);
 DECLARE_MULTICAST_DELEGATE(FFROnWallRunUpStartedSignature);
 /** 벽 차고 오르기가 어떤 이유로든 끝났을 때. bReachedLedge가 거짓이면 가장자리를 못 잡고 떨어진 것. */
 DECLARE_MULTICAST_DELEGATE_OneParam(FFROnWallRunUpEndedSignature, bool /*bReachedLedge*/);
+/** 벽 달리기를 시작했을 때. 벽이 있는 쪽을 넘긴다. */
+DECLARE_MULTICAST_DELEGATE_OneParam(FFROnWallRunStartedSignature, EFRWallSide /*Side*/);
+/** 벽 달리기가 어떤 이유로든 끝났을 때. */
+DECLARE_MULTICAST_DELEGATE_OneParam(FFROnWallRunEndedSignature, EFRWallRunEndReason /*Reason*/);
 /** 슬라이딩을 시작하거나 끝냈을 때. */
 DECLARE_MULTICAST_DELEGATE_OneParam(FFROnSlideChangedSignature, bool /*bIsSliding*/);
 
@@ -20,6 +24,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FFROnSlideChangedSignature, bool /*bIsSlidin
  * FreeRunner 이동 컴포넌트. 파쿠르 동작을 확장한다.
  * - WallRunUp(커스텀 모드): 점프로 못 넘는 벽 앞에서 점프하면(땅·공중) 벽을 일정 높이까지 타고 오르고,
  *   그 사이 손이 가장자리에 닿으면 샘플 Traversal에 넘기고 아니면 벽에서 떨어진다.
+ * - WallRun(커스텀 모드): 공중에서 옆에 벽이 있고 앞으로 입력 중이면 자동으로 벽을 따라 달린다.
+ *   점프하면 벽 차고 점프, 벽이 끝나거나 시간이 다 되면 떨어진다.
  * - 슬라이딩(Walking + 상태 값): 달리다 웅크리면 미끄러진다. 바닥 추적·경사·가장자리 처리는 엔진 Walking을 그대로 쓰고
  *   속도 계산(CalcVelocity)만 바꾼다.
  */
@@ -57,6 +63,87 @@ public:
 	FFROnWallRunUpReachedLedgeSignature OnWallRunUpReachedLedge;
 	FFROnWallRunUpStartedSignature OnWallRunUpStarted;
 	FFROnWallRunUpEndedSignature OnWallRunUpEnded;
+
+	// ---- 벽 달리기 ----
+
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Movement")
+	bool IsWallRunning() const { return IsInFRCustomMovementMode(EFRCustomMovementMode::WallRun); }
+
+	/** 벽 달리기 중 벽이 있는 쪽. 벽 달리기 중이 아니면 마지막 값. */
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Movement")
+	EFRWallSide GetWallRunSide() const { return WallRunSide; }
+
+	/**
+	 * 벽 달리기 중이면 벽 반대쪽으로 차고 점프한다. 점프 입력에서 호출한다.
+	 * @return 점프했으면 true
+	 */
+	bool TryWallJump();
+
+	/** 진행 중인 벽 달리기를 끊는다 (리스폰 등). */
+	void CancelWallRun();
+
+	FFROnWallRunStartedSignature OnWallRunStarted;
+	FFROnWallRunEndedSignature OnWallRunEnded;
+
+	/** 이 수평 속도 이상일 때만 붙는다 (cm/s). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float MinWallRunSpeed = 500.f;
+
+	/** 벽 달리기 중 수평 속도 상한 (cm/s). 진입 속도를 이 범위로 맞춰 유지한다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float MaxWallRunSpeed = 900.f;
+
+	/**
+	 * 진행 방향과 벽면이 이루는 각도 범위 (도). 0 = 벽과 나란히.
+	 * 상한은 벽 타고 오르기(정면, MinFacingDot)와 겹치지 않게 둔다. MinFacingDot 0.7 ≈ 44도.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0", ClampMax = "89"))
+	float MinWallRunAngle = 10.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0", ClampMax = "89"))
+	float MaxWallRunAngle = 40.f;
+
+	/** 캡슐 표면에서 벽까지 이 거리 안이어야 붙는다 (cm). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float MaxWallRunDistance = 60.f;
+
+	/** 이보다 빨리 떨어지는 중이면 붙지 않는다 (cm/s). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float MaxWallRunStartFallSpeed = 600.f;
+
+	/** 발밑으로 이 거리 안에 바닥이 있으면 붙지 않는다 (cm). 점프 직후 바로 붙는 것을 막는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float MinWallRunHeightAboveFloor = 50.f;
+
+	/** 최대 벽 달리기 시간 (초). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0.05"))
+	float MaxWallRunDuration = 1.f;
+
+	/** 붙는 순간의 최소 상승 속도 (cm/s)와, 벽 달리기 중 아래로 당기는 가속도 (cm/s^2). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float WallRunStartUpSpeed = 250.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float WallRunGravity = 500.f;
+
+	/** 입력이 벽 반대쪽으로 이만큼(내적) 꺾이면 벽에서 떨어진다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0", ClampMax = "1"))
+	float WallRunReleaseInputDot = 0.5f;
+
+	/** 벽 차고 점프: 벽 반대쪽 속도와 위쪽 속도 (cm/s). 진행 방향 속도는 그대로 둔다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float WallJumpAwaySpeed = 400.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float WallJumpUpSpeed = 600.f;
+
+	/** 점프 이외의 이유로 끝날 때 벽에서 밀려나는 속도 (cm/s). 바로 다시 붙지 않게 한다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float WallRunDetachSpeed = 100.f;
+
+	/** 이 태그가 붙은 액터에는 벽 달리기로 붙지 않는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun")
+	FName NoWallRunTag = TEXT("NoWallRun");
 
 	// ---- 슬라이딩 ----
 
@@ -181,6 +268,8 @@ public:
 
 protected:
 	virtual void PhysCustom(float DeltaTime, int32 Iterations) override;
+	/** 공중 이동 뒤 옆 벽이 있으면 벽 달리기를 시작한다. */
+	virtual void PhysFalling(float DeltaTime, int32 Iterations) override;
 	virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
 	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
 
@@ -194,7 +283,13 @@ private:
 	enum class ELedgeCheck : uint8 { Continue, Reached, Failed };
 	ELedgeCheck CheckWallRunUpLedge();
 	bool IsWallSurface(const FHitResult& Hit) const;
-	float GetFeetZ() const;
+
+	bool TryStartWallRun();
+	/** 한쪽 벽을 찾는다. 성공하면 OutHit에 벽 정보를 채운다. */
+	bool FindWallRunWall(const FVector& Forward, EFRWallSide Side, FHitResult& OutHit) const;
+	void PhysWallRun(float DeltaTime, int32 Iterations);
+	void EndWallRun(EFRWallRunEndReason Reason);
+	bool WasWallRunUsed(const AActor* Wall) const;	float GetFeetZ() const;
 
 	/** 오르는 벽의 바깥쪽 법선 (수평). */
 	FVector WallRunUpNormal = FVector::ZeroVector;
@@ -216,6 +311,19 @@ private:
 	TWeakObjectPtr<AActor> LastWallActor;
 	/** 이번 공중 상태에서 이미 벽 오르기를 썼는지. 착지하면 풀린다. */
 	bool bUsedWallRunUpInAir = false;
+	/** 벽 달리기 상태: 벽 쪽, 벽 바깥 법선(수평), 벽을 따라가는 방향과 속도, 경과 시간, 끝난 이유. */
+	EFRWallSide WallRunSide = EFRWallSide::Right;
+	FVector WallRunNormal = FVector::ZeroVector;
+	FVector WallRunDirection = FVector::ZeroVector;
+	float WallRunSpeed = 0.f;
+	float WallRunElapsed = 0.f;
+	EFRWallRunEndReason PendingWallRunEndReason = EFRWallRunEndReason::Cancelled;
+	/** 이번 공중 상태에서 이미 달린 벽들. 착지하면 비운다. 개수가 적어 선형 검색한다. */
+	TArray<TWeakObjectPtr<AActor>, TInlineAllocator<4>> UsedWallRunActors;
+	/** 벽 달리기 판정 트레이스 쿼리 설정. 소유 캐릭터를 무시하며, 처음 쓸 때 한 번 만든다. */
+	FCollisionQueryParams WallRunQueryParams;
+	bool bWallRunQueryParamsReady = false;
+
 	/** 벽 오르기 판정 트레이스에 매번 쓰는 쿼리 설정. 소유 캐릭터를 무시한다. */
 	FCollisionQueryParams WallRunUpQueryParams;
 	/** LedgeActorClass를 처음 쓸 때 한 번 로드해 둔다. */
