@@ -75,11 +75,35 @@ void AFRRunnerCharacter::HandleWallRunUpEnded(bool bReachedLedge)
 
 void AFRRunnerCharacter::Jump()
 {
-	if (GetFRMovementComponent()->TryStartWallRunUp())
+	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
+
+	// 슬라이딩 점프: 웅크린 상태로는 점프할 수 없으므로 바로 일어서고, 미끄러지던 속도를 그대로 가지고 뛴다.
+	if (Movement->IsSliding())
+	{
+		Movement->EndSlide();
+		UnCrouch();
+		Movement->UnCrouch(false);
+		Super::Jump();
+		return;
+	}
+
+	if (Movement->TryStartWallRunUp())
 	{
 		return;
 	}
 	Super::Jump();
+}
+
+void AFRRunnerCharacter::Crouch(bool bClientSimulation)
+{
+	Super::Crouch(bClientSimulation);
+	GetFRMovementComponent()->TryStartSlide();
+}
+
+void AFRRunnerCharacter::UnCrouch(bool bClientSimulation)
+{
+	GetFRMovementComponent()->EndSlide();
+	Super::UnCrouch(bClientSimulation);
 }
 
 void AFRRunnerCharacter::HandleWallRunUpReachedLedge()
@@ -94,6 +118,7 @@ void AFRRunnerCharacter::HandleWallRunUpReachedLedge()
 void AFRRunnerCharacter::ResetForRespawn(const FTransform& FeetTransform)
 {
 	GetFRMovementComponent()->CancelWallRunUp();
+	UnCrouch();
 
 	// Traversal 몽타주 도중에 옮기면 이동 모드가 Flying으로 남으므로 동작을 먼저 끊는다.
 	if (USkeletalMeshComponent* SkeletalMesh = GetMesh())

@@ -200,6 +200,108 @@ void UFRCharacterMovementComponent::CancelWallRunUp()
 	}
 }
 
+bool UFRCharacterMovementComponent::TryStartSlide()
+{
+	if (bIsSliding || !CharacterOwner || !IsMovingOnGround())
+	{
+		return false;
+	}
+	if (GetWorld()->GetTimeSeconds() < SlideAvailableTime)
+	{
+		return false;
+	}
+	if (FVector(Velocity.X, Velocity.Y, 0.f).Size() < MinSlideStartSpeed)
+	{
+		return false;
+	}
+
+	bIsSliding = true;
+	SlideElapsed = 0.f;
+	UE_LOG(LogFRMovement, Verbose, TEXT("슬라이딩 시작: 속도 %.0f"), Velocity.Size2D());
+	OnSlideChanged.Broadcast(true);
+	return true;
+}
+
+void UFRCharacterMovementComponent::EndSlide()
+{
+	if (!bIsSliding)
+	{
+		return;
+	}
+	bIsSliding = false;
+	SlideAvailableTime = GetWorld()->GetTimeSeconds() + SlideCooldown;
+	UE_LOG(LogFRMovement, Verbose, TEXT("슬라이딩 끝: 속도 %.0f"), Velocity.Size2D());
+	OnSlideChanged.Broadcast(false);
+}
+
+float UFRCharacterMovementComponent::GetMaxSpeed() const
+{
+	// 샘플 BP가 매 틱 걷기·웅크리기 최대 속도를 다시 넣으므로, 슬라이딩 중에는 여기서 상한을 풀어 준다.
+	if (bIsSliding)
+	{
+		return FMath::Max3(InitialBoostSpeed, SteepSlopeSpeed, static_cast<float>(Velocity.Size2D()));
+	}
+	return Super::GetMaxSpeed();
+}
+
+void UFRCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration)
+{
+	if (!bIsSliding || !IsMovingOnGround() || HasAnimRootMotion())
+	{
+		Super::CalcVelocity(DeltaTime, Friction, bFluid, BrakingDeceleration);
+		return;
+	}
+
+	SlideElapsed += DeltaTime;
+
+	const FVector Horizontal(Velocity.X, Velocity.Y, 0.f);
+	const float Speed = Horizontal.Size();
+	FVector Direction = Horizontal.GetSafeNormal();
+	if (Direction.IsNearlyZero())
+	{
+		Direction = UpdatedComponent->GetForwardVector().GetSafeNormal2D();
+	}
+
+	// 입력 방향으로 조금씩만 돌린다.
+	const FVector InputDirection = FVector(Acceleration.X, Acceleration.Y, 0.f).GetSafeNormal();
+	if (!InputDirection.IsNearlyZero())
+	{
+		Direction = FMath::VInterpNormalRotationTo(Direction, InputDirection, DeltaTime, SlideSteerRate);
+	}
+
+	// 바닥 경사: 진행 방향 기준 내리막이면 음수 (샘플 Mover 슬라이딩과 같은 정의).
+	const FVector FloorNormal = CurrentFloor.HitResult.ImpactNormal.IsNearlyZero() ? FVector::UpVector : FVector(CurrentFloor.HitResult.ImpactNormal);
+	const float SlopeAngle = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(FloorNormal, Direction))) - 90.f;
+
+	float TargetSpeed;
+	float Rate;
+	if (SlideElapsed < InitialBoostTime)
+	{
+		TargetSpeed = FMath::Max(InitialBoostSpeed, Speed);
+		Rate = InitialBoostAcceleration;
+	}
+	else if (SlopeAngle > -ShallowSlopeAngle)
+	{
+		TargetSpeed = FlatGroundSpeed;
+		Rate = FlatGroundDeceleration;
+	}
+	else
+	{
+		TargetSpeed = FMath::GetMappedRangeValueClamped(FVector2D(-ShallowSlopeAngle, -SteepSlopeAngle), FVector2D(ShallowSlopeSpeed, SteepSlopeSpeed), SlopeAngle);
+		Rate = Speed < TargetSpeed ? SlopeAcceleration : FlatGroundDeceleration;
+	}
+
+	const float NewSpeed = FMath::FInterpConstantTo(Speed, TargetSpeed, DeltaTime, Rate);
+	Velocity = Direction * NewSpeed + FVector(0.f, 0.f, Velocity.Z);
+
+	// 충분히 느려지면 끝내고 일어선다. 머리 위가 막혀 있으면 엔진이 웅크림을 유지한다.
+	if (SlideElapsed >= InitialBoostTime && NewSpeed <= SlideEndSpeed)
+	{
+		EndSlide();
+		bWantsToCrouch = false;
+	}
+}
+
 void UFRCharacterMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode)
 {
 	Super::OnMovementModeChanged(PreviousMovementMode, PreviousCustomMode);
@@ -209,6 +311,13 @@ void UFRCharacterMovementComponent::OnMovementModeChanged(EMovementMode Previous
 	{
 		OnWallRunUpEnded.Broadcast(bWallRunUpReachedLedge);
 		bWallRunUpReachedLedge = false;
+	}
+
+	// 땅을 벗어나면(옥상 끝, Traversal, 벽 차고 오르기 등) 슬라이딩을 끝내고 일어선다.
+	if (bIsSliding && MovementMode != MOVE_Walking && MovementMode != MOVE_NavWalking)
+	{
+		EndSlide();
+		bWantsToCrouch = false;
 	}
 
 	// 땅에 서면 다시 벽을 오를 수 있다.

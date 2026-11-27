@@ -42,6 +42,12 @@ public:
 	 */
 	virtual void Jump() override;
 
+	/** 샘플 BP의 웅크리기 키(토글)에서 불린다. 달리는 중이면 웅크리면서 슬라이딩을 시작한다. */
+	virtual void Crouch(bool bClientSimulation = false) override;
+
+	/** 웅크리기를 풀면 슬라이딩도 끝낸다. */
+	virtual void UnCrouch(bool bClientSimulation = false) override;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
