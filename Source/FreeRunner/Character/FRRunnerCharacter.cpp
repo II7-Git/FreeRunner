@@ -4,6 +4,7 @@
 #include "Movement/FRCharacterMovementComponent.h"
 #include "Gameplay/FRRunSubsystem.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -30,7 +31,10 @@ UFRCharacterMovementComponent* AFRRunnerCharacter::GetFRMovementComponent() cons
 void AFRRunnerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-	WallRunUpLedgeHandle = GetFRMovementComponent()->OnWallRunUpReachedLedge.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpReachedLedge);
+	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
+	WallRunUpLedgeHandle = Movement->OnWallRunUpReachedLedge.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpReachedLedge);
+	WallRunUpStartedHandle = Movement->OnWallRunUpStarted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpStarted);
+	WallRunUpEndedHandle = Movement->OnWallRunUpEnded.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpEnded);
 }
 
 void AFRRunnerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -38,8 +42,35 @@ void AFRRunnerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UFRCharacterMovementComponent* Movement = Cast<UFRCharacterMovementComponent>(GetCharacterMovement()))
 	{
 		Movement->OnWallRunUpReachedLedge.Remove(WallRunUpLedgeHandle);
+		Movement->OnWallRunUpStarted.Remove(WallRunUpStartedHandle);
+		Movement->OnWallRunUpEnded.Remove(WallRunUpEndedHandle);
 	}
 	Super::EndPlay(EndPlayReason);
+}
+
+void AFRRunnerCharacter::HandleWallRunUpStarted()
+{
+	if (!WallRunUpMontage)
+	{
+		return;
+	}
+	if (UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr)
+	{
+		AnimInstance->Montage_Play(WallRunUpMontage, WallRunUpMontagePlayRate);
+	}
+}
+
+void AFRRunnerCharacter::HandleWallRunUpEnded(bool bReachedLedge)
+{
+	// 가장자리에 닿았으면 곧이어 샘플 잡기 몽타주가 같은 슬롯을 덮어쓰므로 그대로 둔다.
+	if (bReachedLedge || !WallRunUpMontage)
+	{
+		return;
+	}
+	if (UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr)
+	{
+		AnimInstance->Montage_Stop(WallRunUpMontageBlendOut, WallRunUpMontage);
+	}
 }
 
 void AFRRunnerCharacter::Jump()

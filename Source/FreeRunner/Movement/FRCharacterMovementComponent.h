@@ -9,6 +9,10 @@
 
 /** 벽 차고 오르기 중 손이 가장자리 높이에 닿았을 때. 캐릭터가 샘플 Traversal(잡기·올라서기)로 넘긴다. */
 DECLARE_MULTICAST_DELEGATE(FFROnWallRunUpReachedLedgeSignature);
+/** 벽 차고 오르기를 시작했을 때. 겉모습(몽타주) 재생에 쓴다. */
+DECLARE_MULTICAST_DELEGATE(FFROnWallRunUpStartedSignature);
+/** 벽 차고 오르기가 어떤 이유로든 끝났을 때. bReachedLedge가 거짓이면 가장자리를 못 잡고 떨어진 것. */
+DECLARE_MULTICAST_DELEGATE_OneParam(FFROnWallRunUpEndedSignature, bool /*bReachedLedge*/);
 
 /**
  * FreeRunner 이동 컴포넌트. 파쿠르 동작을 CMC 커스텀 이동 모드(MOVE_Custom)로 확장한다.
@@ -43,6 +47,8 @@ public:
 	void CancelWallRunUp();
 
 	FFROnWallRunUpReachedLedgeSignature OnWallRunUpReachedLedge;
+	FFROnWallRunUpStartedSignature OnWallRunUpStarted;
+	FFROnWallRunUpEndedSignature OnWallRunUpEnded;
 
 	/** 오를 수 있는 벽 높이 하한 (발 기준, cm). 이보다 낮은 벽은 샘플 Traversal이 맡는다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
@@ -105,6 +111,8 @@ private:
 	/** 잡을 가장자리 높이 (월드 Z). */
 	float WallRunUpLedgeZ = 0.f;
 	float WallRunUpElapsed = 0.f;
+	/** 이번 벽 차고 오르기가 가장자리에 닿아 끝났는지. 종료 이벤트에 실어 보낸다. */
+	bool bWallRunUpReachedLedge = false;
 	/** 착지 전까지 같은 벽을 다시 오르지 않도록 기억한다. */
 	TWeakObjectPtr<AActor> LastWallActor;
 	/** LedgeActorClass를 처음 쓸 때 한 번 로드해 둔다. */

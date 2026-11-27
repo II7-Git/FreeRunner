@@ -54,8 +54,27 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "FreeRunner|Character")
 	void RequestSampleTraversal();
 
+	/**
+	 * 벽 차고 오르기 동안 재생할 겉모습 몽타주. 이동은 이동 컴포넌트가 맡으므로 루트 모션은 쓰지 않는다.
+	 * 비어 있으면 샘플 점프·공중 자세로 보인다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp")
+	TObjectPtr<UAnimMontage> WallRunUpMontage;
+
+	/** 벽 차고 오르기 몽타주 재생 속도. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0.1"))
+	float WallRunUpMontagePlayRate = 1.f;
+
+	/** 가장자리를 못 잡고 떨어질 때 몽타주를 끄는 블렌드 시간 (초). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
+	float WallRunUpMontageBlendOut = 0.2f;
+
 private:
 	void HandleWallRunUpReachedLedge();
+	void HandleWallRunUpStarted();
+	void HandleWallRunUpEnded(bool bReachedLedge);
 
 	FDelegateHandle WallRunUpLedgeHandle;
+	FDelegateHandle WallRunUpStartedHandle;
+	FDelegateHandle WallRunUpEndedHandle;
 };

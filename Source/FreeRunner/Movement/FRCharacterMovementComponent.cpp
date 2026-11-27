@@ -118,8 +118,10 @@ bool UFRCharacterMovementComponent::TryStartWallRunUp()
 	WallRunUpLedgeZ = LedgeHit.ImpactPoint.Z;
 	WallRunUpElapsed = 0.f;
 	LastWallActor = WallHit.GetActor();
+	bWallRunUpReachedLedge = false;
 	SetMovementMode(MOVE_Custom, static_cast<uint8>(EFRCustomMovementMode::WallRunUp));
 	UE_LOG(LogFRMovement, Verbose, TEXT("벽 차고 오르기 시작: 가장자리 높이 %.0fcm"), LedgeHeight);
+	OnWallRunUpStarted.Broadcast();
 	return true;
 }
 
@@ -174,6 +176,8 @@ void UFRCharacterMovementComponent::PhysWallRunUp(float DeltaTime, int32 Iterati
 
 void UFRCharacterMovementComponent::EndWallRunUp(bool bReachedLedge)
 {
+	// OnMovementModeChanged에서 종료 이벤트를 보낼 때 결과를 함께 넘긴다.
+	bWallRunUpReachedLedge = bReachedLedge;
 	SetMovementMode(MOVE_Falling);
 	if (bReachedLedge)
 	{
@@ -191,6 +195,7 @@ void UFRCharacterMovementComponent::CancelWallRunUp()
 {
 	if (IsWallRunningUp())
 	{
+		bWallRunUpReachedLedge = false;
 		SetMovementMode(MOVE_Falling);
 	}
 }
@@ -198,6 +203,13 @@ void UFRCharacterMovementComponent::CancelWallRunUp()
 void UFRCharacterMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode)
 {
 	Super::OnMovementModeChanged(PreviousMovementMode, PreviousCustomMode);
+
+	// 어떤 경로로 끝나든(가장자리 도달, 시간 초과, 리스폰, 다른 동작) 한 곳에서 종료를 알린다.
+	if (PreviousMovementMode == MOVE_Custom && PreviousCustomMode == static_cast<uint8>(EFRCustomMovementMode::WallRunUp) && !IsWallRunningUp())
+	{
+		OnWallRunUpEnded.Broadcast(bWallRunUpReachedLedge);
+		bWallRunUpReachedLedge = false;
+	}
 
 	// 땅에 서면 다시 벽을 오를 수 있다.
 	if (MovementMode == MOVE_Walking || MovementMode == MOVE_NavWalking)
