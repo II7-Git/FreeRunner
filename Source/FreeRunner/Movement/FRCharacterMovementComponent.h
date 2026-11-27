@@ -18,7 +18,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FFROnSlideChangedSignature, bool /*bIsSlidin
 
 /**
  * FreeRunner 이동 컴포넌트. 파쿠르 동작을 확장한다.
- * - WallRunUp(커스텀 모드): 달리다 2~3.5m 벽 앞에서 점프하면 벽을 차고 올라가, 손이 가장자리에 닿으면 샘플 Traversal에 넘긴다.
+ * - WallRunUp(커스텀 모드): 점프로 못 넘는 벽 앞에서 점프하면(땅·공중) 벽을 일정 높이까지 타고 오르고,
+ *   그 사이 손이 가장자리에 닿으면 샘플 Traversal에 넘기고 아니면 벽에서 떨어진다.
  * - 슬라이딩(Walking + 상태 값): 달리다 웅크리면 미끄러진다. 바닥 추적·경사·가장자리 처리는 엔진 Walking을 그대로 쓰고
  *   속도 계산(CalcVelocity)만 바꾼다.
  */
@@ -46,6 +47,9 @@ public:
 	 * @return 시작했으면 true (일반 점프를 하지 않는다)
 	 */
 	bool TryStartWallRunUp();
+
+	/** MaxClimbHeight까지 끝까지 오를 때 걸리는 시간 (초, 벽에 다가가는 시간 제외). 몽타주 재생 속도를 맞추는 데 쓴다. */
+	float GetFullWallRunUpDuration() const;
 
 	/** 진행 중인 벽 차고 오르기를 끊는다 (리스폰 등). 가장자리 이벤트는 보내지 않는다. */
 	void CancelWallRunUp();
@@ -117,13 +121,24 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Slide", meta = (ClampMin = "0"))
 	float SlideCooldown = 0.2f;
 
-	/** 오를 수 있는 벽 높이 하한 (발 기준, cm). 이보다 낮은 벽은 샘플 Traversal이 맡는다. */
+	/**
+	 * 점프로 넘을 수 없는 벽인지 가르는 높이 (발 기준, cm). 이 높이에서도 앞이 벽이어야 오르기를 시작한다.
+	 * 이보다 낮은 벽은 샘플 Traversal이나 일반 점프가 맡는다.
+	 */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
 	float MinWallHeight = 200.f;
 
-	/** 오를 수 있는 벽 높이 상한 (발 기준, cm). */
+	/** 오르기 시작 위치에서 발이 올라갈 수 있는 최대 높이 (cm). 그 안에 손이 가장자리에 닿지 않으면 떨어진다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
-	float MaxWallHeight = 350.f;
+	float MaxClimbHeight = 250.f;
+
+	/** 공중에서도 점프 키로 벽 오르기를 시작할 수 있는지. 착지 전 한 번만 허용한다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp")
+	bool bAllowAirborneStart = true;
+
+	/** 공중 시작을 허용하는 최대 낙하 속도 (cm/s). 이보다 빨리 떨어지는 중이면 벽에 붙지 않는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0", EditCondition = "bAllowAirborneStart"))
+	float MaxAirborneStartFallSpeed = 800.f;
 
 	/** 이 속도 이상으로 달리고 있을 때만 시작한다 (cm/s). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
@@ -137,26 +152,28 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0", ClampMax = "1"))
 	float MinFacingDot = 0.7f;
 
-	/** 오르기 시작·끝 상승 속도 (cm/s). 시간에 따라 선형으로 줄어든다. */
+	/** 오르기 시작·끝 상승 속도 (cm/s). 오른 높이(MaxClimbHeight 대비)에 따라 선형으로 줄어든다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
 	float RunUpStartSpeed = 650.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
 	float RunUpEndSpeed = 250.f;
 
-	/** 최대 오르기 시간 (초). 이 안에 가장자리에 닿지 못하면 벽에서 떨어진다. */
+	/** 최대 오르기 시간 (초). 벽에 다가가는 시간까지 포함한 안전 장치로, 넘으면 벽에서 떨어진다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0.05"))
-	float MaxRunUpDuration = 0.6f;
+	float MaxRunUpDuration = 0.9f;
 
-	/** 발에서 손이 가장자리를 잡을 수 있는 높이까지의 거리 (cm). */
+	/**
+	 * 발에서 손 높이까지의 거리 (cm). 오르는 동안 이 높이에서 벽이 끝나면 그 위를 가장자리로 보고 샘플 잡기에 넘긴다.
+	 */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
-	float LedgeReachOffset = 130.f;
+	float LedgeReachOffset = 150.f;
 
 	/** 가장자리를 못 잡았을 때 벽에서 밀려나는 속도 (cm/s). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
 	float PushOffSpeed = 200.f;
 
-	/** 가장자리로 인정하는 액터 종류. 마무리를 샘플 Traversal에 맡기므로 Traversal 블록이어야 한다. */
+	/** 가장자리로 인정하는 액터 종류. 마무리를 샘플 Traversal에 맡기므로 Traversal 블록이어야 한다. 아니면 떨어진다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp")
 	TSoftClassPtr<AActor> LedgeActorClass;
 
@@ -170,6 +187,13 @@ protected:
 private:
 	void PhysWallRunUp(float DeltaTime, int32 Iterations);
 	void EndWallRunUp(bool bReachedLedge);
+	/**
+	 * 손 높이에서 벽이 끝났는지 보고, 끝났으면 그 위 가장자리를 찾는다.
+	 * @return 아직 벽이 이어지면 Continue, 잡을 수 있는 가장자리면 Reached, 잡을 수 없으면(가장자리 없음·다른 종류) Failed
+	 */
+	enum class ELedgeCheck : uint8 { Continue, Reached, Failed };
+	ELedgeCheck CheckWallRunUpLedge();
+	bool IsWallSurface(const FHitResult& Hit) const;
 	float GetFeetZ() const;
 
 	/** 오르는 벽의 바깥쪽 법선 (수평). */
@@ -178,8 +202,8 @@ private:
 	FVector WallRunUpWallPoint = FVector::ZeroVector;
 	/** 벽에 닿기 전까지 벽 쪽으로 이어 가는 수평 속도 (진입 속도). */
 	float WallRunUpApproachSpeed = 0.f;
-	/** 잡을 가장자리 높이 (월드 Z). */
-	float WallRunUpLedgeZ = 0.f;
+	/** 오르기를 시작한 발 높이 (월드 Z). MaxClimbHeight를 잰다. */
+	float WallRunUpStartFeetZ = 0.f;
 	float WallRunUpElapsed = 0.f;
 	/** 이번 벽 차고 오르기가 가장자리에 닿아 끝났는지. 종료 이벤트에 실어 보낸다. */
 	bool bWallRunUpReachedLedge = false;
@@ -190,6 +214,10 @@ private:
 	float SlideAvailableTime = 0.f;
 	/** 착지 전까지 같은 벽을 다시 오르지 않도록 기억한다. */
 	TWeakObjectPtr<AActor> LastWallActor;
+	/** 이번 공중 상태에서 이미 벽 오르기를 썼는지. 착지하면 풀린다. */
+	bool bUsedWallRunUpInAir = false;
+	/** 벽 오르기 판정 트레이스에 매번 쓰는 쿼리 설정. 소유 캐릭터를 무시한다. */
+	FCollisionQueryParams WallRunUpQueryParams;
 	/** LedgeActorClass를 처음 쓸 때 한 번 로드해 둔다. */
 	UPROPERTY(Transient)
 	TObjectPtr<UClass> CachedLedgeActorClass;

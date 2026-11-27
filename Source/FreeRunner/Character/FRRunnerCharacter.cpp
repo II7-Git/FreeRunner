@@ -56,7 +56,13 @@ void AFRRunnerCharacter::HandleWallRunUpStarted()
 	}
 	if (UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr)
 	{
-		AnimInstance->Montage_Play(WallRunUpMontage, WallRunUpMontagePlayRate);
+		float PlayRate = WallRunUpMontagePlayRate;
+		const float ClimbDuration = GetFRMovementComponent()->GetFullWallRunUpDuration();
+		if (bMatchMontageToClimbTime && ClimbDuration > KINDA_SMALL_NUMBER)
+		{
+			PlayRate = FMath::Clamp(WallRunUpMontage->GetPlayLength() / ClimbDuration, MatchedMontagePlayRateRange.Min, MatchedMontagePlayRateRange.Max);
+		}
+		AnimInstance->Montage_Play(WallRunUpMontage, PlayRate);
 	}
 }
 

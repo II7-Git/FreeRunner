@@ -37,8 +37,8 @@ public:
 	virtual void FellOutOfWorld(const UDamageType& DmgType) override;
 
 	/**
-	 * 샘플 BP는 Traversal이 안 될 때만 Jump를 부른다.
-	 * 그때 앞에 2~3.5m 벽이 있으면 일반 점프 대신 벽 차고 오르기를 시작한다.
+	 * 샘플 BP는 Traversal이 안 될 때만 Jump를 부른다 (공중에서 누른 경우 포함).
+	 * 그때 앞에 점프로 못 넘는 벽이 있으면 일반 점프 대신 벽 타고 오르기를 시작한다.
 	 */
 	virtual void Jump() override;
 
@@ -67,9 +67,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp")
 	TObjectPtr<UAnimMontage> WallRunUpMontage;
 
-	/** 벽 차고 오르기 몽타주 재생 속도. */
-	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0.1"))
+	/** 벽 차고 오르기 몽타주 재생 속도. bMatchMontageToClimbTime이 켜져 있으면 쓰지 않는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0.1", EditCondition = "!bMatchMontageToClimbTime"))
 	float WallRunUpMontagePlayRate = 1.f;
+
+	/** 켜면 몽타주가 최대 높이까지 오르는 시간에 맞춰 끝나도록 재생 속도를 정한다. 오르기 높이·속도를 바꿔도 동작이 맞는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp")
+	bool bMatchMontageToClimbTime = true;
+
+	/** 재생 속도를 자동으로 맞출 때의 범위. 너무 빠르거나 느린 동작을 막는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0.1", EditCondition = "bMatchMontageToClimbTime"))
+	FFloatInterval MatchedMontagePlayRateRange = FFloatInterval(0.7f, 1.8f);
 
 	/** 가장자리를 못 잡고 떨어질 때 몽타주를 끄는 블렌드 시간 (초). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
