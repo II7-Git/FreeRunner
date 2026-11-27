@@ -141,7 +141,7 @@ void AFRRunnerCharacter::Jump()
 	{
 		return;
 	}
-	if (Movement->TryStartWallRunUp())
+	if (Movement->TryStartWallAction(true))
 	{
 		return;
 	}
