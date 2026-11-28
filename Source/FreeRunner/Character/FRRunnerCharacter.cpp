@@ -240,6 +240,10 @@ void AFRRunnerCharacter::ExitFallRagdoll()
 	SkeletalMesh->SetCollisionProfileName(SavedMeshCollisionProfile);
 	SkeletalMesh->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::KeepRelativeTransform);
 	SkeletalMesh->SetRelativeTransform(SavedMeshRelativeTransform);
+	// 랙돌 동안 메시 컴포넌트가 몸을 따라 기울어 있었으므로, 애님 그래프가 월드 기준으로 기억한 상태
+	// (Offset Root Bone의 루트 위치·회전, 포즈 기록, 관성 블렌드)가 기운 자세를 끌고 온다. 애님 인스턴스를 새로 시작한다.
+	SkeletalMesh->InitAnim(true);
+	SkeletalMesh->ResetAnimInstanceDynamics(ETeleportType::ResetPhysics);
 	GetCapsuleComponent()->SetCollisionEnabled(SavedCapsuleCollision);
 	GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 
