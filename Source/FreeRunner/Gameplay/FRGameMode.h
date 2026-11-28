@@ -22,7 +22,15 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FreeRunner|Run", meta = (ClampMin = "0"))
 	float FallPenaltySeconds = 10.f;
 
-	/** 낙하 후 리스폰까지 기다리는 시간 (초). */
+	/** 낙하 연출의 슬로우 모션이 끝난 뒤 리스폰까지 기다리는 실제 시간 (초). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FreeRunner|Run", meta = (ClampMin = "0"))
 	float RespawnDelaySeconds = 0.5f;
+
+	/** 낙하 연출 슬로우 모션 배율 (전체 시간 배율, 1 = 정상 속도). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FreeRunner|Run", meta = (ClampMin = "0.01", ClampMax = "1"))
+	float FallSlowMoTimeDilation = 0.25f;
+
+	/** 낙하 연출 슬로우 모션을 유지하는 실제 시간 (초). 연출 전체 길이 = 이 값 + RespawnDelaySeconds. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FreeRunner|Run", meta = (ClampMin = "0"))
+	float FallSlowMoSeconds = 1.5f;
 };

@@ -15,6 +15,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFROnRunStateChangedSignature, EFRRu
 /** 기록 시간이 바뀌었을 때 (초, 패널티는 +, 보너스는 - 방향 값). */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFROnRunTimeAdjustedSignature, float, Seconds);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFROnRunFinishedSignature, const FFRRunResult&, Result);
+/** 낙하 탈락 연출(슬로우 모션·랙돌)이 시작되거나 끝났을 때. */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFROnFallPresentationChangedSignature, bool, bActive);
 
 /**
  * 한 판(런)의 상태·시간·리스폰을 관리한다.
@@ -54,6 +56,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "FreeRunner|Run")
 	bool IsDebugRun() const { return bDebugRun; }
 
+	/** 낙하 탈락 연출 중인지 (낙하부터 리스폰까지). */
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Run")
+	bool IsFallPresentationActive() const { return bFallPresentationActive; }
+
+	/** 마지막 낙하에 더한 패널티 (초). 대기 중 낙하처럼 패널티가 없었으면 0. */
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Run")
+	float GetLastFallPenalty() const { return LastFallPenalty; }
+
 	/** 마지막으로 끝난 판의 결과. 끝난 판이 없으면 기본값. */
 	UFUNCTION(BlueprintPure, Category = "FreeRunner|Run")
 	FFRRunResult GetLastResult() const { return LastResult; }
@@ -89,6 +99,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "FreeRunner|Run")
 	FFROnRunFinishedSignature OnRunFinished;
 
+	UPROPERTY(BlueprintAssignable, Category = "FreeRunner|Run")
+	FFROnFallPresentationChangedSignature OnFallPresentationChanged;
+
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	virtual void Deinitialize() override;
@@ -97,6 +110,15 @@ private:
 	void SetRunState(EFRRunState NewState);
 	void FinishRun();
 	void ExecuteRespawn();
+	/** 슬로우 모션을 끝내고 리스폰 대기를 시작한다. */
+	void EndFallSlowMotion();
+	/** 진행 중인 낙하 연출을 즉시 끝낸다 (재시작·디버그 순간이동). 리스폰은 호출한 쪽이 맡는다. */
+	void CancelFallPresentation();
+	void SetFallPresentationActive(bool bActive);
+	void PauseRunClock();
+	void ResumeRunClock();
+	float GetFallSlowMoTimeDilation() const;
+	float GetFallSlowMoSeconds() const;
 	AFRRooftopZone* FindZoneAt(const FVector& Location) const;
 	AFRRooftopZone* FindStartZone() const;
 	AFRRunnerCharacter* GetLocalRunner() const;
@@ -113,11 +135,18 @@ private:
 	int32 BonusCount = 0;
 	bool bDebugRun = false;
 	bool bRespawnPending = false;
+	bool bFallPresentationActive = false;
+	float LastFallPenalty = 0.f;
+	/** 낙하 연출 동안 주행 시간을 멈춘다. 멈춘 시간의 합을 주행 시간에서 뺀다. */
+	bool bRunClockPaused = false;
+	float RunClockPausedAt = 0.f;
+	float RunClockPausedTotal = 0.f;
 
 	/** 리스폰 대상 옥상. 비어 있으면 출발 옥상을 쓴다. */
 	TWeakObjectPtr<AFRRooftopZone> CheckpointZone;
 	TWeakObjectPtr<AFRRunnerCharacter> PendingRespawnRunner;
 	FTimerHandle RespawnTimer;
+	FTimerHandle FallSlowMoTimer;
 	FFRRunResult LastResult;
 
 	/** 옥상은 수십 개 수준이라 착지 때만 선형 검색한다. */

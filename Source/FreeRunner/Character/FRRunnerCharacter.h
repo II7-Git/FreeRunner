@@ -8,6 +8,7 @@
 #include "FRRunnerCharacter.generated.h"
 
 class UFRCharacterMovementComponent;
+class UPostProcessComponent;
 
 /**
  * FreeRunner 플레이어 캐릭터의 C++ 기반 클래스.
@@ -33,6 +34,20 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "FreeRunner|Character")
 	void ResetForRespawn(const FTransform& FeetTransform);
+
+	/**
+	 * 낙하 탈락 연출: 진행 중인 동작을 끊고 몸을 랙돌로 바꾼 뒤, 카메라가 몸을 따라가도록 캡슐을 골반 위치로 옮기고 화면을 바랜다.
+	 * UFRRunSubsystem이 낙하를 처리할 때 부른다. 이미 랙돌이면 아무것도 하지 않는다.
+	 */
+	void EnterFallRagdoll();
+
+	/** 랙돌을 끝내고 메시·캡슐 충돌·입력·화면 효과를 원래대로 돌린다. ResetForRespawn이 먼저 부른다. */
+	void ExitFallRagdoll();
+
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Character")
+	bool IsInFallRagdoll() const { return bInFallRagdoll; }
+
+	virtual void Tick(float DeltaSeconds) override;
 
 	/** 월드 KillZ 아래로 떨어지면 액터를 지우는 대신 낙하로 처리해 리스폰한다. */
 	virtual void FellOutOfWorld(const UDamageType& DmgType) override;
@@ -126,6 +141,30 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
 	float WallRunMontageBlendOut = 0.2f;
 
+	/** 낙하 연출 화면 효과(회색·비네트). 평소에는 가중치 0이다. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FreeRunner|Fall")
+	TObjectPtr<UPostProcessComponent> FallPostProcess;
+
+	/** 낙하 연출 화면 효과가 다 걸리기까지의 실제 시간 (초). 슬로우 모션과 상관없이 실제 시간으로 잰다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Fall", meta = (ClampMin = "0.01"))
+	float FallScreenFadeInSeconds = 0.4f;
+
+	/** 낙하 연출 중 채도 (0 = 흑백, 1 = 원래 색). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Fall", meta = (ClampMin = "0", ClampMax = "1"))
+	float FallScreenSaturation = 0.1f;
+
+	/** 낙하 연출 중 비네트 세기. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Fall", meta = (ClampMin = "0"))
+	float FallScreenVignette = 0.8f;
+
+	/** 랙돌 동안 메시가 쓸 충돌 프로필. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Fall")
+	FName FallRagdollCollisionProfile = TEXT("Ragdoll");
+
+	/** 랙돌 동안 캡슐(과 카메라)이 따라갈 본. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Fall")
+	FName FallFollowBone = TEXT("pelvis");
+
 private:
 	void HandleWallRunStarted(EFRWallSide Side);
 	void HandleWallRunEnded(EFRWallRunEndReason Reason);
@@ -140,4 +179,11 @@ private:
 	FDelegateHandle WallRunUpBoostedHandle;
 	FDelegateHandle WallRunStartedHandle;
 	FDelegateHandle WallRunEndedHandle;
+
+	/** 랙돌 상태와, 끝낼 때 되돌릴 원래 값들. */
+	bool bInFallRagdoll = false;
+	float FallScreenWeight = 0.f;
+	FTransform SavedMeshRelativeTransform;
+	FName SavedMeshCollisionProfile;
+	ECollisionEnabled::Type SavedCapsuleCollision = ECollisionEnabled::QueryAndPhysics;
 };

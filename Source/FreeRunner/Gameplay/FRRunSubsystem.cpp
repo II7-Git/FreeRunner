@@ -17,6 +17,8 @@ namespace FRRunDefaults
 {
 	constexpr float FallPenaltySeconds = 10.f;
 	constexpr float RespawnDelaySeconds = 0.5f;
+	constexpr float FallSlowMoTimeDilation = 0.25f;
+	constexpr float FallSlowMoSeconds = 1.5f;
 }
 
 bool UFRRunSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -29,6 +31,7 @@ void UFRRunSubsystem::Deinitialize()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(RespawnTimer);
+		World->GetTimerManager().ClearTimer(FallSlowMoTimer);
 	}
 	Super::Deinitialize();
 }
@@ -43,7 +46,7 @@ float UFRRunSubsystem::GetElapsedRunTime() const
 	switch (RunState)
 	{
 	case EFRRunState::Running:
-		return GetNow() - RunStartTime;
+		return GetNow() - RunStartTime - RunClockPausedTotal - (bRunClockPaused ? GetNow() - RunClockPausedAt : 0.f);
 	case EFRRunState::Finished:
 		return FrozenRunTime;
 	default:
@@ -66,6 +69,45 @@ float UFRRunSubsystem::GetRespawnDelaySeconds() const
 {
 	const AFRGameMode* GameMode = GetWorld()->GetAuthGameMode<AFRGameMode>();
 	return GameMode ? GameMode->RespawnDelaySeconds : FRRunDefaults::RespawnDelaySeconds;
+}
+
+float UFRRunSubsystem::GetFallSlowMoTimeDilation() const
+{
+	const AFRGameMode* GameMode = GetWorld()->GetAuthGameMode<AFRGameMode>();
+	return GameMode ? GameMode->FallSlowMoTimeDilation : FRRunDefaults::FallSlowMoTimeDilation;
+}
+
+float UFRRunSubsystem::GetFallSlowMoSeconds() const
+{
+	const AFRGameMode* GameMode = GetWorld()->GetAuthGameMode<AFRGameMode>();
+	return GameMode ? GameMode->FallSlowMoSeconds : FRRunDefaults::FallSlowMoSeconds;
+}
+
+void UFRRunSubsystem::PauseRunClock()
+{
+	if (!bRunClockPaused)
+	{
+		bRunClockPaused = true;
+		RunClockPausedAt = GetNow();
+	}
+}
+
+void UFRRunSubsystem::ResumeRunClock()
+{
+	if (bRunClockPaused)
+	{
+		bRunClockPaused = false;
+		RunClockPausedTotal += GetNow() - RunClockPausedAt;
+	}
+}
+
+void UFRRunSubsystem::SetFallPresentationActive(bool bActive)
+{
+	if (bFallPresentationActive != bActive)
+	{
+		bFallPresentationActive = bActive;
+		OnFallPresentationChanged.Broadcast(bActive);
+	}
 }
 
 void UFRRunSubsystem::SetRunState(EFRRunState NewState)
@@ -184,23 +226,56 @@ void UFRRunSubsystem::NotifyFell(AFRRunnerCharacter* Runner)
 		return;
 	}
 
+	LastFallPenalty = 0.f;
 	if (RunState == EFRRunState::Running)
 	{
 		const float Penalty = GetFallPenaltySeconds();
 		PenaltyTime += Penalty;
+		LastFallPenalty = Penalty;
 		++FallCount;
 		UE_LOG(LogFRGameplay, Log, TEXT("낙하: +%.1f초 (누적 %d회)"), Penalty, FallCount);
 		OnPenaltyAdded.Broadcast(Penalty);
+		// 연출이 길어도 손해는 패널티만큼이도록, 리스폰까지 주행 시간을 멈춘다.
+		PauseRunClock();
 	}
 
 	bRespawnPending = true;
 	PendingRespawnRunner = Runner;
+	SetFallPresentationActive(true);
+	Runner->EnterFallRagdoll();
+
+	// 타이머도 늦춰진 시간으로 흐르므로, 실제 시간으로 FallSlowMoSeconds가 되게 배율을 곱한다.
+	const float Dilation = GetFallSlowMoTimeDilation();
+	UGameplayStatics::SetGlobalTimeDilation(this, Dilation);
+	GetWorld()->GetTimerManager().SetTimer(FallSlowMoTimer, this, &UFRRunSubsystem::EndFallSlowMotion, FMath::Max(GetFallSlowMoSeconds() * Dilation, KINDA_SMALL_NUMBER), false);
+}
+
+void UFRRunSubsystem::EndFallSlowMotion()
+{
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
 	GetWorld()->GetTimerManager().SetTimer(RespawnTimer, this, &UFRRunSubsystem::ExecuteRespawn, FMath::Max(GetRespawnDelaySeconds(), KINDA_SMALL_NUMBER), false);
+}
+
+void UFRRunSubsystem::CancelFallPresentation()
+{
+	FTimerManager& Timers = GetWorld()->GetTimerManager();
+	Timers.ClearTimer(FallSlowMoTimer);
+	Timers.ClearTimer(RespawnTimer);
+	if (bFallPresentationActive)
+	{
+		UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	}
+	bRespawnPending = false;
+	PendingRespawnRunner.Reset();
+	ResumeRunClock();
+	SetFallPresentationActive(false);
 }
 
 void UFRRunSubsystem::ExecuteRespawn()
 {
 	bRespawnPending = false;
+	ResumeRunClock();
+	SetFallPresentationActive(false);
 	AFRRunnerCharacter* Runner = PendingRespawnRunner.Get();
 	PendingRespawnRunner.Reset();
 	if (!IsValid(Runner))
@@ -236,6 +311,8 @@ void UFRRunSubsystem::NotifyBonusCollected(AFRTimeBonusPickup* Pickup)
 
 void UFRRunSubsystem::NotifyDebugTeleportUsed()
 {
+	// 낙하 연출 도중 순간이동하면 연출을 끝낸다 (캐릭터 쪽 랙돌은 ResetForRespawn이 이미 풀었다).
+	CancelFallPresentation();
 	if (RunState == EFRRunState::Running)
 	{
 		bDebugRun = true;
@@ -244,7 +321,7 @@ void UFRRunSubsystem::NotifyDebugTeleportUsed()
 
 void UFRRunSubsystem::FinishRun()
 {
-	FrozenRunTime = GetNow() - RunStartTime;
+	FrozenRunTime = GetElapsedRunTime();
 	SetRunState(EFRRunState::Finished);
 
 	FFRRunResult Result;
@@ -274,11 +351,12 @@ void UFRRunSubsystem::FinishRun()
 
 void UFRRunSubsystem::RestartRun()
 {
-	GetWorld()->GetTimerManager().ClearTimer(RespawnTimer);
-	bRespawnPending = false;
-	PendingRespawnRunner.Reset();
+	CancelFallPresentation();
 
 	RunStartTime = 0.f;
+	bRunClockPaused = false;
+	RunClockPausedTotal = 0.f;
+	LastFallPenalty = 0.f;
 	FrozenRunTime = 0.f;
 	PenaltyTime = 0.f;
 	BonusTime = 0.f;

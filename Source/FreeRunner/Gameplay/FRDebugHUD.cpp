@@ -12,6 +12,8 @@ namespace FRDebugHUD
 	constexpr float MarginY = 40.f;
 	constexpr float LineHeight = 34.f;
 	constexpr float TextScale = 1.6f;
+	constexpr float FallTextScale = 5.f;
+	const FLinearColor FallTextColor(0.95f, 0.15f, 0.1f);
 
 	FString FormatTime(float Seconds)
 	{
@@ -67,5 +69,14 @@ void AFRDebugHUD::DrawHUD()
 	if (Run->IsDebugRun() && Run->GetRunState() == EFRRunState::Running)
 	{
 		Line(TEXT("DEBUG"), FLinearColor::Red);
+	}
+
+	// 낙하 탈락 연출: 화면 가운데에 크게 표시한다.
+	if (Run->IsFallPresentationActive())
+	{
+		const FString Text = Run->GetLastFallPenalty() > 0.f ? FString::Printf(TEXT("FALL  +%.0fs"), Run->GetLastFallPenalty()) : FString(TEXT("FALL"));
+		float Width = 0.f, Height = 0.f;
+		GetTextSize(Text, Width, Height, Font, FRDebugHUD::FallTextScale);
+		DrawText(Text, FRDebugHUD::FallTextColor, (Canvas->SizeX - Width) * 0.5f, (Canvas->SizeY - Height) * 0.4f, Font, FRDebugHUD::FallTextScale);
 	}
 }

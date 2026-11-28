@@ -144,7 +144,8 @@ UE 5.9의 최신 기능을 적극 활용하고, 실행 성능(CPU/메모리)을 
   - **Chooser 복제 시 주의:** Chooser의 컨텍스트 파라미터(Class)를 복제 ABP 클래스로 바꾸면 ABP의 Evaluate Chooser 노드 입력 핀 이름이 바뀌어 연결이 끊긴다. 노드의 새 핀에 self를 다시 연결한다.
   - **BP 그래프 수정 시 주의:** `BlueprintDslToolset.Write`로 기존 그래프에 항목을 추가하면 다른 항목의 코멘트 박스가 사라진다(2026-11-27 확인). 기존 그래프에는 `BlueprintToolset`의 노드 단위 도구(AddEvent/CreateNode/ConnectPins)를 쓰고, 샘플 BP 복제본의 노드는 `declaringClass`를 복제본 클래스로 지정한다.
   - 테스트에서 Traversal 몽타주 도중 캐릭터를 순간이동시키면 이동 모드가 Flying으로 남는다. 테스트 스크립트에서는 몽타주를 멈추고 이동 모드를 초기화한 뒤 옮긴다.
-- **코스 맵 필수 구성 (게임 루프):** 옥상마다 `AFRRooftopZone`(옥상 위 박스 + 리스폰 화살표, Start 1개·Goal 1개), 거리 위에 `AFRFallVolume`, 월드 KillZ 설정. 점수 오브젝트는 `AFRTimeBonusPickup`. GameMode는 `GM_FR`(기본 Pawn `BP_FRRunner`, PC `PC_FR`, HUD `AFRDebugHUD`).
+- **코스 맵 필수 구성 (게임 루프):** 옥상마다 `AFRRooftopZone`(옥상 위 박스 + 리스폰 화살표, Start 1개·Goal 1개), **거리 바닥(높이 0) + 바닥 전체를 덮는 `AFRFallVolume`(높이 1~5m)**, 월드 KillZ 설정. 바닥이 있는데 낙하 영역이 일부만 덮으면 플레이어가 거리에 내려서서 갇힌다. 점수 오브젝트는 `AFRTimeBonusPickup`. GameMode는 `GM_FR`(기본 Pawn `BP_FRRunner`, PC `PC_FR`, HUD `AFRDebugHUD`).
+  - **낙하 탈락 연출 (2026-11-28):** `UFRRunSubsystem::NotifyFell` → 주행 시간 정지·패널티 → `AFRRunnerCharacter::EnterFallRagdoll`(동작 취소, 이동 끔, 폰 입력 끔, 캡슐 충돌 끔, **메시를 캡슐에서 떼고** `Ragdoll` 프로필로 물리 시뮬레이션, 캡슐은 매 프레임 골반 위치로 이동해 카메라가 따라감, `FallPostProcess` 회색·비네트를 실제 시간 0.4초에 걸쳐 켬) + 전체 시간 배율 0.25(`AFRGameMode::FallSlowMoTimeDilation`)를 실제 1.5초(`FallSlowMoSeconds`, 타이머엔 배율을 곱함) → 정상 속도 0.5초(`RespawnDelaySeconds`) → 리스폰. HUD 가운데 "FALL +10s". 리스폰은 **옥상으로 옮긴 뒤에** 랙돌을 푼다(거리에서 캡슐 충돌을 켜면 낙하 영역과 다시 겹쳐 낙하가 반복된다). R 재시작·디버그 순간이동은 연출을 즉시 취소한다. 메시를 붙인 채 캡슐을 옮기면 랙돌이 끌려가 바닥을 뚫는다.
   - 맵 테스트용으로 기록이 저장되면(`Saved/SaveGames/FreeRunnerRecords.sav`) 테스트 후 지운다.
 - **모션 매칭 데이터 재빌드:** PoseSearch 데이터베이스를 바꾸면 에디터에서 인덱스 재빌드가 일어난다. 재빌드 중에는 PIE 결과를 판단하지 않는다.
 - **Gameplay Tag:** C++에서 쓰는 태그는 Native Gameplay Tag(`UE_DECLARE_GAMEPLAY_TAG_EXTERN` / `UE_DEFINE_GAMEPLAY_TAG`)로 한곳(예: `Core/FRGameplayTags.h/.cpp`)에 모아 정의한다. 문자열 `FName`으로 태그를 직접 요청하지 않는다.

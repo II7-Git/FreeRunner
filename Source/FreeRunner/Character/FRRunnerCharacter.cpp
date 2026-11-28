@@ -7,6 +7,9 @@
 #include "Animation/AnimMontage.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "TimerManager.h"
@@ -21,6 +24,12 @@ AFRRunnerCharacter::AFRRunnerCharacter(const FObjectInitializer& ObjectInitializ
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UFRCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
 	// 샘플 BP가 Event Tick으로 이동·카메라를 갱신하므로 캐릭터 Tick은 엔진 기본값(켜짐)을 유지한다.
+
+	// 낙하 연출 화면 효과. 카메라 위치와 상관없이 화면 전체에 걸리도록 범위 없음으로 둔다.
+	FallPostProcess = CreateDefaultSubobject<UPostProcessComponent>(TEXT("FallPostProcess"));
+	FallPostProcess->SetupAttachment(RootComponent);
+	FallPostProcess->bUnbound = true;
+	FallPostProcess->BlendWeight = 0.f;
 }
 
 UFRCharacterMovementComponent* AFRRunnerCharacter::GetFRMovementComponent() const
@@ -31,6 +40,14 @@ UFRCharacterMovementComponent* AFRRunnerCharacter::GetFRMovementComponent() cons
 void AFRRunnerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	FPostProcessSettings& Settings = FallPostProcess->Settings;
+	Settings.bOverride_ColorSaturation = true;
+	Settings.ColorSaturation = FVector4(FallScreenSaturation, FallScreenSaturation, FallScreenSaturation, 1.f);
+	Settings.bOverride_VignetteIntensity = true;
+	Settings.VignetteIntensity = FallScreenVignette;
+	FallPostProcess->BlendWeight = 0.f;
+
 	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
 	WallRunUpLedgeHandle = Movement->OnWallRunUpReachedLedge.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpReachedLedge);
 	WallRunUpStartedHandle = Movement->OnWallRunUpStarted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpStarted);
@@ -147,6 +164,94 @@ void AFRRunnerCharacter::HandleWallRunEnded(EFRWallRunEndReason Reason)
 	}
 }
 
+void AFRRunnerCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bInFallRagdoll)
+	{
+		return;
+	}
+
+	// 캡슐을 골반 위치로 옮겨 카메라가 랙돌을 따라가게 한다. 메시는 떼어 두었으므로 캡슐 이동에 끌려가지 않는다.
+	SetActorLocation(GetMesh()->GetSocketLocation(FallFollowBone), false, nullptr, ETeleportType::None);
+
+	// 화면 효과는 슬로우 모션과 상관없이 실제 시간으로 서서히 건다.
+	const float Dilation = FMath::Max(UGameplayStatics::GetGlobalTimeDilation(this), KINDA_SMALL_NUMBER);
+	FallScreenWeight = FMath::Min(1.f, FallScreenWeight + (DeltaSeconds / Dilation) / FallScreenFadeInSeconds);
+	FallPostProcess->BlendWeight = FallScreenWeight;
+}
+
+void AFRRunnerCharacter::EnterFallRagdoll()
+{
+	if (bInFallRagdoll)
+	{
+		return;
+	}
+	bInFallRagdoll = true;
+
+	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
+	Movement->CancelWallRunUp();
+	Movement->CancelWallRun();
+	Movement->EndSlide();
+	const FVector FallVelocity = Movement->Velocity;
+	Movement->StopMovementImmediately();
+	Movement->DisableMovement();
+
+	USkeletalMeshComponent* SkeletalMesh = GetMesh();
+	if (UAnimInstance* AnimInstance = SkeletalMesh->GetAnimInstance())
+	{
+		AnimInstance->StopAllMontages(0.f);
+	}
+
+	// 연출 중 샘플 입력(점프·Traversal·웅크리기)이 랙돌을 건드리지 않게 폰 입력을 끈다. R 재시작은 컨트롤러 입력이라 남는다.
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		DisableInput(PlayerController);
+	}
+
+	SavedMeshRelativeTransform = SkeletalMesh->GetRelativeTransform();
+	SavedMeshCollisionProfile = SkeletalMesh->GetCollisionProfileName();
+	SavedCapsuleCollision = GetCapsuleComponent()->GetCollisionEnabled();
+
+	// 캡슐은 몸을 따라다니기만 하므로 충돌을 끈다 (옥상 영역·점수 오브젝트를 건드리지 않게).
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SkeletalMesh->SetCollisionProfileName(FallRagdollCollisionProfile);
+	// 캡슐에 붙어 있으면 캡슐을 골반으로 옮길 때 메시도 함께 끌려가 계속 아래로 파고든다. 랙돌 동안은 떼어 둔다.
+	SkeletalMesh->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+	SkeletalMesh->SetAllBodiesSimulatePhysics(true);
+	SkeletalMesh->SetSimulatePhysics(true);
+	SkeletalMesh->WakeAllRigidBodies();
+	SkeletalMesh->SetAllPhysicsLinearVelocity(FallVelocity);
+
+	FallScreenWeight = 0.f;
+}
+
+void AFRRunnerCharacter::ExitFallRagdoll()
+{
+	if (!bInFallRagdoll)
+	{
+		return;
+	}
+	bInFallRagdoll = false;
+
+	USkeletalMeshComponent* SkeletalMesh = GetMesh();
+	SkeletalMesh->SetSimulatePhysics(false);
+	SkeletalMesh->SetAllBodiesSimulatePhysics(false);
+	SkeletalMesh->SetCollisionProfileName(SavedMeshCollisionProfile);
+	SkeletalMesh->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::KeepRelativeTransform);
+	SkeletalMesh->SetRelativeTransform(SavedMeshRelativeTransform);
+	GetCapsuleComponent()->SetCollisionEnabled(SavedCapsuleCollision);
+	GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		EnableInput(PlayerController);
+	}
+
+	FallScreenWeight = 0.f;
+	FallPostProcess->BlendWeight = 0.f;
+}
+
 void AFRRunnerCharacter::Jump()
 {
 	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
@@ -218,6 +323,8 @@ void AFRRunnerCharacter::ResetForRespawn(const FTransform& FeetTransform)
 	Location.Z += GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + FRRunnerCharacter::RespawnLift;
 
 	TeleportTo(Location, Rotation, false, true);
+	// 랙돌은 옮긴 뒤에 푼다. 캡슐 충돌을 떨어진 자리(낙하 영역 안)에서 다시 켜면 곧바로 낙하로 또 처리된다.
+	ExitFallRagdoll();
 	if (AController* OwnerController = GetController())
 	{
 		OwnerController->SetControlRotation(Rotation);
