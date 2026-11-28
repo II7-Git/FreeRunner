@@ -34,6 +34,8 @@ void AFRRunnerCharacter::BeginPlay()
 	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
 	WallRunUpLedgeHandle = Movement->OnWallRunUpReachedLedge.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpReachedLedge);
 	WallRunUpStartedHandle = Movement->OnWallRunUpStarted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpStarted);
+	// 박차기는 오르기 몽타주를 처음부터 다시 재생한다.
+	WallRunUpBoostedHandle = Movement->OnWallRunUpBoosted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpStarted);
 	WallRunUpEndedHandle = Movement->OnWallRunUpEnded.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpEnded);
 	WallRunStartedHandle = Movement->OnWallRunStarted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunStarted);
 	WallRunEndedHandle = Movement->OnWallRunEnded.AddUObject(this, &AFRRunnerCharacter::HandleWallRunEnded);
@@ -45,6 +47,7 @@ void AFRRunnerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		Movement->OnWallRunUpReachedLedge.Remove(WallRunUpLedgeHandle);
 		Movement->OnWallRunUpStarted.Remove(WallRunUpStartedHandle);
+		Movement->OnWallRunUpBoosted.Remove(WallRunUpBoostedHandle);
 		Movement->OnWallRunUpEnded.Remove(WallRunUpEndedHandle);
 		Movement->OnWallRunStarted.Remove(WallRunStartedHandle);
 		Movement->OnWallRunEnded.Remove(WallRunEndedHandle);
@@ -137,7 +140,7 @@ void AFRRunnerCharacter::Jump()
 		return;
 	}
 
-	if (Movement->TryWallJump())
+	if (Movement->TryWallJump() || Movement->TryWallClimbBoost())
 	{
 		return;
 	}

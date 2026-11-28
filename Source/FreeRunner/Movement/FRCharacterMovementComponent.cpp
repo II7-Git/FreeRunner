@@ -111,9 +111,9 @@ void UFRCharacterMovementComponent::PhysWallRunUp(float DeltaTime, int32 Iterati
 	}
 
 	WallRunUpElapsed += DeltaTime;
-	const float Climbed = GetFeetZ() - WallRunUpStartFeetZ;
-	const float Alpha = MaxClimbHeight > KINDA_SMALL_NUMBER ? FMath::Clamp(Climbed / MaxClimbHeight, 0.f, 1.f) : 1.f;
-	const float UpSpeed = FMath::Lerp(RunUpStartSpeed, RunUpEndSpeed, Alpha);
+	const float Climbed = GetFeetZ() - WallRunUpProfileStartZ;
+	const float Alpha = WallRunUpProfileHeight > KINDA_SMALL_NUMBER ? FMath::Clamp(Climbed / WallRunUpProfileHeight, 0.f, 1.f) : 1.f;
+	const float UpSpeed = FMath::Lerp(WallRunUpProfileStartSpeed, RunUpEndSpeed, Alpha);
 
 	// 벽까지 남은 거리. 닿기 전에는 달려온 속도로 벽에 다가가고, 닿은 뒤에는 붙어 있을 만큼만 민다.
 	const float Radius = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius();
@@ -141,7 +141,8 @@ void UFRCharacterMovementComponent::PhysWallRunUp(float DeltaTime, int32 Iterati
 			return;
 		}
 	}
-	if (GetFeetZ() - WallRunUpStartFeetZ >= MaxClimbHeight || WallRunUpElapsed >= MaxRunUpDuration)
+	const float ClimbLimit = MaxClimbHeight + (bWallClimbBoostUsed ? ClimbBoostHeight : 0.f);
+	if (GetFeetZ() - WallRunUpStartFeetZ >= ClimbLimit || WallRunUpElapsed >= MaxRunUpDuration)
 	{
 		EndWallRunUp(false);
 	}
@@ -212,18 +213,6 @@ void UFRCharacterMovementComponent::EnsureWallQueryParams()
 		WallQueryParams = FCollisionQueryParams(SCENE_QUERY_STAT(FRWallAction), false, CharacterOwner);
 		bWallQueryParamsReady = true;
 	}
-}
-
-bool UFRCharacterMovementComponent::WasWallUsed(const AActor* Wall) const
-{
-	for (const TWeakObjectPtr<AActor>& Used : UsedWallActors)
-	{
-		if (Used.Get() == Wall)
-		{
-			return true;
-		}
-	}
-	return false;
 }
 
 bool UFRCharacterMovementComponent::CanUseWall(const FHitResult& Hit) const
@@ -401,8 +390,12 @@ void UFRCharacterMovementComponent::StartWallRunUp(const FHitResult& WallHit)
 	WallRunUpApproachSpeed = FMath::Max(FVector::DotProduct(HorizontalVelocity, -WallNormal), FRWallRunUp::MinApproachSpeed);
 	WallRunUpStartFeetZ = GetFeetZ();
 	WallRunUpElapsed = 0.f;
+	WallRunUpProfileStartZ = WallRunUpStartFeetZ;
+	WallRunUpProfileStartSpeed = RunUpStartSpeed;
+	WallRunUpProfileHeight = MaxClimbHeight;
+	bWallClimbBoostUsed = false;
 	bWallRunUpReachedLedge = false;
-	UsedWallActors.Add(WallHit.GetActor());
+	LastWallActor = WallHit.GetActor();
 	SetMovementMode(MOVE_Custom, static_cast<uint8>(EFRCustomMovementMode::WallRunUp));
 	OnWallRunUpStarted.Broadcast();
 }
@@ -420,7 +413,7 @@ void UFRCharacterMovementComponent::StartWallRun(const FHitResult& WallHit, cons
 	WallRunSpeed = FMath::Clamp(FVector::DotProduct(HorizontalVelocity, WallRunDirection), MinWallRunSpeed, MaxWallRunSpeed);
 	WallRunElapsed = 0.f;
 	PendingWallRunEndReason = EFRWallRunEndReason::Cancelled;
-	UsedWallActors.Add(WallHit.GetActor());
+	LastWallActor = WallHit.GetActor();
 	Velocity = WallRunDirection * WallRunSpeed + FVector(0.f, 0.f, WallRunStartUpSpeed);
 
 	SetMovementMode(MOVE_Custom, static_cast<uint8>(EFRCustomMovementMode::WallRun));
@@ -547,6 +540,24 @@ void UFRCharacterMovementComponent::CancelWallRun()
 		PendingWallRunEndReason = EFRWallRunEndReason::Cancelled;
 		SetMovementMode(MOVE_Falling);
 	}
+}
+
+bool UFRCharacterMovementComponent::TryWallClimbBoost()
+{
+	if (!IsWallRunningUp() || bWallClimbBoostUsed)
+	{
+		return false;
+	}
+	// 현재 위치에서 새 상승 곡선을 시작하고, 오를 수 있는 높이를 늘린다. 가장자리 판정·잡기 연결은 그대로 쓴다.
+	bWallClimbBoostUsed = true;
+	const float FeetZ = GetFeetZ();
+	WallRunUpProfileStartZ = FeetZ;
+	WallRunUpProfileStartSpeed = ClimbBoostSpeed;
+	WallRunUpProfileHeight = FMath::Max(WallRunUpStartFeetZ + MaxClimbHeight + ClimbBoostHeight - FeetZ, KINDA_SMALL_NUMBER);
+	WallRunUpElapsed = 0.f;
+	UE_LOG(LogFRMovement, Verbose, TEXT("벽 타고 오르기: 박차기 (오른 높이 %.0fcm)"), FeetZ - WallRunUpStartFeetZ);
+	OnWallRunUpBoosted.Broadcast();
+	return true;
 }
 
 void UFRCharacterMovementComponent::CancelWallRunUp()
@@ -687,7 +698,7 @@ void UFRCharacterMovementComponent::OnMovementModeChanged(EMovementMode Previous
 	// 땅에 서면 다시 벽을 오를 수 있다.
 	if (MovementMode == MOVE_Walking || MovementMode == MOVE_NavWalking)
 	{
-		UsedWallActors.Reset();
+		LastWallActor.Reset();
 		bHasPendingWallImpact = false;
 	}
 }

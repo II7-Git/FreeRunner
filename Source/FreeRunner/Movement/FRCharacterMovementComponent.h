@@ -11,6 +11,8 @@
 DECLARE_MULTICAST_DELEGATE(FFROnWallRunUpReachedLedgeSignature);
 /** 벽 차고 오르기를 시작했을 때. 겉모습(몽타주) 재생에 쓴다. */
 DECLARE_MULTICAST_DELEGATE(FFROnWallRunUpStartedSignature);
+/** 벽 타고 오르기 중 한 번 더 박찼을 때. 겉모습(몽타주)을 다시 재생하는 데 쓴다. */
+DECLARE_MULTICAST_DELEGATE(FFROnWallRunUpBoostedSignature);
 /** 벽 차고 오르기가 어떤 이유로든 끝났을 때. bReachedLedge가 거짓이면 가장자리를 못 잡고 떨어진 것. */
 DECLARE_MULTICAST_DELEGATE_OneParam(FFROnWallRunUpEndedSignature, bool /*bReachedLedge*/);
 /** 벽 달리기를 시작했을 때. 벽이 있는 쪽을 넘긴다. */
@@ -83,6 +85,22 @@ public:
 
 	FFROnWallRunUpReachedLedgeSignature OnWallRunUpReachedLedge;
 	FFROnWallRunUpStartedSignature OnWallRunUpStarted;
+	FFROnWallRunUpBoostedSignature OnWallRunUpBoosted;
+
+	/**
+	 * 벽 타고 오르기 중 점프 입력이면 한 번 더 위로 박찬다. 오르기 한 번에 1회.
+	 * 상승 속도를 ClimbBoostSpeed로 다시 올리고 오를 수 있는 높이를 ClimbBoostHeight만큼 늘린다.
+	 * @return 박찼으면 true
+	 */
+	bool TryWallClimbBoost();
+
+	/** 박차기 상승 속도 (cm/s). 이후 RunUpEndSpeed까지 줄어든다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
+	float ClimbBoostSpeed = 650.f;
+
+	/** 박차기로 늘어나는 오르기 높이 (cm). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
+	float ClimbBoostHeight = 150.f;
 	FFROnWallRunUpEndedSignature OnWallRunUpEnded;
 
 	// ---- 벽 달리기 ----
@@ -267,7 +285,7 @@ private:
 	bool IsWallSurface(const FHitResult& Hit) const;
 
 	void EnsureWallQueryParams();
-	bool WasWallUsed(const AActor* Wall) const;
+	bool WasWallUsed(const AActor* Wall) const { return LastWallActor.IsValid() && LastWallActor.Get() == Wall; }
 	/** 벽 동작에 쓸 수 있는 벽인지 (수직면, 제외 태그 없음, 착지 전 안 쓴 벽). */
 	bool CanUseWall(const FHitResult& Hit) const;
 	/** 캡슐 표면에서 벽면까지 거리 (cm). */
@@ -294,6 +312,12 @@ private:
 	/** 오르기를 시작한 발 높이 (월드 Z). MaxClimbHeight를 잰다. */
 	float WallRunUpStartFeetZ = 0.f;
 	float WallRunUpElapsed = 0.f;
+	/** 현재 상승 곡선(시작 높이·시작 속도·구간 높이). 박차면 현재 위치에서 새 곡선을 시작한다. */
+	float WallRunUpProfileStartZ = 0.f;
+	float WallRunUpProfileStartSpeed = 0.f;
+	float WallRunUpProfileHeight = 0.f;
+	/** 이번 오르기에서 박차기를 썼는지. */
+	bool bWallClimbBoostUsed = false;
 	/** 이번 벽 차고 오르기가 가장자리에 닿아 끝났는지. 종료 이벤트에 실어 보낸다. */
 	bool bWallRunUpReachedLedge = false;
 
@@ -308,8 +332,8 @@ private:
 	float WallRunSpeed = 0.f;
 	float WallRunElapsed = 0.f;
 	EFRWallRunEndReason PendingWallRunEndReason = EFRWallRunEndReason::Cancelled;
-	/** 이번 공중 상태에서 이미 쓴 벽들(오르기·벽 달리기 공통). 착지하면 비운다. 개수가 적어 선형 검색한다. */
-	TArray<TWeakObjectPtr<AActor>, TInlineAllocator<4>> UsedWallActors;
+	/** 직전에 오르기·벽 달리기를 한 벽. 같은 벽에 곧바로 다시 붙지 않게 하고, 다른 벽을 거치면 다시 붙을 수 있다. 착지하면 비운다. */
+	TWeakObjectPtr<AActor> LastWallActor;
 	/** 벽 판정 트레이스 쿼리 설정. 소유 캐릭터를 무시하며, 처음 쓸 때 한 번 만든다. */
 	FCollisionQueryParams WallQueryParams;
 	bool bWallQueryParamsReady = false;

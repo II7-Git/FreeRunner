@@ -40,7 +40,7 @@ public:
 	/**
 	 * 샘플 BP는 Traversal이 안 될 때만 Jump를 부른다 (공중에서 누른 경우 포함).
 	 * 그때 앞에 점프로 못 넘는 벽이 있으면 일반 점프 대신 벽 타고 오르기를 시작한다.
-	 * 벽 달리기 중이면 벽 차고 점프를 한다.
+	 * 벽 달리기 중이면 벽 차고 점프, 벽 타고 오르기 중이면 한 번 더 위로 박찬다.
 	 */
 	virtual void Jump() override;
 
@@ -125,6 +125,7 @@ private:
 	FDelegateHandle WallRunUpLedgeHandle;
 	FDelegateHandle WallRunUpStartedHandle;
 	FDelegateHandle WallRunUpEndedHandle;
+	FDelegateHandle WallRunUpBoostedHandle;
 	FDelegateHandle WallRunStartedHandle;
 	FDelegateHandle WallRunEndedHandle;
 };
