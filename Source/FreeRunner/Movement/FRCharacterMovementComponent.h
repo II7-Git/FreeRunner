@@ -134,7 +134,7 @@ public:
 
 	/** 벽 달리기 중 수평 속도 상한 (cm/s). 진입 속도를 이 범위로 맞춰 유지한다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
-	float MaxWallRunSpeed = 900.f;
+	float MaxWallRunSpeed = 840.f;
 
 	/** 벽 달리기 중 캡슐 표면에서 벽까지 이 거리를 넘으면 벽이 끝난 것으로 본다 (cm). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
@@ -155,12 +155,19 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0", ClampMax = "1"))
 	float WallRunReleaseInputDot = 0.5f;
 
-	/** 벽 차고 점프: 벽 반대쪽 속도와 위쪽 속도 (cm/s). 진행 방향 속도는 그대로 둔다. */
+	/**
+	 * 벽 차고 점프: 벽 반대쪽 속도와 위쪽 속도 (cm/s). 위쪽은 기본 점프(JumpZVelocity 500)와 같게 둔다.
+	 * 진행 방향 속도는 벽 달리기 속도를 이어 가되, 수평 속도 합이 WallJumpMaxHorizontalSpeed를 넘지 않게 줄인다.
+	 */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
 	float WallJumpAwaySpeed = 400.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
-	float WallJumpUpSpeed = 600.f;
+	float WallJumpUpSpeed = 500.f;
+
+	/** 벽 차고 점프 직후 수평 속도 상한 (cm/s). 질주 속도와 같게 두어 연속 벽 점프로 기본 점프보다 멀리 가지 않게 한다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
+	float WallJumpMaxHorizontalSpeed = 840.f;
 
 	/** 점프 이외의 이유로 끝날 때 벽에서 밀려나는 속도 (cm/s). 바로 다시 붙지 않게 한다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))

@@ -528,8 +528,13 @@ bool UFRCharacterMovementComponent::TryWallJump()
 	}
 	PendingWallRunEndReason = EFRWallRunEndReason::Jumped;
 	SetMovementMode(MOVE_Falling);
-	Velocity = WallRunDirection * WallRunSpeed + WallRunNormal * WallJumpAwaySpeed + FVector(0.f, 0.f, WallJumpUpSpeed);
-	UE_LOG(LogFRMovement, Verbose, TEXT("벽 차고 점프"));
+	// 벽에서 떨어지는 속도는 그대로 두고, 수평 속도 합이 상한을 넘으면 벽을 따라가는 속도를 줄인다.
+	// 연속 벽 점프로 속도가 쌓여 기본 점프보다 멀리 뛰는 것을 막는다.
+	const float AwaySpeed = FMath::Min(WallJumpAwaySpeed, WallJumpMaxHorizontalSpeed);
+	const float MaxAlongSpeed = FMath::Sqrt(FMath::Max(FMath::Square(WallJumpMaxHorizontalSpeed) - FMath::Square(AwaySpeed), 0.f));
+	const float AlongSpeed = FMath::Min(WallRunSpeed, MaxAlongSpeed);
+	Velocity = WallRunDirection * AlongSpeed + WallRunNormal * AwaySpeed + FVector(0.f, 0.f, WallJumpUpSpeed);
+	UE_LOG(LogFRMovement, Verbose, TEXT("벽 차고 점프: 수평 %.0f"), FVector(Velocity.X, Velocity.Y, 0.f).Size());
 	return true;
 }
 
