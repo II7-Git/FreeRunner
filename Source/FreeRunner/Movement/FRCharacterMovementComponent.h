@@ -94,6 +94,21 @@ public:
 	 */
 	bool TryWallClimbBoost();
 
+	/**
+	 * 벽 타고 오르기로 손이 가장자리에 닿았는데 샘플 Traversal이 올라서기를 시작하지 못했을 때(지붕 끝 얇은 난간 등) 쓰는 보조 동작.
+	 * 마지막 가장자리 위로 발이 LedgeMountClearance만큼 올라가도록 위로 띄우고, 벽 안쪽(지붕 쪽)으로 민다.
+	 * @return 보조 동작을 시작했으면 true (공중이 아니면 false)
+	 */
+	bool TryLedgeMountFallback();
+
+	/** 보조 올라서기에서 발이 가장자리 위로 넘어가는 여유 높이 (cm). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
+	float LedgeMountClearance = 30.f;
+
+	/** 보조 올라서기에서 벽 안쪽(지붕 쪽)으로 미는 속도 (cm/s). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
+	float LedgeMountForwardSpeed = 300.f;
+
 	/** 박차기 상승 속도 (cm/s). 이후 RunUpEndSpeed까지 줄어든다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
 	float ClimbBoostSpeed = 650.f;
@@ -292,7 +307,10 @@ private:
 	bool IsWallSurface(const FHitResult& Hit) const;
 
 	void EnsureWallQueryParams();
-	bool WasWallUsed(const AActor* Wall) const { return LastWallActor.IsValid() && LastWallActor.Get() == Wall; }
+	/** 직전에 쓴 벽인지. 같은 액터이거나, 같은 면(법선·위치가 같은 평면)이면 같은 벽으로 본다 (건물 본체·캡·난간처럼 위아래로 쌓인 액터). */
+	bool WasWallUsed(const FHitResult& Hit) const;
+	/** 벽 동작을 시작한 벽을 기억한다. */
+	void RememberWall(const FHitResult& WallHit);
 	/** 벽 동작에 쓸 수 있는 벽인지 (수직면, 제외 태그 없음, 착지 전 안 쓴 벽). */
 	bool CanUseWall(const FHitResult& Hit) const;
 	/** 캡슐 표면에서 벽면까지 거리 (cm). */
@@ -325,6 +343,9 @@ private:
 	float WallRunUpProfileHeight = 0.f;
 	/** 이번 오르기에서 박차기를 썼는지. */
 	bool bWallClimbBoostUsed = false;
+	/** 마지막으로 닿은 가장자리 윗면 위치와 그 벽의 바깥 법선. 보조 올라서기에 쓴다. */
+	FVector LastLedgeTop = FVector::ZeroVector;
+	FVector LastLedgeWallNormal = FVector::ZeroVector;
 	/** 이번 벽 차고 오르기가 가장자리에 닿아 끝났는지. 종료 이벤트에 실어 보낸다. */
 	bool bWallRunUpReachedLedge = false;
 
@@ -341,6 +362,10 @@ private:
 	EFRWallRunEndReason PendingWallRunEndReason = EFRWallRunEndReason::Cancelled;
 	/** 직전에 오르기·벽 달리기를 한 벽. 같은 벽에 곧바로 다시 붙지 않게 하고, 다른 벽을 거치면 다시 붙을 수 있다. 착지하면 비운다. */
 	TWeakObjectPtr<AActor> LastWallActor;
+	/** 직전 벽의 바깥 법선(수평)과 면 위의 한 점. 같은 면에 쌓인 다른 액터도 같은 벽으로 보는 데 쓴다. */
+	FVector LastWallNormal = FVector::ZeroVector;
+	FVector LastWallPoint = FVector::ZeroVector;
+	bool bHasLastWall = false;
 	/** 벽 판정 트레이스 쿼리 설정. 소유 캐릭터를 무시하며, 처음 쓸 때 한 번 만든다. */
 	FCollisionQueryParams WallQueryParams;
 	bool bWallQueryParamsReady = false;

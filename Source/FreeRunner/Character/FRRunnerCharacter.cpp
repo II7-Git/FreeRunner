@@ -18,6 +18,8 @@ namespace FRRunnerCharacter
 {
 	/** 리스폰 위치에서 바닥에 끼지 않도록 띄우는 높이. */
 	constexpr float RespawnLift = 2.f;
+	/** 가장자리 도달 후 샘플 올라서기가 시작됐는지 확인하기까지의 시간 (초). 몇 프레임이면 충분하다. */
+	constexpr float SampleMountCheckDelay = 0.05f;
 }
 
 AFRRunnerCharacter::AFRRunnerCharacter(const FObjectInitializer& ObjectInitializer)
@@ -68,6 +70,7 @@ void AFRRunnerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Movement->OnWallRunStarted.Remove(WallRunStartedHandle);
 		Movement->OnWallRunEnded.Remove(WallRunEndedHandle);
 	}
+	GetWorldTimerManager().ClearTimer(LedgeMountCheckTimer);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -299,11 +302,35 @@ void AFRRunnerCharacter::HandleWallRunUpReachedLedge()
 	GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
 	{
 		RequestSampleTraversal();
+		// 샘플이 이 모양을 못 오르면(지붕 끝 얇은 난간 등) 아무 동작 없이 떨어지므로, 잠시 뒤 확인해 보조 올라서기로 넘긴다.
+		GetWorldTimerManager().SetTimer(LedgeMountCheckTimer, this, &AFRRunnerCharacter::CheckSampleLedgeMount, FRRunnerCharacter::SampleMountCheckDelay, false);
 	}));
+}
+
+void AFRRunnerCharacter::CheckSampleLedgeMount()
+{
+	if (bInFallRagdoll)
+	{
+		return;
+	}
+	// 샘플 Traversal은 몽타주를 재생하며 이동 모드를 Flying으로 바꾼다. 우리 오르기·박차기 몽타주만 남아 있으면 실패한 것이다.
+	UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	const UAnimMontage* Active = AnimInstance ? AnimInstance->GetCurrentActiveMontage() : nullptr;
+	const bool bSampleStarted = GetCharacterMovement()->MovementMode == MOVE_Flying
+		|| (Active && Active != WallRunUpMontage && Active != WallClimbBoostMontage);
+	if (bSampleStarted)
+	{
+		return;
+	}
+	if (GetFRMovementComponent()->TryLedgeMountFallback() && AnimInstance && WallClimbBoostMontage)
+	{
+		AnimInstance->Montage_Play(WallClimbBoostMontage, WallClimbBoostMontagePlayRate);
+	}
 }
 
 void AFRRunnerCharacter::ResetForRespawn(const FTransform& FeetTransform)
 {
+	GetWorldTimerManager().ClearTimer(LedgeMountCheckTimer);
 	GetFRMovementComponent()->CancelWallRunUp();
 	GetFRMovementComponent()->CancelWallRun();
 	UnCrouch();

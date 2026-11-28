@@ -179,6 +179,9 @@ private:
 	FDelegateHandle WallRunUpBoostedHandle;
 	FDelegateHandle WallRunStartedHandle;
 	FDelegateHandle WallRunEndedHandle;
+	/** 샘플 올라서기가 시작됐는지 확인하는 타이머. */
+	FTimerHandle LedgeMountCheckTimer;
+	void CheckSampleLedgeMount();
 
 	/** 랙돌 상태와, 끝낼 때 되돌릴 원래 값들. */
 	bool bInFallRagdoll = false;
