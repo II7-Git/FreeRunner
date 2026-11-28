@@ -34,8 +34,7 @@ void AFRRunnerCharacter::BeginPlay()
 	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
 	WallRunUpLedgeHandle = Movement->OnWallRunUpReachedLedge.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpReachedLedge);
 	WallRunUpStartedHandle = Movement->OnWallRunUpStarted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpStarted);
-	// 박차기는 오르기 몽타주를 처음부터 다시 재생한다.
-	WallRunUpBoostedHandle = Movement->OnWallRunUpBoosted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpStarted);
+	WallRunUpBoostedHandle = Movement->OnWallRunUpBoosted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpBoosted);
 	WallRunUpEndedHandle = Movement->OnWallRunUpEnded.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpEnded);
 	WallRunStartedHandle = Movement->OnWallRunStarted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunStarted);
 	WallRunEndedHandle = Movement->OnWallRunEnded.AddUObject(this, &AFRRunnerCharacter::HandleWallRunEnded);
@@ -76,13 +75,35 @@ void AFRRunnerCharacter::HandleWallRunUpStarted()
 void AFRRunnerCharacter::HandleWallRunUpEnded(bool bReachedLedge)
 {
 	// 가장자리에 닿았으면 곧이어 샘플 잡기 몽타주가 같은 슬롯을 덮어쓰므로 그대로 둔다.
-	if (bReachedLedge || !WallRunUpMontage)
+	if (bReachedLedge)
 	{
+		return;
+	}
+	UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	if (!AnimInstance)
+	{
+		return;
+	}
+	// 박차기 도중에 떨어질 수도 있으므로 오르기·박차기 몽타주를 모두 끈다.
+	for (UAnimMontage* Montage : { WallRunUpMontage.Get(), WallClimbBoostMontage.Get() })
+	{
+		if (Montage && AnimInstance->Montage_IsPlaying(Montage))
+		{
+			AnimInstance->Montage_Stop(WallRunUpMontageBlendOut, Montage);
+		}
+	}
+}
+
+void AFRRunnerCharacter::HandleWallRunUpBoosted()
+{
+	if (!WallClimbBoostMontage)
+	{
+		HandleWallRunUpStarted();
 		return;
 	}
 	if (UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr)
 	{
-		AnimInstance->Montage_Stop(WallRunUpMontageBlendOut, WallRunUpMontage);
+		AnimInstance->Montage_Play(WallClimbBoostMontage, WallClimbBoostMontagePlayRate);
 	}
 }
 

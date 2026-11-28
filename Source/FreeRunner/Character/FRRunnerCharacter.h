@@ -85,6 +85,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
 	float WallRunUpMontageBlendOut = 0.2f;
 
+	/**
+	 * 벽 타고 오르기 중 박차기(한 번 더 점프)할 때 재생할 몽타주. 비어 있으면 오르기 몽타주를 처음부터 다시 재생한다.
+	 * 이동은 이동 컴포넌트가 맡으므로 제자리 동작이어야 한다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp")
+	TObjectPtr<UAnimMontage> WallClimbBoostMontage;
+
+	/** 박차기 몽타주 재생 속도. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0.1"))
+	float WallClimbBoostMontagePlayRate = 1.f;
+
 	/** 벽 달리기 중 재생할 몽타주. 벽이 왼쪽에 있을 때 / 오른쪽에 있을 때. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun")
 	TObjectPtr<UAnimMontage> WallRunLeftMontage;
@@ -121,6 +132,7 @@ private:
 	void HandleWallRunUpReachedLedge();
 	void HandleWallRunUpStarted();
 	void HandleWallRunUpEnded(bool bReachedLedge);
+	void HandleWallRunUpBoosted();
 
 	FDelegateHandle WallRunUpLedgeHandle;
 	FDelegateHandle WallRunUpStartedHandle;
