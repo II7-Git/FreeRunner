@@ -101,6 +101,23 @@ enum class EFRRooftopPropType : uint8
 	WaterTank		UMETA(DisplayName = "Water Tank (Slide Under)"),
 	/** 광고판 프레임 1000x20x400 패널 - 벽 달리기 */
 	BillboardFrame	UMETA(DisplayName = "Billboard Frame (Wall Run)"),
+
+	// 꾸밈 오브젝트 (2026-12-01). 옥상을 채우는 용도이며 벽 동작은 막는다. 기존 값 뒤에 붙여 저장된 레벨의 값이 바뀌지 않게 한다.
+
+	/** 화분 60x60x60 - 꾸밈 */
+	Planter			UMETA(DisplayName = "Planter (Decor)"),
+	/** 화분대 200x50x75 - 허들 */
+	PlanterBox		UMETA(DisplayName = "Planter Box (Hurdle)"),
+	/** 천창 150x100x40 - 밟고 지나감 */
+	Skylight		UMETA(DisplayName = "Skylight (Step Over)"),
+	/** 옥상 출입 해치 100x100x60 - 꾸밈 */
+	RoofHatch		UMETA(DisplayName = "Roof Hatch (Decor)"),
+	/** 배기 파이프 30x30x120 - 꾸밈 */
+	VentPipe		UMETA(DisplayName = "Vent Pipe (Decor)"),
+	/** 빨랫줄 기둥 한 쌍 (기둥 10x10x200, 400 간격) - 꾸밈. 줄은 충돌 때문에 만들지 않는다. */
+	ClotheslinePosts UMETA(DisplayName = "Clothesline Posts (Decor)"),
+	/** 배기팬 100x100x80 - 꾸밈 */
+	ExhaustFan		UMETA(DisplayName = "Exhaust Fan (Decor)"),
 };
 
 /** 옥상 영역의 역할. */

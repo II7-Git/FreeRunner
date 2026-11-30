@@ -64,6 +64,18 @@ namespace FRRooftopProp
 			Out.Add({ FVector(970.f, 0.f, 0.f), FVector(30.f, 30.f, 50.f), false, false });
 			Out.Add({ FVector(0.f, 0.f, 50.f), FVector(1000.f, 20.f, 400.f), true, true });
 			break;
+		// 꾸밈: 작은 물건이라 벽 동작이 붙으면 어색하므로 모두 막는다. 허들이 나와야 하는 화분대만 Traversable.
+		case EFRRooftopPropType::Planter:		Box(FVector(60.f, 60.f, 60.f), false, false); break;
+		case EFRRooftopPropType::PlanterBox:	Box(FVector(200.f, 50.f, 75.f), true, false); break;
+		// 천창은 캐릭터가 올라설 수 있는 높이(45cm 이하)라 그냥 밟고 지나간다.
+		case EFRRooftopPropType::Skylight:		Box(FVector(150.f, 100.f, 40.f), false, false); break;
+		case EFRRooftopPropType::RoofHatch:		Box(FVector(100.f, 100.f, 60.f), false, false); break;
+		case EFRRooftopPropType::VentPipe:		Box(FVector(30.f, 30.f, 120.f), false, false); break;
+		case EFRRooftopPropType::ClotheslinePosts:
+			Out.Add({ FVector(0.f, 0.f, 0.f), FVector(10.f, 10.f, 200.f), false, false });
+			Out.Add({ FVector(390.f, 0.f, 0.f), FVector(10.f, 10.f, 200.f), false, false });
+			break;
+		case EFRRooftopPropType::ExhaustFan:	Box(FVector(100.f, 100.f, 80.f), false, false); break;
 		default:
 			break;
 		}
