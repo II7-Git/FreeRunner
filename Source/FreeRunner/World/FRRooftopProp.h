@@ -1,0 +1,77 @@
+﻿// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Core/FRTypes.h"
+#include "FRRooftopProp.generated.h"
+
+class UChildActorComponent;
+
+/**
+ * 옥상 오브젝트 한 개. 종류(PropType)를 고르면 기획서 3-3 치수대로 블록 조각을 자식 액터로 조립한다.
+ * - 샘플 동작(허들·맨틀·Vault·잡기)이 나와야 하는 조각은 LevelBlock_Traversable, 받침·다리 같은 조각은 일반 LevelBlock.
+ * - 벽 동작(벽 오르기·벽 달리기)이 나오면 안 되는 조각에는 NoWallRun 태그를 붙인다.
+ * - SizeOverride로 놓은 오브젝트마다 전체 크기를 바꿀 수 있다(축마다 0이면 기본값). Custom은 박스 하나를 직접 정한다.
+ * 에디터에서 값을 바꾸면 OnConstruction에서 다시 조립하고, 게임 중에는 아무것도 하지 않는다(Tick 없음).
+ * 액터 위치 = 오브젝트 모서리(최소 X·Y)의 지붕 높이. X = 길이 방향.
+ */
+UCLASS()
+class FREERUNNER_API AFRRooftopProp : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AFRRooftopProp();
+
+	virtual void OnConstruction(const FTransform& Transform) override;
+
+	// 레벨에 놓인 오브젝트마다 값을 다르게 줘야 하므로 EditAnywhere를 쓴다 (기본 최소 권한 원칙의 예외).
+
+	/** 오브젝트 종류. 종류마다 동작이 확실히 나오는 기본 치수가 있다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop")
+	EFRRooftopPropType PropType = EFRRooftopPropType::ACUnit;
+
+	/** 전체 크기 X·Y·Z (cm). 축마다 0이면 그 종류의 기본값. 조각 위치·크기가 비율대로 늘어난다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop", meta = (EditCondition = "PropType != EFRRooftopPropType::Custom", EditConditionHides))
+	FVector SizeOverride = FVector::ZeroVector;
+
+	/** Custom 박스 크기 (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop", meta = (EditCondition = "PropType == EFRRooftopPropType::Custom", EditConditionHides))
+	FVector CustomSize = FVector(200.f, 200.f, 100.f);
+
+	/** Custom 박스에서 샘플 동작(허들·맨틀·잡기)이 나오게 할지. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop", meta = (EditCondition = "PropType == EFRRooftopPropType::Custom", EditConditionHides))
+	bool bCustomTraversable = true;
+
+	/** Custom 박스에서 벽 동작(벽 오르기·벽 달리기)을 허용할지. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop", meta = (EditCondition = "PropType == EFRRooftopPropType::Custom", EditConditionHides))
+	bool bCustomAllowWallAction = true;
+
+	/** 조각에 쓸 블록 클래스. 샘플 LevelBlock / LevelBlock_Traversable. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Prop")
+	TSoftClassPtr<AActor> SolidBlockClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Prop")
+	TSoftClassPtr<AActor> TraversableBlockClass;
+
+	/** 지금 종류·크기로 계산한 전체 크기 (cm). */
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Prop")
+	FVector GetPropSize() const;
+
+protected:
+	/** 자식 액터는 로드·PIE 때 다시 만들어져 에디터에서 붙인 태그가 사라지므로, 게임 시작 때 조각 태그를 다시 붙인다. */
+	virtual void BeginPlay() override;
+
+private:
+	/** 조각마다 벽 동작 금지 태그를 맞춘다. */
+	void ApplyPartTags() const;
+
+	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Prop")
+	TObjectPtr<USceneComponent> Root;
+
+	/** 조각 자리. 종류마다 앞에서부터 쓰고 남는 자리는 비운다. */
+	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Prop")
+	TArray<TObjectPtr<UChildActorComponent>> Parts;
+};

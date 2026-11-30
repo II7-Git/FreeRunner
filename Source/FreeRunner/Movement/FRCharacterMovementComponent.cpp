@@ -396,14 +396,20 @@ bool UFRCharacterMovementComponent::TryStartWallAction(bool bFromJumpInput)
 	{
 		return false;
 	}
-	if (CameraAngle > WallClimbMaxCameraAngle && HasWallRunCoverage(WallHit))
+	bool bStartWallRun = false;
+	if (CameraAngle > WallClimbMaxCameraAngle)
 	{
-		// 바닥 바로 위에서 붙으면 낮게 달리다 끝나므로, 먼저 일반 점프로 떠오른 뒤(MinRunHeightAboveFloor) 다음 프레임에 붙는다.
-		// 땅에서 false를 돌려주면 캐릭터가 일반 점프를 한다.
+		// 바닥 바로 위에서 붙으면 낮게 달리다 끝나므로, 먼저 일반 점프로 떠오른 뒤(MinRunHeightAboveFloor) 다음 프레임에 판정한다.
+		// 땅에서 false를 돌려주면 캐릭터가 일반 점프를 한다. 발 높이 판정보다 먼저 해야, 아래가 비어 있는 벽
+		// (기둥 위 광고판 등)에서 뛰자마자 발 높이가 벽이 아니라는 이유로 오르기로 바뀌지 않는다.
 		if (bOnGround || IsFloorWithin(FRWallRun::MinRunHeightAboveFloor))
 		{
 			return false;
 		}
+		bStartWallRun = HasWallRunCoverage(WallHit);
+	}
+	if (bStartWallRun)
+	{
 		StartWallRun(WallHit, CameraForward);
 	}
 	else

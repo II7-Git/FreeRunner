@@ -71,6 +71,38 @@ enum class EFRBuildingConcept : uint8
 	Tower			UMETA(DisplayName = "Tower / Hotel"),
 };
 
+/** 옥상 오브젝트 종류 (기획서 3-3). 종류마다 동작이 확실히 나오는 기본 치수가 정해져 있다. */
+UENUM(BlueprintType)
+enum class EFRRooftopPropType : uint8
+{
+	/** 박스 하나를 크기·성질을 직접 정해 만든다. */
+	Custom			UMETA(DisplayName = "Custom"),
+	/** 실외기 200x120x130 - 맨틀 */
+	ACUnit			UMETA(DisplayName = "AC Unit (Mantle)"),
+	/** 자재 더미 200x150x120 - 맨틀 */
+	MaterialPile	UMETA(DisplayName = "Material Pile (Mantle)"),
+	/** 낮은 담장 300x20x100 - 허들 */
+	LowWall			UMETA(DisplayName = "Low Wall (Hurdle)"),
+	/** 옥상 평상 200x50x75 - 허들 */
+	RoofBench		UMETA(DisplayName = "Roof Bench (Hurdle)"),
+	/** 계단실 400x300x350 - 벽 타고 오르기 */
+	Stairhouse		UMETA(DisplayName = "Stairhouse (Wall Climb)"),
+	/** 기계실 600x400x450 - 오르기 + 박차기 */
+	MachineRoom		UMETA(DisplayName = "Machine Room (Climb + Boost)"),
+	/** 비계 한 층 300x150x200 - 샘플 높은 벽 오르기 */
+	ScaffoldTier	UMETA(DisplayName = "Scaffold Tier (High Climb)"),
+	/** 굴뚝 80x80x180 - 피해 가기 (벽 동작 없음) */
+	Chimney			UMETA(DisplayName = "Chimney (Avoid)"),
+	/** 합판 가벽 800x20x350 - 벽 달리기 */
+	PlywoodWall		UMETA(DisplayName = "Plywood Wall (Wall Run)"),
+	/** 덕트 400x80, 아래 틈 140 - 슬라이딩 통과 */
+	Duct			UMETA(DisplayName = "Duct (Slide Under)"),
+	/** 물탱크 300x300x400, 다리 사이 140 - 슬라이딩 통과 */
+	WaterTank		UMETA(DisplayName = "Water Tank (Slide Under)"),
+	/** 광고판 프레임 1000x20x400 패널 - 벽 달리기 */
+	BillboardFrame	UMETA(DisplayName = "Billboard Frame (Wall Run)"),
+};
+
 /** 옥상 영역의 역할. */
 UENUM(BlueprintType)
 enum class EFRRooftopRole : uint8
