@@ -83,7 +83,7 @@ ol.decide span { color: var(--muted); font-size: 14px; }
   <div class="eyebrow">L_FR_Course01 · 구역 설계 초안 v2 · 2026-12-01</div>
   <h1>할렘에서 고층 타워 꼭대기까지, 3개 구역 도시 코스</h1>
   <p class="lead">구역마다 실제 뉴욕의 다른 길 모양을 가져왔습니다. 할렘은 등을 맞댄 줄집 블록과 공원·고가 철도 사이로 길이 그물처럼 얽히고, 상점 지구는 바둑판을 대각선으로 자르는 브로드웨이와 두 광장을 따라가며, 고층 빌딩 구역은 큰 필지의 타워를 위로 오릅니다. 색칠하지 않은 블록은 PCG 배경 건물입니다.</p>
-  <div class="stats"><span>본 경로 <b>{{TOTAL}} km</b> (할렘 {{D1LEN}} · 상점 {{D2LEN}} · 고층 {{D3LEN}} m)</span><span>예상 시간 <b>약 3분 30초</b> (어려운 길만 약 3분, 긴 갈래만 약 4분 30초)</span><span>맵 <b>860 × 330 m</b></span><span>갈 수 있는 블록 <b>{{NPLAY}}</b> · 배경 블록 <b>{{NPCG}}</b></span><span>엘리베이터 <b>2곳</b></span></div>
+  <div class="stats"><span>본 경로 <b>{{TOTAL}} km</b> (할렘 {{D1LEN}} · 상점 {{D2LEN}} · 고층 {{D3LEN}} m)</span><span>예상 시간 <b>약 3분 30초</b> (어려운 길만 약 3분, 긴 갈래만 약 4분 30초)</span><span>맵 <b>786 × 330 m</b></span><span>갈 수 있는 블록 <b>{{NPLAY}}</b> · 배경 블록 <b>{{NPCG}}</b></span><span>엘리베이터 <b>2곳</b></span></div>
 </header>
 
 <figure>
@@ -99,7 +99,7 @@ ol.decide span { color: var(--muted); font-size: 14px; }
     <span><i class="box" style="background:var(--rail)"></i>고가 철도</span>
     <span><i class="box" style="background:var(--lift)"></i>엘리베이터</span>
   </div>
-  <figcaption>평면 배치도 (1칸 = 1m, 북쪽이 위). 할렘 블록은 깊이 15m 줄집 두 줄이 등을 맞대고 가운데 10m 뒷마당이 있습니다. 할렘 A~M, 상점 지구 P~Y는 만들 블록, 고층 1·2·3·목표는 타워입니다.</figcaption>
+  <figcaption>평면 배치도 (1칸 = 1m, 북쪽이 위). 할렘 블록은 64 × 29m로, 깊이 12m 줄집 두 줄이 등을 맞대고 가운데 5m 뒷마당이 있습니다 (v3, 첫 주행 테스트 뒤 약 55%로 줄임). 할렘 A~M은 배치 완료, 상점 지구 P~Y와 고층 1·2·3·목표는 앞으로 만들 블록입니다.</figcaption>
 </figure>
 
 <section class="panel">
@@ -118,12 +118,11 @@ ol.decide span { color: var(--muted); font-size: 14px; }
     <article class="district" style="--c:var(--d1)">
       <h3><span class="bul">1</span>할렘</h3>
       <dl>
-        <dt>도시 모양</dt><dd>동서로 긴 줄집 블록 13개. 블록마다 줄집 두 줄이 등을 맞대고 가운데 뒷마당. 가운데를 공원이 막고, 동쪽 애비뉴 위로 고가 철도가 남북으로 지나감</dd>
-        <dt>옥상</dt><dd>20~24m, 지붕이 길게 이어져 동서로는 빠르고 남북으로는 옆길·뒷마당을 건너야 함</dd>
-        <dt>갈래</dt><dd>본 경로: 남쪽 줄집 → 판자 다리 → 고가 철도 질주 / 북쪽 길: 교회를 지나 공원 북쪽으로 크게 돌기 / 어려운 길 2개: 물탱크 발판 점프, 철도 위 보너스 / 뒷마당 연결로 갈래끼리 오갈 수 있음</dd>
-        <dt>오브젝트</dt><dd>굴뚝 무리, 나무 물탱크, 빨랫줄, 화분·평상, 비상계단, 비계, 교회 첨탑</dd>
-        <dt>목표 시간</dt><dd>본 경로 약 70초, 북쪽 길 약 95초, 어려운 길 약 55초</dd>
-        <dt>기존 작업</dt><dd>지금의 1구역 v2(줄집·경사로·발판)를 남쪽 줄(A~C)로 옮겨 재사용</dd>
+        <dt>도시 모양</dt><dd>동서로 긴 줄집 블록 13개(64 × 29m). 블록마다 줄집 두 줄이 등을 맞대고 가운데 5m 뒷마당. 가운데를 공원이 막고, 동쪽 애비뉴 위로 고가 철도가 남북으로 지나감</dd>
+        <dt>옥상</dt><dd>19.5~24.5m, 건물 9~18m 폭으로 높이가 자주 바뀜(1.5m 이하는 맨틀, 큰 단차는 경사로). 뒷마당은 그냥 점프, 옆길 7m는 질주 점프나 장치</dd>
+        <dt>갈래</dt><dd>본 경로: 남쪽 줄집 → 판자 다리 → 고가 철도 질주 / 북쪽 길: 교회를 지나 공원 북쪽으로 크게 돌기 / 어려운 길 2개: 물탱크 발판 점프, 철도 위 보너스 / 동쪽 블록 벽 달리기·판자 연결</dd>
+        <dt>구조물</dt><dd>오를 수 있는 물탱크 받침대(실외기 → 받침 3m → 탱크 6.2m), 벽 달리기 가벽·광고판, 옥탑 창고·계단실, 비계 2층 탑, 실외기 디딤돌, 굴뚝 무리. 달리는 길 위에는 허들·맨틀·슬라이딩 장애물을 5~9m 간격으로</dd>
+        <dt>목표 시간</dt><dd>본 경로 약 55초, 북쪽 길 약 75초, 어려운 길 약 45초</dd>
       </dl>
     </article>
     <article class="district" style="--c:var(--d2)">
@@ -154,9 +153,9 @@ ol.decide span { color: var(--muted); font-size: 14px; }
   <div class="tscroll"><table>
     <thead><tr><th>틈</th><th>폭</th><th>건너는 방법</th><th>근거</th></tr></thead>
     <tbody>
-      <tr><td>줄집 사이 골목, 건물 사이</td><td class="num">3~6 m</td><td>그냥 점프</td><td>평지 갭 질주 약 7m</td></tr>
-      <tr><td>할렘 블록 안 뒷마당, 옆길</td><td class="num">10 m</td><td>판자·비계·간판 철골 다리, 광고판 벽 달리기, 물탱크·계단실 발판 점프</td><td>발판 점프 9.7~10.2m, 벽 달리기 질주 약 8m + 점프</td></tr>
-      <tr><td>구역 안 애비뉴</td><td class="num">12 m</td><td>판자 다리, 고가 철도로 내려갔다 오르기, 물탱크 발판 점프(어려운 길)</td><td>발판 12m는 질주 기준으로 다시 재야 함</td></tr>
+      <tr><td>할렘 뒷마당, 골목</td><td class="num">5 m</td><td>그냥 점프</td><td>평지 갭 달리기 약 5m, 질주 약 7m</td></tr>
+      <tr><td>할렘 옆길</td><td class="num">7 m</td><td>질주 점프, 또는 판자·비계 다리, 가벽 벽 달리기</td><td>질주 평지 갭 약 7m (경계값이라 장치를 같이 둠)</td></tr>
+      <tr><td>구역 안 애비뉴</td><td class="num">10 m</td><td>판자·비계 다리, 고가 철도로 내려갔다 오르기, 물탱크 발판 점프(어려운 길)</td><td>발판 점프 9.7~10.2m (달리기 속도 측정)</td></tr>
       <tr><td>광장</td><td class="num">약 30 m</td><td>광고판 두 장 연속 벽 달리기, 간판 철골</td><td>벽 달리기 연속 건너기(L5) 측정</td></tr>
       <tr><td>구역 사이 대로</td><td class="num">20 m</td><td>철도역 지붕, 철골 빔 다리 (경계마다 한 곳)</td><td>보통 점프로는 못 건너는 폭 = 구역 경계</td></tr>
     </tbody>

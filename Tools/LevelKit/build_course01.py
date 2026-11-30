@@ -4,16 +4,22 @@
 #
 #   exec(open('.../build_course01.py', encoding='utf-8').read())
 #   build_base()                       # level settings, floor, fall volume, player start, goal tower placeholder
-#   build_harlem_buildings()           # district 1: row-house buildings, church, elevated railway
-#   build_harlem_devices()             # crossings (planks, scaffolds, wall-run wall, tank launch, fire escape), ramps
-#   for part in range(HARLEM_SCATTER_PARTS): build_harlem_scatter(part)   # decor, split so one MCP call stays short
+#   build_harlem_buildings(0, 2); build_harlem_buildings(1, 2)   # row-house buildings, church, elevated railway
+#   build_harlem_devices()             # crossings (planks, scaffolds, wall-run walls, tank launch, fire escape), ramps
+#   for p in range(HARLEM_DRESS_PARTS): build_harlem_dress(p)    # rooftop structures, lane obstacles, small decor
 #   build_harlem_markers()             # bonuses and debug teleports
+#   unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
+#   check_harlem() returns layout problems without touching the level.
 #
-# District 1 = Harlem (2026-12-01): long east-west blocks of row houses. Each block has a south and a north house row
-# (15m deep) with a 10m backyard between. The middle column is cut by a park, and the 16m avenue between the middle and
-# east columns carries an elevated railway (top 16m). Each house row is split into buildings of 16~30m with irregular
-# roof heights: neighbours differ by at most 1.5m (mantle) unless a ramp joins them; both ends of a level crossing get
-# the same height.
+# District 1 = Harlem (v3, 2026-12-01, denser after the first play test): long east-west blocks of row houses.
+# Each block has a south and a north house row (12m deep) with a 5m backyard (jumpable) between; 7m streets (sprint
+# jump or a device) and 10m avenues (device or a water-tank launch). The middle column is cut by a park, and the 14m
+# avenue between the middle and east columns carries an elevated railway (top 16m). Each house row is split into
+# buildings of 9~18m with irregular roof heights: neighbours differ by at most 1.5m (mantle) unless a ramp joins them;
+# both ends of a crossing (device or plain jump on a route) get the same height.
+# Roofs are dressed with parkour structures (climbable water-tank stands, wall-run plywood walls and billboards,
+# climbable sheds and stair bulkheads, two-tier scaffolds, AC stepping stones), low obstacles inside the running lane
+# (hurdle / mantle / slide) and small decor.
 import math
 import random
 import zlib
@@ -35,69 +41,104 @@ M = 100.0  # cm per metre
 SEED = 1201
 
 # ---- district 1: Harlem layout (metres) ---------------------------------------------------------
-H_COLS = [(0, 90), (102, 192), (208, 290)]
-H_ROWS = [(0, 40), (50, 90), (100, 140), (150, 190), (200, 240), (250, 290)]
+H_COLS = [(0, 64), (74, 138), (152, 216)]                     # 10m avenue, then 14m railway avenue
+H_ROWS = [(0, 29), (36, 65), (72, 101), (108, 137), (144, 173), (180, 209)]   # 7m streets
 H_PARK = {(1, 2), (1, 3)}
 H_EMPTY = {(2, 0), (0, 5), (1, 5)}          # background blocks (PCG later)
-HOUSE_DEPTH = 15
+HOUSE_DEPTH = 12                             # two rows of 12m + 5m backyard = 29m block
 ROW_BASE = [20.0, 20.5, 21.0, 21.0, 21.5, 22.0]   # by block row (south -> north)
 COL_OFFSET = [0.0, 0.5, 0.5]
 H_MIN, H_MAX = 19.5, 24.5
 MAX_STEP = 1.5                               # neighbour roof difference without a ramp (mantle 1~1.5m)
 RAMP_MAX_RISE = 3.5                          # a ramp of at most 7m run stays under about 27 degrees
-SEG_MIN, SEG_MAX = 16, 30
-CHURCH = dict(key=(0, 4, 'S'), x0=62, x1=90, roof=29.0)
-VIADUCT = dict(x0=195, x1=205, y0=-5, y1=295, top=16.0)
-START_POINT = (15, 7.5)
+SEG_MIN, SEG_MAX = 9, 18
+CHURCH = dict(key=(0, 4, 'S'), x0=40, x1=64, roof=29.0)
+VIADUCT = dict(x0=140, x1=150, y0=-5, y1=214, top=16.0)
+START_POINT = (10, 6)
 
-# Crossings: (route, kind, p0, p1, width). p0 = take-off side. Level crossings make both ends the same height.
+# Crossings: (route, kind, p0, p1, width). p0 = take-off side. Both ends get the same roof height.
+# kind: plank, scaffold (plank with rails), wallrun (wall beside the gap), tank (water-tank launch), jump (no device)
 CROSSINGS = [
-    # main: south row of A -> plank over the avenue -> backyard -> scaffold over the street -> backyard -> railway
-    ('main', 'plank', (89, 7.5), (103, 7.5), 2.5),
-    ('main', 'plank', (112, 14), (112, 26), 2.5),
-    ('main', 'scaffold', (125, 39), (125, 51), 3),
-    ('main', 'plank', (150, 64), (150, 76), 2.5),
-    # north route: straight up column 0, past the church, east over the avenue and the railway, then south
-    ('north', 'plank', (40, 14), (40, 26), 2.5),
-    ('north', 'plank', (45, 39), (45, 51), 2.5),
-    ('north', 'plank', (45, 64), (45, 76), 2.5),
-    ('north', 'scaffold', (45, 89), (45, 101), 3),
-    ('north', 'plank', (45, 114), (45, 126), 2.5),
-    ('north', 'wallrun', (45, 139), (45, 151), 0),
-    ('north', 'plank', (45, 164), (45, 176), 2.5),
-    ('north', 'plank', (45, 189), (45, 201), 2.5),
-    ('north', 'plank', (45, 214), (45, 226), 2.5),
-    ('north', 'scaffold', (89, 232.5), (103, 232.5), 3),
-    ('north', 'plank', (191, 232.5), (209, 232.5), 3),
-    ('north', 'plank', (222, 226), (222, 214), 2.5),   # inside the building the railway plank lands on (heights stay linked)
-    ('north', 'scaffold', (260, 201), (260, 189), 3),
-    ('north', 'plank', (275, 176), (275, 164), 2.5),
-    # hard: water-tank launch over the 12m avenue (bonus over the gap)
-    ('hard', 'tank', (90, 82.5), (102, 82.5), 0),
+    # main: south row of the first block -> plank over the avenue -> backyard jump -> scaffold over the street -> railway
+    ('main', 'plank', (63, 6), (75, 6), 2.5),
+    ('main', 'jump', (85, 11.5), (85, 17.5), 0),
+    ('main', 'scaffold', (95, 28.5), (95, 36.5), 3),
+    ('main', 'jump', (110, 47.5), (110, 53.5), 0),
+    # north route: up column 0 at x 24, past the church, east over the avenue and the railway, then south to the exit
+    ('north', 'jump', (24, 11.5), (24, 17.5), 0),
+    ('north', 'plank', (24, 28.5), (24, 36.5), 2.5),
+    ('north', 'jump', (24, 47.5), (24, 53.5), 0),
+    ('north', 'scaffold', (24, 64.5), (24, 72.5), 3),
+    ('north', 'jump', (24, 83.5), (24, 89.5), 0),
+    ('north', 'wallrun', (24, 100.5), (24, 108.5), 0),
+    ('north', 'jump', (24, 119.5), (24, 125.5), 0),
+    ('north', 'plank', (24, 136.5), (24, 144.5), 2.5),
+    ('north', 'jump', (24, 155.5), (24, 161.5), 0),
+    ('north', 'scaffold', (63, 167), (75, 167), 3),
+    ('north', 'plank', (137, 167), (153, 167), 3),
+    ('north', 'jump', (160, 161.5), (160, 155.5), 0),
+    ('north', 'scaffold', (175, 144.5), (175, 136.5), 3),
+    ('north', 'jump', (190, 125.5), (190, 119.5), 0),
+    # links in the east block
+    ('alt', 'wallrun', (200, 64.5), (200, 72.5), 0),
+    ('alt', 'plank', (180, 100.5), (180, 108.5), 2.5),
+    # hard: water-tank launch over the 10m avenue (bonus over the gap)
+    ('hard', 'tank', (64, 59), (74, 59), 0),
 ]
 # Fixed roof heights (metres): start roof, and the roof the fire escape climbs onto from the railway.
-FIXED = [((15, 7.5), 20.0), ((212, 157.5), 22.0)]
-FIRE_ESCAPE = dict(x0=195, x1=208, y_ramp=147, run=10, rise=2.5, deck_y0=157, deck_y1=165)
-BONUS = [('H_BonusTank', 96, 82.5, None), ('H_BonusRail', 200, 120, VIADUCT['top'] + 1.2)]
-DEBUG_TP = [(1, 'HARLEM START', 15, 7.5), (2, 'RAILWAY', 200, 90), (3, 'CHURCH NORTH', 45, 232), (4, 'HARLEM EXIT', 280, 157.5)]
-HARLEM_SCATTER_PARTS = 4
+FIXED = [((10, 6), 20.0), ((154, 114), 22.0)]
+FIRE_ESCAPE = dict(x0=140, x1=152, y_ramp=99, run=10, rise=2.5, deck_y0=109, deck_y1=119)
+BONUS = [('H_BonusTank', 69, 59, None), ('H_BonusRail', 145, 85, VIADUCT['top'] + 1.2)]
+DEBUG_TP = [(1, 'HARLEM START', 10, 6), (2, 'RAILWAY', 145, 70), (3, 'CHURCH NORTH', 24, 167), (4, 'HARLEM EXIT', 210, 114)]
+HARLEM_DRESS_PARTS = 3
 
-# ---- decor ----------------------------------------------------------------------------------------
-SCATTER_CLEARANCE = 0.8     # m between objects (capsule never wedges)
-SCATTER_EDGE_INSET = 1.2    # m off roof edges
-SCATTER_DENSITY = 40.0      # m^2 of roof per decor object (a 22x15m roof gets 8)
-SCATTER_MIN, SCATTER_MAX = 2, 9
-LANE_HALF = 2.5             # m: half width of the east-west running lane kept clear along every house row
-DEFAULT_SIZE = {  # cm
+# ---- rooftop dressing -------------------------------------------------------------------------------
+LANE_HALF = 2.0             # m: running lane along every house row (centre +-2)
+PASSAGE_MIN = 2.6           # m: tall structures must leave at least this much free width across the roof
+CLEARANCE = 0.8             # m between tall objects (the capsule never wedges)
+EDGE_INSET = 0.6            # m off roof edges
+LANE_GAP = (5.0, 9.0)       # m between low obstacles in the lane
+END_MARGIN = 2.5            # m: no lane obstacle this close to a building's east/west end (height steps)
+
+# Structures: name -> (footprint (fx, fy) m, parts). Parts are in local metres from the footprint's min corner:
+#   ('box', x, y, z, sx, sy, sz, traversable, wall action)  -> T.CUSTOM box
+#   (prop type, x, y, z, (size cm or None), local yaw)       -> kit prop
+STRUCTS = {
+    # climbable water tank: AC step (1.3) -> steel stand (3m) -> tank top (6.5m above the roof); a launch pad
+    'tank_stand': ((3.5, 5.0), [('box', 0, 0, 0, 3.5, 3.5, 3.0, True, True), ('box', 0.35, 0.35, 3.0, 2.8, 2.8, 3.2, True, True),
+                                (T.AC_UNIT, 0.75, 3.7, 0, (200, 130, 130), 0)]),
+    # wall-run walls, kept parallel to the lane
+    'plywood': ((8.0, 0.3), [(T.PLYWOOD_WALL, 0, 0, 0, (800, 20, 350), 0)]),
+    'billboard': ((10.0, 0.3), [(T.BILLBOARD_FRAME, 0, 0, 0, None, 0)]),
+    # climbable rooftop sheds / bulkheads (sample high climb 2.2m, wall climb 3.2m)
+    'shed': ((3.0, 2.5), [('box', 0, 0, 0, 3.0, 2.5, 2.2, True, True), (T.VENT_PIPE, 2.4, 1.0, 2.2, None, 0)]),
+    'bulkhead': ((3.2, 2.6), [(T.STAIRHOUSE, 0, 0, 0, (320, 260, 320), 0), (T.ROOF_HATCH, 0.4, 0.4, 3.2, None, 0)]),
+    # two-tier scaffold: climb 2m, then 2m again
+    'scaffold2': ((3.0, 3.0), [(T.SCAFFOLD_TIER, 0, 0, 0, (300, 300, 200), 0), (T.SCAFFOLD_TIER, 0, 1.5, 2.0, (300, 150, 200), 0)]),
+    # AC stepping stones (mantle 1.3 -> 1.6)
+    'ac_steps': ((4.6, 1.4), [(T.AC_UNIT, 0, 0, 0, (200, 140, 130), 0), (T.AC_UNIT, 2.4, 0, 0, (220, 140, 160), 0)]),
+    'chimneys': ((2.2, 1.0), [(T.CHIMNEY, 0, 0, 0, (90, 90, 190), 0), (T.CHIMNEY, 1.1, 0.1, 0, (80, 80, 230), 0)]),
+    'skylights': ((3.4, 1.1), [(T.SKYLIGHT, 0, 0, 0, None, 0), (T.SKYLIGHT, 1.8, 0, 0, None, 0)]),
+    'clothes': ((4.0, 0.2), [(T.CLOTHESLINE_POSTS, 0, 0, 0, None, 0)]),
+    'pile': ((2.0, 1.5), [(T.MATERIAL_PILE, 0, 0, 0, None, 0)]),
+}
+# 'tall' structures block the roof and must leave PASSAGE_MIN free; 'parallel' ones only turn 0/180 degrees.
+TALL = {'tank_stand', 'plywood', 'billboard', 'shed', 'bulkhead', 'scaffold2', 'chimneys', 'clothes'}
+PARALLEL = {'plywood', 'billboard', 'clothes'}
+STRUCT_WEIGHTS = {
+    BS: [('chimneys', 3), ('shed', 2), ('plywood', 3), ('skylights', 2), ('clothes', 2), ('scaffold2', 2), ('tank_stand', 3), ('ac_steps', 1), ('pile', 1)],
+    PW: [('tank_stand', 6), ('bulkhead', 2), ('ac_steps', 2), ('billboard', 2), ('plywood', 1), ('scaffold2', 1), ('chimneys', 1)],
+}
+# Low obstacles inside the lane, turned across it: (type, size cm or None, yaw). hurdle / mantle / step / slide.
+LANE_OBSTACLES = [(T.PLANTER_BOX, (200, 50, 80), 90), (T.ROOF_BENCH, (220, 50, 75), 90), (T.LOW_WALL, (250, 20, 95), 90),
+                  (T.AC_UNIT, (200, 130, 130), 0), (T.MATERIAL_PILE, (220, 150, 110), 0), (T.SKYLIGHT, None, 0),
+                  (T.DUCT, (400, 80, 200), 90)]
+DECOR = [(T.PLANTER, 4), (T.VENT_PIPE, 3), (T.ROOF_HATCH, 2), (T.EXHAUST_FAN, 1), (T.CHIMNEY, 2)]
+DEFAULT_SIZE = {  # cm, for footprints
     T.CHIMNEY: (80, 80, 180), T.PLANTER: (60, 60, 60), T.PLANTER_BOX: (200, 50, 75), T.SKYLIGHT: (150, 100, 40),
     T.ROOF_HATCH: (100, 100, 60), T.VENT_PIPE: (30, 30, 120), T.CLOTHESLINE_POSTS: (400, 10, 200),
     T.AC_UNIT: (200, 120, 130), T.ROOF_BENCH: (200, 50, 75), T.EXHAUST_FAN: (100, 100, 80), T.MATERIAL_PILE: (200, 150, 120),
-    T.WATER_TANK: (300, 300, 540),
-}
-PALETTE = {
-    BS: [(T.CHIMNEY, 5), (T.PLANTER, 4), (T.PLANTER_BOX, 2), (T.SKYLIGHT, 2), (T.ROOF_HATCH, 1), (T.VENT_PIPE, 3),
-         (T.CLOTHESLINE_POSTS, 2), (T.AC_UNIT, 1), (T.ROOF_BENCH, 1)],
-    PW: [(T.WATER_TANK, 1), (T.AC_UNIT, 3), (T.ROOF_HATCH, 2), (T.VENT_PIPE, 3), (T.EXHAUST_FAN, 1), (T.CHIMNEY, 2), (T.SKYLIGHT, 1)],
+    T.LOW_WALL: (300, 20, 100), T.DUCT: (400, 80, 200),
 }
 
 # Goal placeholder (district 3 goal tower lot) and level extents (metres).
@@ -141,8 +182,14 @@ def split_row(row):
     return segs
 
 
+_LAYOUT = None
+
+
 def compute_layout():
-    """Returns (buildings, ramps). buildings: dicts with row, x0, x1, y0, y1, h (m)."""
+    """Returns (buildings, ramps). buildings: dicts with row, i, x0, x1, y0, y1, h (m). Cached."""
+    global _LAYOUT
+    if _LAYOUT is not None:
+        return _LAYOUT
     rows = house_rows()
     blds, ramps = [], []
     by_row = {}
@@ -151,19 +198,18 @@ def compute_layout():
         segs = split_row(row)
         hs = [row['base'] + rng.choice((-0.5, 0, 0, 0.5))]
         ramp_at = None
-        if len(segs) >= 4 and rng.random() < 0.65:
+        if len(segs) >= 3 and rng.random() < 0.6:
             ramp_at = rng.randint(1, len(segs) - 1)
         for i in range(1, len(segs)):
             if i == ramp_at:
                 hs.append(hs[-1] + rng.choice((2.5, 3.0)) * (1 if rng.random() < 0.5 else -1))
             else:
-                hs.append(hs[-1] + rng.choice((-1.5, -1, -0.5, 0, 0, 0.5, 1, 1.5)))
+                hs.append(hs[-1] + rng.choice((-1.5, -1, -0.5, 0, 0.5, 1, 1.5)))
         hs = [min(H_MAX, max(H_MIN, h)) for h in hs]
         lst = []
         for i, ((a, b), h) in enumerate(zip(segs, hs)):
-            bd = dict(row=row['key'], i=i, x0=a, x1=b, y0=row['y0'], y1=row['y1'], h=round(h * 2) / 2, fixed=False,
-                      ramp_left=(ramp_at == i))
-            lst.append(bd)
+            lst.append(dict(row=row['key'], i=i, x0=a, x1=b, y0=row['y0'], y1=row['y1'], h=round(h * 2) / 2,
+                            fixed=False, ramp_left=(ramp_at == i)))
         by_row[row['key']] = lst
         blds += lst
 
@@ -189,8 +235,7 @@ def compute_layout():
         a['fixed'] = b['fixed'] = True
 
     def smooth():
-        # neighbours in a row differ by at most MAX_STEP unless a ramp joins them
-        for _ in range(30):
+        for _ in range(40):
             changed = False
             for key, lst in by_row.items():
                 for i in range(1, len(lst)):
@@ -208,7 +253,6 @@ def compute_layout():
                 break
 
     smooth()
-    # a ramp step that grew past RAMP_MAX_RISE while other roofs were moved is cut back, then smoothing runs again
     for _ in range(3):
         for key, lst in by_row.items():
             for i in range(1, len(lst)):
@@ -220,7 +264,12 @@ def compute_layout():
                     elif not p['fixed']:
                         p['h'] = q['h'] - math.copysign(3.0, d)
         smooth()
-    # ramps where a ramp step survived (difference 2~3.5m), placed on the lower roof against the higher one
+    # a step left between two pinned roofs (both crossing ends) also gets a ramp when it is small enough
+    for key, lst in by_row.items():
+        for i in range(1, len(lst)):
+            d = lst[i]['h'] - lst[i - 1]['h']
+            if MAX_STEP < abs(d) <= RAMP_MAX_RISE:
+                lst[i]['ramp_left'] = True
     for key, lst in by_row.items():
         for i in range(1, len(lst)):
             p, q = lst[i - 1], lst[i]
@@ -229,22 +278,42 @@ def compute_layout():
                 continue
             low = p if d > 0 else q
             yc = (p['y0'] + p['y1']) / 2
-            run = min(7.0, (low['x1'] - low['x0']) - 2.0, abs(d) / math.tan(math.radians(28)) + 1.0)
-            run = max(run, abs(d) / math.tan(math.radians(33)))
+            run = min(7.0, (low['x1'] - low['x0']) - 1.5, abs(d) / math.tan(math.radians(26)))
+            run = max(run, abs(d) / math.tan(math.radians(34)))
             if d > 0:   # rises toward +x, ends at the boundary
-                ramps.append(dict(x=q['x0'] - run, y=yc - 2.5, yaw=0, run=run, w=5.0, rise=d, z=p['h']))
+                ramps.append(dict(x=q['x0'] - run, y=yc - 2.0, yaw=0, run=run, w=4.0, rise=d, z=p['h']))
             else:       # rises toward -x: with yaw 180 the prop's corner (its low end) is east and its width runs toward -y
-                ramps.append(dict(x=p['x1'] + run, y=yc + 2.5, yaw=180, run=run, w=5.0, rise=-d, z=q['h']))
-    return blds, ramps
+                ramps.append(dict(x=p['x1'] + run, y=yc + 2.0, yaw=180, run=run, w=4.0, rise=-d, z=q['h']))
+    _LAYOUT = (blds, ramps)
+    return _LAYOUT
+
+
+def check_harlem():
+    """Layout problems: unramped steps, crossing ends at different heights, steep ramps."""
+    blds, ramps = compute_layout()
+    by = {}
+    for b in blds:
+        by.setdefault(b['row'], []).append(b)
+    steps = []
+    for k, lst in by.items():
+        for i in range(1, len(lst)):
+            d = lst[i]['h'] - lst[i - 1]['h']
+            if abs(d) > MAX_STEP and not lst[i]['ramp_left']:
+                steps.append((k, i, lst[i - 1]['h'], lst[i]['h']))
+    def roof(p):
+        for b in blds:
+            if b['x0'] - 1.6 <= p[0] <= b['x1'] + 1.6 and b['y0'] - 1.6 <= p[1] <= b['y1'] + 1.6:
+                return b['h']
+    cross = [(c[0], c[1], c[2], roof(c[2]), roof(c[3])) for c in CROSSINGS if roof(c[2]) != roof(c[3])]
+    steep = [(round(r['rise'], 1), round(math.degrees(math.atan2(r['rise'], r['run'])))) for r in ramps if math.degrees(math.atan2(r['rise'], r['run'])) > 34]
+    hs = [b['h'] for b in blds]
+    return {'buildings': len(blds), 'ramps': len(ramps), 'roof': (min(hs), max(hs)), 'unramped_steps': steps,
+            'crossing_mismatch': cross, 'steep_ramps': steep}
 
 
 # =================================================================================================
 # editor helpers
 # =================================================================================================
-def _v(x, y, z):
-    return unreal.Vector(float(x), float(y), float(z))
-
-
 def _spawn(cls, loc, rot=(0, 0, 0)):
     sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     return sub.spawn_actor_from_class(cls, unreal.Vector(*loc), unreal.Rotator(*rot))
@@ -289,9 +358,9 @@ def prop(label, ptype, x, y, z, yaw, size, folder, custom=None):
     return a
 
 
-def custom(label, x0, y0, z, sx, sy, sz, folder, trav=False, wall=False):
+def custom(label, x0, y0, z, sx, sy, sz, folder, trav=False, wall=False, yaw=0):
     """Metres in, one Custom box with its min corner at (x0, y0, z)."""
-    return prop(label, T.CUSTOM, x0 * M, y0 * M, z * M, 0, None, folder, ((sx * M, sy * M, sz * M), trav, wall))
+    return prop(label, T.CUSTOM, x0 * M, y0 * M, z * M, yaw, None, folder, ((sx * M, sy * M, sz * M), trav, wall))
 
 
 def clear_folder(prefix):
@@ -337,18 +406,26 @@ def build_base():
 # =================================================================================================
 # Harlem
 # =================================================================================================
+def _roof_of(p, tol=1.6):
+    blds, _ = compute_layout()
+    for b in blds:
+        if b['x0'] - tol <= p[0] <= b['x1'] + tol and b['y0'] - tol <= p[1] <= b['y1'] + tol:
+            return b
+    return None
+
+
 def _crossing_faces():
     """Roof faces a crossing lands on or leaves from: those faces get no parapet. Returns set of (row, i, face)."""
-    blds, _ = compute_layout()
     faces = set()
     for route, kind, p0, p1, w in CROSSINGS:
         for p, q in ((p0, p1), (p1, p0)):
-            for b in blds:
-                if b['x0'] - 1.6 <= p[0] <= b['x1'] + 1.6 and b['y0'] - 1.6 <= p[1] <= b['y1'] + 1.6:
-                    if abs(q[1] - p[1]) > abs(q[0] - p[0]):
-                        faces.add((b['row'], b['i'], 'pos_y' if q[1] > p[1] else 'neg_y'))
-                    else:
-                        faces.add((b['row'], b['i'], 'pos_x' if q[0] > p[0] else 'neg_x'))
+            b = _roof_of(p)
+            if not b:
+                continue
+            if abs(q[1] - p[1]) > abs(q[0] - p[0]):
+                faces.add((b['row'], b['i'], 'pos_y' if q[1] > p[1] else 'neg_y'))
+            else:
+                faces.add((b['row'], b['i'], 'pos_x' if q[0] > p[0] else 'neg_x'))
     return faces
 
 
@@ -359,12 +436,14 @@ def _label(b):
 
 def _concept(b):
     """Big, tall row buildings are pre-war apartments (water tanks, machine rooms); the rest brownstones."""
-    big = b['x1'] - b['x0'] >= 24 and b['h'] >= 22
-    return PW if big and _rng('concept', b['row'], b['i']).random() < 0.45 else BS
+    big = b['x1'] - b['x0'] >= 14 and b['h'] >= 21.5
+    return PW if big and _rng('concept', b['row'], b['i']).random() < 0.5 else BS
 
 
 def build_harlem_buildings(part=0, parts=2):
-    """Row-house buildings for every `parts`-th index starting at `part`; the last part adds the church and railway."""
+    """Row-house buildings for every `parts`-th index starting at `part`; the last part adds the church and railway.
+    Parapets only on street faces (60%): backyards are jumped, and a parapet with no floor behind would vault the runner
+    into the gap."""
     if part == 0:
         clear_folder('Course01/D1')
     blds, _ = compute_layout()
@@ -375,49 +454,40 @@ def build_harlem_buildings(part=0, parts=2):
         rng = _rng('par', b['row'], b['i'])
         par = {}
         street_face = 'neg_y' if b['row'][2] == 'S' else 'pos_y'
-        yard_face = 'pos_y' if b['row'][2] == 'S' else 'neg_y'
-        if (b['row'], b['i'], yard_face) not in faces:
-            par[yard_face] = (rng.choice((90, 100, 110)), 20)
         if (b['row'], b['i'], street_face) not in faces and rng.random() < 0.6:
             par[street_face] = (rng.choice((90, 110, 120)), 20)
-        concept = _concept(b)
-        role =ROLE.START if (b['x0'] <= START_POINT[0] <= b['x1'] and b['y0'] <= START_POINT[1] <= b['y1']) else ROLE.NORMAL
+        role = ROLE.START if (b['x0'] <= START_POINT[0] <= b['x1'] and b['y0'] <= START_POINT[1] <= b['y1']) else ROLE.NORMAL
         building(_label(b), b['x0'] * M, b['y0'] * M, (b['x1'] - b['x0']) * M, (b['y1'] - b['y0']) * M, b['h'] * M,
-                 par, role, (0.5, 0.5), concept)
+                 par, role, (0.5, 0.5), _concept(b))
     if part != parts - 1:
         return len(blds)
-    # church on the south row of the column-0 block 4, with its spire
     ch = CHURCH; (c, r, s) = ch['key']; y0 = H_ROWS[r][0]
     building('H_Church', ch['x0'] * M, y0 * M, (ch['x1'] - ch['x0']) * M, HOUSE_DEPTH * M, ch['roof'] * M, {}, ROLE.NORMAL, (0.5, 0.5))
-    prop('H_ChurchSpire', T.CHIMNEY, (ch['x0'] + 12) * M, (y0 + 6) * M, ch['roof'] * M, 0, (300, 300, 1600), 'Course01/D1/Buildings')
-    # elevated railway: a long block whose top is the running surface
+    prop('H_ChurchSpire', T.CHIMNEY, (ch['x0'] + 10) * M, (y0 + 4.5) * M, ch['roof'] * M, 0, (300, 300, 1600), 'Course01/D1/Buildings')
     v = VIADUCT
     building('H_Railway', v['x0'] * M, v['y0'] * M, (v['x1'] - v['x0']) * M, (v['y1'] - v['y0']) * M, v['top'] * M, {}, ROLE.NORMAL, (0.5, 0.3))
     return len(blds)
 
 
 def _device_list():
-    """[(label, kind, args...)] in metres, plus footprints (x0, x1, y0, y1) for the scatter keep-out."""
+    """[(label, kind, args...)] in metres, plus ('keep', footprint) entries the dressing must avoid."""
     blds, ramps = compute_layout()
-    def roof_at(p):
-        for b in blds:
-            if b['x0'] - 1.6 <= p[0] <= b['x1'] + 1.6 and b['y0'] - 1.6 <= p[1] <= b['y1'] + 1.6:
-                return b['h']
-        return None
     items = []
     for n, (route, kind, p0, p1, w) in enumerate(CROSSINGS):
-        h = roof_at(p0)
+        b = _roof_of(p0)
+        h = b['h']
         along_y = abs(p1[1] - p0[1]) > abs(p1[0] - p0[0])
         lo = (min(p0[1], p1[1]) - 0.5) if along_y else (min(p0[0], p1[0]) - 0.5)
         L = abs(p1[1] - p0[1]) + 1.0 if along_y else abs(p1[0] - p0[0]) + 1.0
         tag = 'H_%s_%02d_%s' % (route, n, kind)
+        # landing area on both roofs stays clear
+        for p in (p0, p1):
+            items.append((None, 'keep', (p[0] - 2.5, p[0] + 2.5, p[1] - 2.5, p[1] + 2.5)))
         if kind in ('plank', 'scaffold'):
             if along_y:
                 items.append((tag, 'box', p0[0] - w / 2, lo, h, w, L, 0.2))
-                fp = (p0[0] - w / 2, p0[0] + w / 2, lo, lo + L)
             else:
                 items.append((tag, 'box', lo, p0[1] - w / 2, h, L, w, 0.2))
-                fp = (lo, lo + L, p0[1] - w / 2, p0[1] + w / 2)
             if kind == 'scaffold':  # side rails, 1m high
                 if along_y:
                     items.append((tag + '_RailW', 'box', p0[0] - w / 2, lo, h + 0.2, 0.1, L, 1.0))
@@ -425,12 +495,11 @@ def _device_list():
                 else:
                     items.append((tag + '_RailS', 'box', lo, p0[1] - w / 2, h + 0.2, L, 0.1, 1.0))
                     items.append((tag + '_RailN', 'box', lo, p0[1] + w / 2 - 0.1, h + 0.2, L, 0.1, 1.0))
-            items.append((None, 'keep', fp))
         elif kind == 'wallrun':
             # wall east of the path, overlapping both roofs by 4m, from 2m below to 4m above the roof
             ylo = min(p0[1], p1[1]) - 4.0
             items.append((tag, 'wall', p0[0] + 2.0, ylo, h - 2.0, 0.3, abs(p1[1] - p0[1]) + 8.0, 6.0))
-            items.append((None, 'keep', (p0[0] + 1.0, p0[0] + 3.0, ylo, ylo + abs(p1[1] - p0[1]) + 8.0)))
+            items.append((None, 'keep', (p0[0] - 2.5, p0[0] + 3.0, ylo, ylo + abs(p1[1] - p0[1]) + 8.0)))
         elif kind == 'tank':
             # ramp (6m, +3m) -> deck (3x3x3) -> water tank flush with the roof edge (top +5m), launch toward +x
             ex, yc = p0
@@ -438,24 +507,23 @@ def _device_list():
             items.append((tag + '_Deck', 'deck', ex - 6, yc - 1.5, h, 3.0, 3.0, 3.0))
             items.append((tag + '_Tank', 'tank', ex - 3, yc - 1.5, h))
             items.append((None, 'keep', (ex - 13, ex, yc - 2.5, yc + 2.5)))
-    # fire escape from the railway up to the east block (ramp along +y on the railway, deck bridging the 3m gap)
     fe = FIRE_ESCAPE; v = VIADUCT
     # yaw 90: the ramp climbs toward +y and its width runs toward -x from the corner, so the corner is the railway's east edge
     items.append(('H_FireEscape_Ramp', 'ramp', v['x1'] - 0.5, fe['y_ramp'], v['top'], fe['run'], v['x1'] - v['x0'] - 1.0, fe['rise'], 90))
-    items.append((None, 'keep', (v['x0'], fe['x1'], fe['y_ramp'], fe['deck_y1'])))
     items.append(('H_FireEscape_Deck', 'deck', v['x0'] + 0.5, fe['deck_y0'], v['top'], fe['x1'] - v['x0'] - 0.5, fe['deck_y1'] - fe['deck_y0'], fe['rise']))
-    # ramps between roofs whose height step survived smoothing
+    items.append((None, 'keep', (fe['x1'], fe['x1'] + 4.0, fe['deck_y0'], fe['deck_y1'])))
     for k, r in enumerate(ramps):
         items.append(('H_Ramp_%02d' % k, 'ramp', r['x'], r['y'], r['z'], r['run'], r['w'], r['rise'], r['yaw']))
         if r['yaw'] == 0:
-            items.append((None, 'keep', (r['x'], r['x'] + r['run'], r['y'], r['y'] + r['w'])))
+            items.append((None, 'keep', (r['x'] - 2.0, r['x'] + r['run'] + 1.0, r['y'] - 0.5, r['y'] + r['w'] + 0.5)))
         else:
-            items.append((None, 'keep', (r['x'] - r['run'], r['x'], r['y'] - r['w'], r['y'])))
+            items.append((None, 'keep', (r['x'] - r['run'] - 1.0, r['x'] + 2.0, r['y'] - r['w'] - 0.5, r['y'] + 0.5)))
     return items
 
 
 def build_harlem_devices():
     folder = 'Course01/D1/Devices'
+    clear_folder(folder)
     n = 0
     for it in _device_list():
         tag, kind = it[0], it[1]
@@ -474,7 +542,7 @@ def build_harlem_devices():
     return n
 
 
-# ---- scatter ----
+# ---- dressing ----
 def _footprint(x, y, yaw, sx, sy):
     """AABB (x0, x1, y0, y1) of a box rotated by yaw around its min corner (metres)."""
     c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
@@ -486,82 +554,142 @@ def _overlap(a, b, margin=0.0):
     return a[0] < b[1] + margin and b[0] < a[1] + margin and a[2] < b[3] + margin and b[2] < a[3] + margin
 
 
+def _passage_ok(b, tall, new):
+    """With `new` added, every slice across the roof (along x) still has a free gap of PASSAGE_MIN."""
+    boxes = tall + [new]
+    x = max(b['x0'], new[0]) + 0.05
+    while x <= min(b['x1'], new[1]):
+        ivs = sorted((f[2], f[3]) for f in boxes if f[0] <= x <= f[1])
+        cur, best = b['y0'] + EDGE_INSET, 0.0
+        for a, c in ivs:
+            best = max(best, a - cur); cur = max(cur, c)
+        best = max(best, b['y1'] - EDGE_INSET - cur)
+        if best < PASSAGE_MIN:
+            return False
+        x += 0.5
+    return True
+
+
 def _keepouts():
-    blds, _ = compute_layout()
-    keep = [it[2] for it in _device_list() if it[1] == 'keep']
-    rows = {b['row']: (b['y0'], b['y1']) for b in blds}
-    for key, (y0, y1) in rows.items():   # east-west running lane along every house row
-        yc = (y0 + y1) / 2
-        keep.append((-1000, 1000, yc - LANE_HALF, yc + LANE_HALF))
-    for route, kind, p0, p1, w in CROSSINGS:  # lane across the row at a north-south crossing
-        if abs(p1[1] - p0[1]) > abs(p1[0] - p0[0]):
-            for p in (p0, p1):
-                for key, (y0, y1) in rows.items():
-                    if y0 - 1.6 <= p[1] <= y1 + 1.6:
-                        keep.append((p[0] - 3.0, p[0] + 3.0, y0, y1))
-    keep.append((START_POINT[0] - 4, START_POINT[0] + 4, START_POINT[1] - 4, START_POINT[1] + 4))
-    return keep
+    return [it[2] for it in _device_list() if it[1] == 'keep'] + [
+        (START_POINT[0] - 3, START_POINT[0] + 3, START_POINT[1] - 3, START_POINT[1] + 3)]
 
 
-def build_harlem_scatter(part, parts=HARLEM_SCATTER_PARTS):
-    """Decor for every `parts`-th building, starting at `part` (split so one MCP call stays short)."""
+def _place_parts(base_label, name, x, y, z, yaw, folder):
+    """Spawn one structure: parts rotated with the structure around its min corner."""
+    (fx, fy), parts = STRUCTS[name]
+    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    for k, part in enumerate(parts):
+        if part[0] == 'box':
+            _, px, py, pz, sx, sy, sz, trav, wall = part
+        else:
+            ptype, px, py, pz, size, lyaw = part
+        wx, wy = x + px * c - py * s, y + px * s + py * c
+        lab = '%s_%s%d' % (base_label, name, k)
+        if part[0] == 'box':
+            custom(lab, wx, wy, z + pz, sx, sy, sz, folder, trav=trav, wall=wall, yaw=yaw)
+        else:
+            prop(lab, ptype, wx * M, wy * M, (z + pz) * M, yaw + lyaw, size, folder)
+
+
+def build_harlem_dress(part, parts=HARLEM_DRESS_PARTS):
+    """Structures, lane obstacles and small decor for every `parts`-th building starting at `part`."""
+    folder = 'Course01/D1/Dress'
     if part == 0:
-        clear_folder('Course01/D1/Decor')
+        clear_folder(folder)
     blds, _ = compute_layout()
     keep = _keepouts()
-    placed = 0
+    n = 0
     for idx, b in enumerate(blds):
         if idx % parts != part:
             continue
-        rng = _rng('decor', b['row'], b['i'])
-        concept = _concept(b)
-        types = [t for t, w in PALETTE[concept] for _ in range(w)]
-        area = (b['x1'] - b['x0']) * (b['y1'] - b['y0'])
-        count = max(SCATTER_MIN, min(SCATTER_MAX, int(area / SCATTER_DENSITY)))
-        inner = (b['x0'] + SCATTER_EDGE_INSET, b['x1'] - SCATTER_EDGE_INSET, b['y0'] + SCATTER_EDGE_INSET, b['y1'] - SCATTER_EDGE_INSET)
-        mine = []
-        for i in range(count):
-            for attempt in range(30):
-                ptype = rng.choice(types)
+        rng = _rng('dress', b['row'], b['i'])
+        lab = _label(b)
+        L = b['x1'] - b['x0']
+        yc = (b['y0'] + b['y1']) / 2
+        inner = (b['x0'] + EDGE_INSET, b['x1'] - EDGE_INSET, b['y0'] + EDGE_INSET, b['y1'] - EDGE_INSET)
+        local_keep = [k for k in keep if _overlap(k, inner)]
+        tall, placed = [], []
+        # 1) parkour structures: 1 per 7m of roof length, at most 3
+        weights = STRUCT_WEIGHTS[_concept(b)]
+        pool = [nm for nm, w in weights for _ in range(w)]
+        want = max(1, min(3, int(L / 7)))
+        for k in range(want):
+            for attempt in range(40):
+                nm = rng.choice(pool)
+                (fx, fy), _ = STRUCTS[nm]
+                if fx > L - 2 * EDGE_INSET:
+                    continue
+                # parallel walls run east-west along one roof side so the lane stays open beside them
+                if nm in PARALLEL:
+                    yaw = 0
+                    x = rng.uniform(inner[0], inner[1] - fx)
+                    y = inner[2] + 0.3 if rng.random() < 0.5 else inner[3] - 0.3 - fy
+                else:
+                    yaw = rng.choice((0, 90, 180, 270))
+                    x = rng.uniform(inner[0], inner[1]); y = rng.uniform(inner[2], inner[3])
+                fp = _footprint(x, y, yaw, fx, fy)
+                if fp[0] < inner[0] or fp[1] > inner[1] or fp[2] < inner[2] or fp[3] > inner[3]:
+                    continue
+                if any(_overlap(fp, o, CLEARANCE) for o in local_keep + placed):
+                    continue
+                if nm in TALL and not _passage_ok(b, tall, fp):
+                    continue
+                _place_parts('%s_S%d' % (lab, k), nm, x, y, b['h'], yaw, folder)
+                placed.append(fp); n += 1
+                if nm in TALL:
+                    tall.append(fp)
+                break
+        # 2) low obstacles inside the lane, turned across it, every 5~9m
+        x = b['x0'] + END_MARGIN + rng.uniform(0, 3)
+        k = 0
+        while x < b['x1'] - END_MARGIN:
+            ptype, size, oyaw = rng.choice(LANE_OBSTACLES)
+            sx, sy, _ = size or DEFAULT_SIZE[ptype]
+            sx, sy = sx / M, sy / M
+            # yaw 90 turns the length across the lane: the corner moves to +x of the box
+            if oyaw == 90:
+                ox, oy = x + sy, yc - sx / 2
+            else:
+                ox, oy = x, yc - sy / 2
+            fp = _footprint(ox, oy, oyaw, sx, sy)
+            if fp[1] < b['x1'] - END_MARGIN and not any(_overlap(fp, o, 0.6) for o in local_keep + placed):
+                prop('%s_L%d' % (lab, k), ptype, ox * M, oy * M, b['h'] * M, oyaw, size, folder)
+                placed.append(fp); n += 1; k += 1
+            x += rng.uniform(*LANE_GAP)
+        # 3) small decor off the lane
+        dpool = [t for t, w in DECOR for _ in range(w)]
+        for k in range(max(2, int(L / 4))):
+            for attempt in range(15):
+                ptype = rng.choice(dpool)
                 dx, dy, dz = DEFAULT_SIZE[ptype]
-                k = rng.uniform(0.8, 1.2)
-                size = (round(dx * k), round(dy * rng.uniform(0.8, 1.2)), round(dz * rng.uniform(0.85, 1.15)))
-                if ptype == T.WATER_TANK:
-                    size = (dx, dy, dz)
-                yaw = rng.choice((0, 90, 180, 270)) + rng.uniform(-12, 12)
+                kk = rng.uniform(0.8, 1.2)
+                size = (round(dx * kk), round(dy * kk), round(dz * rng.uniform(0.85, 1.25)))
+                yaw = rng.uniform(0, 360)
                 x = rng.uniform(inner[0], inner[1]); y = rng.uniform(inner[2], inner[3])
                 fp = _footprint(x, y, yaw, size[0] / M, size[1] / M)
                 if fp[0] < inner[0] or fp[1] > inner[1] or fp[2] < inner[2] or fp[3] > inner[3]:
                     continue
-                if any(_overlap(fp, o, SCATTER_CLEARANCE) for o in keep + mine):
+                if fp[3] > yc - LANE_HALF and fp[2] < yc + LANE_HALF:
                     continue
-                prop('%s_D%02d' % (_label(b), i), ptype, round(x * M), round(y * M), b['h'] * M, round(yaw, 1), size, 'Course01/D1/Decor')
-                mine.append(fp); placed += 1
+                if any(_overlap(fp, o, CLEARANCE) for o in local_keep + placed):
+                    continue
+                if not _passage_ok(b, tall, fp):
+                    continue
+                prop('%s_D%d' % (lab, k), ptype, round(x * M), round(y * M), b['h'] * M, round(yaw, 1), size, folder)
+                placed.append(fp); tall.append(fp); n += 1
                 break
-    return placed
+    return n
 
 
 def build_harlem_markers():
     clear_folder('Course01/D1/Bonus'); clear_folder('Course01/D1/DebugTeleport')
-    blds, _ = compute_layout()
-    def roof_at(x, y):
-        for b in blds:
-            if b['x0'] <= x <= b['x1'] and b['y0'] <= y <= b['y1']:
-                return b['h']
-        return 20.0
     for label, x, y, z in BONUS:
-        if z is None:   # over the tank-launch gap: above the take-off roof + tank top
-            z = roof_at(89, 82.5) + 5.5
+        if z is None:   # over the tank-launch gap: take-off roof + tank top
+            z = _roof_of((63, 59))['h'] + 5.5
         a = _spawn(unreal.FRTimeBonusPickup, (x * M, y * M, z * M)); a.set_actor_label(label); a.set_folder_path('Course01/D1/Bonus')
     for slot, text, x, y in DEBUG_TP:
-        z = VIADUCT['top'] if VIADUCT['x0'] <= x <= VIADUCT['x1'] else roof_at(x, y)
+        z = VIADUCT['top'] if VIADUCT['x0'] <= x <= VIADUCT['x1'] else _roof_of((x, y), 0)['h']
         a = _spawn(unreal.FRDebugTeleportPoint, (x * M, y * M, z * M)); a.set_actor_label('DebugTP_%d' % slot); a.set_folder_path('Course01/D1/DebugTeleport')
         a.set_editor_property('slot_index', slot); a.set_editor_property('label', text)
     return len(BONUS) + len(DEBUG_TP)
-
-
-def harlem_summary():
-    blds, ramps = compute_layout()
-    hs = [b['h'] for b in blds]
-    return {'buildings': len(blds), 'ramps': len(ramps), 'devices': sum(1 for it in _device_list() if it[0]),
-            'roof_min': min(hs), 'roof_max': max(hs)}

@@ -10,7 +10,10 @@ import math, os
 
 HERE = os.path.dirname(__file__)
 OUT = os.path.join(HERE, '..', '..', '..', 'Docs', 'Design', 'course_plan.html')
-MAP_W, MAP_H = 860, 330
+MAP_W, MAP_H = 786, 330
+# Districts 2 and 3 were laid out before Harlem shrank (v3); their tables keep the old x and are moved west by SHIFT.
+SHIFT, SHIFT_FROM = 74, 250
+HOUSE_DEPTH = 12
 
 # ---- blocks -------------------------------------------------------------------------------------
 # kind: row (row houses + backyard), shop, tower, park, pcg.  label shown on the map for playable blocks.
@@ -18,10 +21,10 @@ BLOCKS = []
 def add(d, x0, x1, y0, y1, kind, label=''):
     BLOCKS.append(dict(d=d, x0=x0, x1=x1, y0=y0, y1=y1, kind=kind, label=label))
 
-# District 1 - Harlem: 3 columns (12m avenues inside, the middle-east one carries the elevated railway),
-# 6 rows of 40m-deep blocks with 10m streets.
-D1_COLS = [(0, 90), (102, 192), (208, 290)]
-D1_ROWS = [(0, 40), (50, 90), (100, 140), (150, 190), (200, 240), (250, 290)]
+# District 1 - Harlem (v3, matches Tools/LevelKit/build_course01.py): 3 columns of 64m (10m avenue, then the 14m
+# avenue carrying the elevated railway), 6 rows of 29m blocks (12m house rows + 5m backyard) with 7m streets.
+D1_COLS = [(0, 64), (74, 138), (152, 216)]
+D1_ROWS = [(0, 29), (36, 65), (72, 101), (108, 137), (144, 173), (180, 209)]
 D1_PCG = {(2, 0), (0, 5), (1, 5)}
 d1_names = iter('ABCDEFGHIJKLMNOP')
 for r, (y0, y1) in enumerate(D1_ROWS):
@@ -32,8 +35,9 @@ for r, (y0, y1) in enumerate(D1_ROWS):
             add(1, x0, x1, y0, y1, 'pcg')
         else:
             add(1, x0, x1, y0, y1, 'row', next(d1_names))
-add(1, 102, 192, 100, 190, 'park', '공원')
-D1_VIADUCT = (192, 208)          # avenue carrying the elevated railway (top at 16m)
+add(1, 74, 138, 72, 137, 'park', '공원')
+D1_VIADUCT = (138, 152)          # avenue carrying the elevated railway (top at 16m)
+CHURCH_XY = (52, 150)
 
 # District 2 - Shopping: 3 columns, 5 rows of 55m blocks, Broadway diagonal.
 D2_COLS = [(310, 400), (412, 512), (524, 620)]
@@ -65,12 +69,12 @@ for r, (y0, y1) in enumerate(D3_ROWS):
 # style: main (district colour, thick), alt (district colour, thin), hard (purple dashed)
 # MAIN points carry heights for the profile: (x, y, h, note); a repeated point with a new height = elevator.
 MAIN = [
-    # 1 Harlem - "avenue roofs": east along row A, plank over the avenue, north, down onto the railway, up a fire escape
-    (15, 8, 20, '출발'), (85, 8, 21, ''), (96, 8, 21, ''), (112, 8, 21, ''), (112, 32, 21, ''), (125, 45, 22, ''),
-    (150, 58, 22, ''), (150, 82, 22, ''), (186, 82, 23, ''), (200, 86, 16, '철도 위로'), (200, 150, 16, ''),
-    (200, 160, 18.5, ''), (214, 158, 22, ''), (284, 158, 23, ''),
+    # 1 Harlem - south row, plank over the avenue, backyard jump, scaffold over the street, down onto the railway, fire escape
+    (10, 6, 20, '출발'), (60, 6, 20.5, ''), (69, 6, 20.5, ''), (85, 6, 21, ''), (85, 23, 21, ''), (95, 32, 21, ''),
+    (110, 42, 21.5, ''), (110, 59, 21.5, ''), (136, 59, 22, ''), (145, 62, 16, '철도 위로'), (145, 99, 16, ''),
+    (145, 109, 18.5, ''), (154, 114, 22, ''), (212, 114, 22.5, ''),
     # crossing to 2
-    (300, 165, 23, ''), (318, 168, 28, ''),
+    (300, 135, 23, ''), (318, 168, 28, ''),
     # 2 Shopping - "Broadway department stores": along the diagonal, two plazas, skylight slide
     (360, 140, 30, ''), (395, 150, 32, ''), (418, 162, 32, ''), (455, 182, 35, ''), (478, 198, 38, ''),
     (496, 208, 34, '천창 내리막'), (512, 226, 36, ''), (530, 240, 38, ''), (565, 262, 41, ''), (605, 290, 45, ''),
@@ -82,11 +86,13 @@ MAIN = [
 ]
 ROUTES = [
     # Harlem: northern "row-house roofs" route - long and safe, past the church, around the park
-    ('alt', 1, [(15, 8), (40, 8), (40, 32), (45, 45), (45, 232), (96, 232), (150, 232), (200, 232), (222, 232), (222, 207),
-                (260, 207), (260, 182), (275, 170), (275, 158), (284, 158)]),
-    # Harlem: hard - water-tank launch over the 12m avenue (bonus over the gap), then down onto the railway (bonus)
-    ('hard', 1, [(45, 82), (78, 82), (96, 82), (150, 82)]),
-    ('hard', 1, [(200, 86), (200, 120), (200, 150)]),
+    ('alt', 1, [(10, 6), (24, 6), (24, 167), (69, 167), (145, 167), (160, 167), (160, 150), (175, 140), (190, 131),
+                (190, 114), (212, 114)]),
+    # Harlem: east-block links (wall run and plank between block rows)
+    ('alt', 1, [(200, 59), (200, 78), (180, 95), (180, 114)]),
+    # Harlem: hard - water-tank launch over the 10m avenue (bonus over the gap), then down onto the railway (bonus)
+    ('hard', 1, [(24, 59), (52, 59), (69, 59), (110, 59)]),
+    ('hard', 1, [(145, 62), (145, 85), (145, 99)]),
     # Shopping: northern shop streets - zig-zag through the grid
     ('alt', 2, [(318, 168), (340, 215), (360, 222), (418, 222), (460, 240), (470, 285), (518, 288), (565, 290), (605, 290)]),
     # Shopping: hard - south alleys, facing-wall jumps and billboard wall runs (bonus)
@@ -98,14 +104,14 @@ ROUTES = [
 ]
 # Features: (id, x, y, kind, title, detail)  kind: cross, bonus, mark, move, lift
 FEATURES = [
-    ('1', 96, 8, 'cross', '판자 다리', '애비뉴(12m)를 판자로 건넘'),
-    ('2', 125, 45, 'cross', '비계 다리', '옆길(10m)을 난간 달린 비계로 건넘'),
-    ('3', 200, 100, 'move', '고가 철도 달리기', '철도 위(16m)로 내려서서 북쪽으로 질주, 비상계단(경사로 + 데크 18.5m + 벽 오르기 3.5m)으로 다시 지붕'),
-    ('4', 45, 120, 'cross', '뒷마당·옆길 건너기', '북쪽 길은 판자·비계로 뒷마당과 옆길을 차례로 건너고, 140~150m 옆길은 가벽 벽 달리기'),
-    ('5', 70, 210, 'mark', '교회 첨탑', '할렘 랜드마크(29m + 첨탑), 북쪽 길의 방향 기준'),
-    ('6', 84, 82, 'bonus', '물탱크 발판 점프', '어려운 길: 경사로 → 데크 → 물탱크 꼭대기(+5m)에서 애비뉴(12m)를 건넘, 공중 보너스'),
-    ('7', 147, 145, 'mark', '공원', '가운데를 막는 공원, 북쪽으로 돌거나 철도로 돌아감'),
-    ('8', 300, 165, 'cross', '철도역 지붕', '구역 경계 대로(20m)를 역 지붕으로 건너고 +5m'),
+    ('1', 69, 6, 'cross', '판자 다리', '애비뉴(10m)를 판자로 건넘'),
+    ('2', 95, 32, 'cross', '비계 다리', '옆길(7m)을 난간 달린 비계로 건넘 (질주 점프로도 건널 수 있음)'),
+    ('3', 145, 80, 'move', '고가 철도 달리기', '철도 위(16m)로 내려서서 북쪽으로 질주, 비상계단(경사로 + 데크 18.5m + 벽 오르기 3.5m)으로 다시 지붕'),
+    ('4', 24, 104, 'cross', '뒷마당·옆길 건너기', '뒷마당(5m)은 그냥 점프, 옆길(7m)은 판자·비계·가벽 벽 달리기'),
+    ('5', 52, 150, 'mark', '교회 첨탑', '할렘 랜드마크(29m + 첨탑), 북쪽 길의 방향 기준'),
+    ('6', 58, 59, 'bonus', '물탱크 발판 점프', '어려운 길: 경사로 → 데크 → 물탱크 꼭대기(+5m)에서 애비뉴(10m)를 건넘, 공중 보너스'),
+    ('7', 106, 104, 'mark', '공원', '가운데를 막는 공원, 북쪽으로 돌거나 철도로 돌아감'),
+    ('8', 300, 135, 'cross', '철도역 지붕', '구역 경계 대로(20m)를 역 지붕으로 건너고 +5m'),
     ('9', 406, 152, 'cross', '헤럴드 광장', '광장(약 30m)을 광고판 두 장 벽 달리기로 건넘'),
     ('10', 488, 203, 'move', '백화점 유리 천창', '내리막(-4m) 슬라이딩으로 가속'),
     ('11', 518, 230, 'cross', '타임스 광장', '광장 위 간판 철골을 걸어서 건넘'),
@@ -116,7 +122,22 @@ FEATURES = [
     ('16', 746, 220, 'bonus', '크레인 팔 건너기', '어려운 길: 타워 크레인 팔 위를 걸어 목표 타워로'),
     ('17', 830, 150, 'lift', '창문 청소 곤돌라', '엘리베이터: 85m → 97m, 마지막 오르기'),
 ]
-BONUS = [(96, 82), (200, 120), (406, 95), (575, 225), (770, 210)]
+BONUS = [(69, 59), (145, 85), (406, 95), (575, 225), (770, 210)]
+
+# ---- move districts 2 and 3 west by SHIFT ----------------------------------------------------------
+def sh(x):
+    return x - SHIFT if x >= SHIFT_FROM else x
+for b in BLOCKS:
+    if b['d'] > 1:
+        b['x0'], b['x1'] = sh(b['x0']), sh(b['x1'])
+MAIN = [(sh(x), y, h, n) for x, y, h, n in MAIN]
+ROUTES = [(s, d, [(sh(x), y) for x, y in pts]) for s, d, pts in ROUTES]
+FEATURES = [(i, sh(x), y, k, t, dd) for i, x, y, k, t, dd in FEATURES]
+BONUS = [(sh(x), y) for x, y in BONUS]
+BROADWAY = ((BROADWAY[0][0] - SHIFT, BROADWAY[0][1]), (BROADWAY[1][0] - SHIFT, BROADWAY[1][1]), BROADWAY[2])
+PLAZAS = [(sh(x), bw_y(sh(x)), name) for x, _, name in PLAZAS]
+D_START = {1: 0, 2: 236, 3: 566}            # district west edges after the shift
+BOUNDARY_AVENUES = [(216, 236), (546, 566)]
 
 DCOL = {1: 'var(--d1)', 2: 'var(--d2)', 3: 'var(--d3)'}
 
@@ -139,9 +160,9 @@ def draw_block(b):
         return out
     out.append(rect(x0, x1, y0, y1, f'fill="{col}" fill-opacity="0.10" stroke="{col}" stroke-width="1.2"'))
     if k == 'row':
-        # two rows of narrow houses (15m deep) with a 10m backyard strip between
+        # two rows of narrow houses (12m deep) with a 5m backyard strip between
         seed = int(x0 * 7 + y0 * 3)
-        for (a, c) in ((y0, y0 + 15), (y1 - 15, y1)):
+        for (a, c) in ((y0, y0 + HOUSE_DEPTH), (y1 - HOUSE_DEPTH, y1)):
             x = x0; i = 0
             while x < x1 - 1:
                 w = [7, 9, 6, 8, 10, 7][(seed + i) % 6]
@@ -176,15 +197,15 @@ parts.append('<polygon points="' + ' '.join(f'{mx(x):.1f},{my(y):.1f}' for x, y 
 for px_, py_, name in PLAZAS:
     parts.append(rect(px_ - 17, px_ + 17, py_ - 17, py_ + 17, 'fill="var(--plaza)" stroke="var(--line)" stroke-width="0.6"'))
     parts.append(f'<text x="{mx(px_):.1f}" y="{my(py_-17)+12:.1f}" class="dim" text-anchor="middle">{name}</text>')
-parts.append(f'<text x="{mx(345):.1f}" y="{my(bw_y(345))+3:.1f}" class="dim" text-anchor="middle" transform="rotate(-33 {mx(345):.1f} {my(bw_y(345)):.1f})">브로드웨이</text>')
+parts.append(f'<text x="{mx(271):.1f}" y="{my(bw_y(271))+3:.1f}" class="dim" text-anchor="middle" transform="rotate(-33 {mx(271):.1f} {my(bw_y(271)):.1f})">브로드웨이</text>')
 # elevated railway
 va, vb = D1_VIADUCT
-parts.append(rect(va + 3, vb - 3, -6, MAP_H + 6, 'fill="var(--rail)"'))
-for y in range(-4, MAP_H + 6, 8):
-    parts.append(f'<line x1="{mx(va+3):.1f}" y1="{my(y):.1f}" x2="{mx(vb-3):.1f}" y2="{my(y):.1f}" stroke="var(--bg)" stroke-width="1"/>')
-parts.append(f'<text x="{mx(vb)+2:.1f}" y="{my(MAP_H)+12:.1f}" class="dim">고가 철도 16m</text>')
+parts.append(rect(va + 2, vb - 2, -5, 214, 'fill="var(--rail)"'))
+for y in range(-4, 214, 8):
+    parts.append(f'<line x1="{mx(va+2):.1f}" y1="{my(y):.1f}" x2="{mx(vb-2):.1f}" y2="{my(y):.1f}" stroke="var(--bg)" stroke-width="1"/>')
+parts.append(f'<text x="{mx(vb)+2:.1f}" y="{my(214)+4:.1f}" class="dim">고가 철도 16m</text>')
 # church
-cx, cy = 70, 220
+cx, cy = CHURCH_XY
 parts.append(f'<g transform="translate({mx(cx):.1f},{my(cy):.1f})"><rect x="-6" y="-10" width="12" height="20" fill="var(--fg)" opacity="0.75"/><line x1="0" y1="-18" x2="0" y2="-10" stroke="var(--fg)" stroke-width="2"/><line x1="-4" y1="-15" x2="4" y2="-15" stroke="var(--fg)" stroke-width="2"/></g>')
 # routes
 for style, d, pts in ROUTES:
@@ -193,7 +214,7 @@ for style, d, pts in ROUTES:
         parts.append(f'<polyline points="{p}" fill="none" stroke="var(--hard)" stroke-width="2.6" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round"/>')
     else:
         parts.append(f'<polyline points="{p}" fill="none" stroke="{DCOL[d]}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>')
-dist_of = lambda x: 1 if x < 300 else (2 if x < 625 else 3)
+dist_of = lambda x: 1 if x < 226 else (2 if x < 556 else 3)
 for i in range(len(MAIN) - 1):
     a, b = MAIN[i], MAIN[i + 1]
     if (a[0], a[1]) == (b[0], b[1]):
@@ -212,15 +233,16 @@ sx, sy = mx(MAIN[0][0]), my(MAIN[0][1]); gx, gy = mx(MAIN[-1][0]), my(MAIN[-1][1
 parts.append(f'<rect x="{sx-6:.1f}" y="{sy+10:.1f}" width="44" height="16" rx="8" fill="var(--fg)"/><text x="{sx+16:.1f}" y="{sy+22:.1f}" class="tag" text-anchor="middle">출발</text>')
 parts.append(f'<circle cx="{gx:.1f}" cy="{gy:.1f}" r="5" fill="var(--fg)"/><rect x="{gx-58:.1f}" y="{gy+6:.1f}" width="44" height="16" rx="8" fill="var(--fg)"/><text x="{gx-36:.1f}" y="{gy+18:.1f}" class="tag" text-anchor="middle">도착</text>')
 # district names, north arrow, scale
-for d, (xa, name, sub) in {1: (0, '할렘', '20~24m'), 2: (310, '상점 지구', '28~45m'), 3: (640, '고층 빌딩', '60~100m')}.items():
+for d, (name, sub) in {1: ('할렘', '19.5~24.5m'), 2: ('상점 지구', '28~45m'), 3: ('고층 빌딩', '60~100m')}.items():
+    xa = D_START[d]
     y = my(0) + 32
     parts.append(f'<circle cx="{mx(xa)+9:.1f}" cy="{y-4:.1f}" r="9" fill="{DCOL[d]}"/><text x="{mx(xa)+9:.1f}" y="{y:.1f}" class="bullet" text-anchor="middle">{d}</text>')
     parts.append(f'<text x="{mx(xa)+24:.1f}" y="{y:.1f}" class="dname">{name}</text><text x="{mx(xa)+24:.1f}" y="{y+15:.1f}" class="dim">옥상 {sub}</text>')
-for xa, xb in ((290, 310), (620, 640)):
+for xa, xb in BOUNDARY_AVENUES:
     parts.append(f'<text x="{mx((xa+xb)/2):.1f}" y="{my(MAP_H)-14:.1f}" class="dim" text-anchor="middle">대로 20m</text>')
 nxp, nyp = mx(MAP_W) - 10, my(0) + 30
 parts.append(f'<g transform="translate({nxp:.1f},{nyp:.1f})"><polygon points="0,-14 6,4 0,0 -6,4" fill="var(--fg)"/><text x="0" y="17" class="dim" text-anchor="middle">N</text></g>')
-bx0, by0 = mx(480), my(0) + 34
+bx0, by0 = mx(410), my(0) + 34
 parts.append(f'<line x1="{bx0}" y1="{by0}" x2="{bx0+100*S}" y2="{by0}" stroke="var(--fg)" stroke-width="2"/><line x1="{bx0}" y1="{by0-4}" x2="{bx0}" y2="{by0+4}" stroke="var(--fg)"/><line x1="{bx0+100*S}" y1="{by0-4}" x2="{bx0+100*S}" y2="{by0+4}" stroke="var(--fg)"/><text x="{bx0}" y="{by0+16}" class="dim">0</text><text x="{bx0+100*S}" y="{by0+16}" class="dim" text-anchor="end">100m</text>')
 MAP_SVG = (f'<svg viewBox="0 0 {VBW} {VBH}" role="img" aria-label="3개 구역의 도시 배치도. 할렘은 줄집 블록과 공원, 고가 철도 사이로 여러 갈래가 얽히고, 상점 지구는 브로드웨이 대각선과 두 광장을 따라가며, 고층 빌딩 구역의 목표 타워에서 끝난다.">'
            '<defs><pattern id="pcg" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
