@@ -1,7 +1,15 @@
 # L_FR_Course01 builder (run inside the Unreal Editor via MCP execute_python).
 # Creates the level base and district 1 ("start street", brownstone rooftops) from the building/prop kits.
 # Coordinates: course runs along +X from the start roof at X=0. Units are cm. Roof heights are absolute Z.
-# Re-running deletes actors in the "Course01/D1" and "Course01/Base" folders and rebuilds them.
+# Re-running build_district1() deletes actors in the "Course01/D1" folder and rebuilds them (build_base(): "Course01/Base").
+#
+# District 1 v2 (2026-12-01): irregular brownstone rows, roofs 19~27m, height changes crossed by ramp planks,
+# two launch pads (tall structures you climb to jump a gap that is too long from the roof itself), and a seeded
+# decor scatter that fills every roof outside the route lanes.
+import math
+import random
+import zlib
+
 import unreal
 
 LEVEL = '/Game/FreeRunner/Maps/L_FR_Course01'
@@ -13,164 +21,119 @@ T = unreal.FRRooftopPropType
 ROLE = unreal.FRRooftopRole
 CONCEPT = unreal.FRBuildingConcept
 
-# ---- District 1 layout -------------------------------------------------------------------------
-# (label, x0, y0, size_x, size_y, roof_z, parapets{side:(height,thickness)}, role, respawn_ratio(x,y))
+SCATTER_SEED = 1201          # change to reroll every roof's decor
+SCATTER_CLEARANCE = 80       # min gap between objects (cm), so the 35cm capsule never wedges between them
+SCATTER_EDGE_INSET = 120     # keep decor off roof edges (parapet + landing room)
+SCATTER_DENSITY = 100000     # roof area (cm^2) per decor object
+SCATTER_MIN, SCATTER_MAX = 3, 16
+
+
+def side_parapets(h, faces=('pos_y', 'neg_y')):
+    return {f: (h, 20) for f in faces}
+
+
+# ---- District 1 buildings ----------------------------------------------------------------------
+# (label, x0, y0, size_x, size_y, roof_z, parapets, role, respawn_ratio, concept)
+BS = CONCEPT.BROWNSTONE
 D1_BUILDINGS = [
-    ('D1_Start',  0,     -1000, 2000, 2000, 2000, {'neg_x': (100, 20), 'pos_y': (100, 20), 'neg_y': (100, 20)}, ROLE.START, (0.3, 0.5)),
-    # Row A: attached brownstones, divider walls between roofs, one 100cm step up (mantle).
-    # Row houses get 90~120cm side parapets (y faces); faces the route crosses stay open (B3 south = safe-branch jump).
-    ('D1_A1',     2000,  -800,  800,  1600, 2000, {'pos_y': (110, 20), 'neg_y': (110, 20)}, ROLE.NORMAL, (0.5, 0.5)),
-    ('D1_A2',     2800,  -800,  800,  1600, 2100, {'pos_y': (90, 20), 'neg_y': (90, 20)}, ROLE.NORMAL, (0.5, 0.5)),
-    ('D1_A3',     3600,  -800,  800,  1600, 2000, {'pos_y': (120, 20), 'neg_y': (120, 20)}, ROLE.NORMAL, (0.3, 0.5)),
-    # 4m alley gap -> Row B
-    ('D1_B1',     4800,  -800,  1000, 1600, 1900, {'pos_y': (100, 20), 'neg_y': (100, 20)}, ROLE.NORMAL, (0.3, 0.5)),
-    ('D1_B2',     5800,  -800,  1000, 1600, 2000, {'pos_y': (120, 20), 'neg_y': (120, 20)}, ROLE.NORMAL, (0.5, 0.5)),
-    ('D1_B3',     6800,  -800,  800,  1600, 2000, {'pos_y': (110, 20)}, ROLE.NORMAL, (0.5, 0.5)),
-    # Safe branch (south): 3m gaps
-    ('D1_S1',     6800,  -2900, 1800, 1800, 2000, {'neg_y': (100, 20)}, ROLE.NORMAL, (0.5, 0.5)),
-    ('D1_S2',     8900,  -2900, 1600, 1800, 2000, {'neg_y': (100, 20)}, ROLE.NORMAL, (0.5, 0.5)),
-    # Hard branch (east): 6.5m sprint gap, then 5.5m gap with a 100cm step up
-    ('D1_H1',     8250,  -500,  1000, 1000, 2000, {}, ROLE.NORMAL, (0.5, 0.5)),
-    ('D1_H2',     9800,  -600,  800,  1200, 2100, {}, ROLE.NORMAL, (0.5, 0.5)),
-    # Merge roof 1
-    ('D1_M1',     10900, -2900, 2400, 4000, 2000, {'pos_y': (100, 20), 'neg_y': (100, 20)}, ROLE.NORMAL, (0.2, 0.7)),
-    # Row C: 4m gap, slide duct, 200cm step (sample climb), 5m gap
-    ('D1_C1',     13700, -800,  1500, 1600, 2100, {'pos_y': (90, 20), 'neg_y': (90, 20)}, ROLE.NORMAL, (0.3, 0.5)),
-    ('D1_C2',     15200, -800,  1400, 1600, 2000, {'pos_y': (120, 20), 'neg_y': (120, 20)}, ROLE.NORMAL, (0.3, 0.5)),
-    ('D1_C3',     16600, -800,  1400, 1600, 2200, {'pos_y': (100, 20), 'neg_y': (100, 20)}, ROLE.NORMAL, (0.3, 0.5)),
-    ('D1_C4',     18500, -800,  1500, 1600, 2100, {'pos_y': (110, 20), 'neg_y': (110, 20)}, ROLE.NORMAL, (0.3, 0.5)),
-    ('D1_C5',     20000, -800,  1500, 1600, 2000, {'pos_y': (90, 20), 'neg_y': (90, 20)}, ROLE.NORMAL, (0.3, 0.5)),
-    # Merge roof 2 = end of district 1
-    ('D1_M2',     21900, -1500, 3000, 3000, 2100, {'pos_y': (100, 20), 'neg_y': (100, 20)}, ROLE.NORMAL, (0.2, 0.5)),
+    ('D1_Start',  0,     -1000, 2000, 2000, 2000, {'neg_x': (100, 20), 'pos_y': (100, 20), 'neg_y': (100, 20)}, ROLE.START, (0.3, 0.5), BS),
+    ('D1_StartW', 0,     1000,  900,  500,  2150, side_parapets(110, ('pos_y', 'neg_x')), ROLE.NORMAL, (0.5, 0.5), BS),
+    # Row A: divider hurdle -> +150 mantle -> ramp up 300 -> 5m alley gap dropping 350
+    ('D1_A1',     2000,  -900,  900,  1600, 2000, side_parapets(110), ROLE.NORMAL, (0.5, 0.5), BS),
+    ('D1_A1W',    2000,  700,   900,  500,  2300, side_parapets(100, ('pos_y',)), ROLE.NORMAL, (0.5, 0.5), BS),
+    ('D1_A2',     2900,  -700,  800,  1600, 2150, side_parapets(90), ROLE.NORMAL, (0.3, 0.5), BS),
+    ('D1_A3',     3700,  -900,  800,  1700, 2450, side_parapets(120), ROLE.NORMAL, (0.5, 0.5), BS),
+    ('D1_A3W',    3700,  -1300, 800,  400,  2250, side_parapets(100, ('neg_y',)), ROLE.NORMAL, (0.5, 0.5), BS),
+    # Row B: duct slide, then a ramp onto the B3 stairhouse = launch pad for the hard branch
+    ('D1_B1',     5000,  -800,  1400, 1500, 2100, side_parapets(100), ROLE.NORMAL, (0.3, 0.5), BS),
+    ('D1_B1W',    5000,  700,   800,  500,  2400, side_parapets(110, ('pos_y',)), ROLE.NORMAL, (0.5, 0.5), BS),
+    ('D1_B2',     6400,  -700,  800,  1500, 2100, side_parapets(120), ROLE.NORMAL, (0.5, 0.5), BS),
+    ('D1_B3',     7200,  -800,  800,  1600, 2100, side_parapets(110, ('pos_y',)), ROLE.NORMAL, (0.3, 0.5), BS),   # south face = safe-branch jump
+    # Safe branch (south): 3m gaps, a 100cm step
+    ('D1_S1',     7000,  -2900, 1800, 1800, 1900, {'neg_y': (100, 20)}, ROLE.NORMAL, (0.5, 0.5), BS),
+    ('D1_S2',     9100,  -2900, 2000, 1800, 2000, {'neg_y': (100, 20)}, ROLE.NORMAL, (0.5, 0.5), BS),
+    # Hard branch (east): 8m gap only reachable from the B3 launch pad, then 5m gap + 100 step
+    ('D1_H1',     8800,  -500,  1000, 1000, 2100, {}, ROLE.NORMAL, (0.5, 0.5), BS),
+    ('D1_H2',     10300, -600,  800,  1200, 2200, {}, ROLE.NORMAL, (0.5, 0.5), BS),
+    # Merge roof 1 (pre-war apartment preview): ramp onto a 300 roof deck, jump to the higher C row
+    ('D1_M1',     11500, -2900, 2400, 4000, 2000, side_parapets(100), ROLE.NORMAL, (0.2, 0.7), CONCEPT.PREWAR_APARTMENT),
+    # Row C: duct slide, drop, ramp up 300, bench, water-tank launch (optional bonus), 6m gap, +150 mantle, bench
+    ('D1_C1',     14300, -800,  1300, 1600, 2300, side_parapets(90), ROLE.NORMAL, (0.3, 0.5), BS),
+    ('D1_C1W',    14300, 800,   700,  500,  2450, side_parapets(100, ('pos_y',)), ROLE.NORMAL, (0.5, 0.5), BS),
+    ('D1_C2',     15600, -900,  1300, 1600, 2200, side_parapets(120), ROLE.NORMAL, (0.3, 0.5), BS),
+    ('D1_C3',     16900, -800,  1300, 1700, 2500, side_parapets(100), ROLE.NORMAL, (0.3, 0.5), BS),
+    ('D1_C3W',    16900, -1300, 700,  500,  2700, side_parapets(110, ('neg_y',)), ROLE.NORMAL, (0.5, 0.5), BS),
+    ('D1_C4',     18800, -700,  1400, 1500, 2200, side_parapets(110), ROLE.NORMAL, (0.3, 0.5), BS),
+    ('D1_C5',     20200, -800,  1300, 1600, 2350, side_parapets(90), ROLE.NORMAL, (0.3, 0.5), BS),
+    ('D1_C5W',    20800, 800,   700,  500,  2200, side_parapets(100, ('pos_y',)), ROLE.NORMAL, (0.5, 0.5), BS),
+    # Merge roof 2 = end of district 1 (office preview)
+    ('D1_M2',     21900, -1500, 3000, 3000, 2100, side_parapets(100), ROLE.NORMAL, (0.2, 0.5), CONCEPT.OFFICE),
 ]
 
-# (label, type, x, y, roof_z, yaw, size_override(x,y,z) or None)
+# ---- Route props (hand placed, the run depends on them) ----------------------------------------
+# (label, type, x, y, roof_z, yaw, size_override(x,y,z) or None). Prop origin = min-X/min-Y corner on the roof.
+# Ramp: size = (horizontal run, width, rise); it climbs toward +X (yaw 0). Route ramps are 300~400 wide so a runner
+# that drifts sideways still lands on them (a 250 ramp was missed in PIE).
 D1_PROPS = [
-    # Start roof: warm-up hurdle, chimney cluster, AC
     ('D1P_StartBench',   T.ROOF_BENCH,   1300, -400, 2000, 90, None),
-    ('D1P_StartChim1',   T.CHIMNEY,      500,  500,  2000, 0,  None),
-    ('D1P_StartChim2',   T.CHIMNEY,      620,  500,  2000, 0,  None),
-    ('D1P_StartAC',      T.AC_UNIT,      700,  -800, 2000, 0,  None),
-    # Row A: brownstone divider walls (hurdle) and chimneys
-    ('D1P_A1Divider',    T.LOW_WALL,     2000, -800, 2000, 90, (1600, 0, 0)),
-    ('D1P_A1Chim',       T.CHIMNEY,      2200, 500,  2000, 0,  None),
-    ('D1P_A1Bench',      T.ROOF_BENCH,   2450, -700, 2000, 0,  None),
-    ('D1P_A2Bench',      T.ROOF_BENCH,   3250, -500, 2100, 90, (1000, 0, 0)),
-    ('D1P_A3Duct',       T.DUCT,         4250, -800, 2000, 90, (1600, 0, 0)),
-    # Row B: AC cluster (mantle or weave), water tank (slide between legs), chimney
-    ('D1P_B1AC1',        T.AC_UNIT,      5200, -600, 1900, 0,  None),
-    ('D1P_B1AC2',        T.AC_UNIT,      5200, 250,  1900, 0,  None),
-    ('D1P_B2Tank',       T.WATER_TANK,   6200, -150, 2000, 0,  None),
-    ('D1P_B2Chim',       T.CHIMNEY,      6000, 600,  2000, 0,  None),
-    ('D1P_B3Divider',    T.LOW_WALL,     6800, -800, 2000, 90, (1600, 0, 0)),
-    # Safe branch: benches and piles
-    ('D1P_S1Pile',       T.MATERIAL_PILE, 7500, -2300, 2000, 0, None),
-    ('D1P_S1PlanterBox', T.PLANTER_BOX,  8150, -2200, 2000, 90, (600, 0, 0)),
+    ('D1P_A1Divider',    T.LOW_WALL,     2000, -800, 2000, 90, (1500, 0, 0)),
+    ('D1P_A2Ramp',       T.RAMP,         3100, -400, 2150, 0,  (600, 800, 300)),     # A2 2150 -> A3 2450 (27 deg); wide: the mantle just before it can shift the runner 2~4m sideways
+    ('D1P_B1Duct',       T.DUCT,         6000, -800, 2100, 90, (1500, 0, 0)),
+    ('D1P_B2Ramp',       T.RAMP,         6900, -150, 2100, 0,  (700, 300, 350)),     # up onto the launch pad (27 deg)
+    ('D1P_B3Pad',        T.STAIRHOUSE,   7600, -150, 2100, 0,  (400, 300, 350)),     # launch pad, flush with B3's east edge
+    ('D1P_B2Tank',       T.WATER_TANK,   6500, 250,  2100, 0,  None),                # landmark
+    ('D1P_S1PlanterBox', T.PLANTER_BOX,  8150, -2200, 1900, 90, (600, 0, 0)),
     ('D1P_S2Bench',      T.ROOF_BENCH,   9600, -2000, 2000, 90, (800, 0, 0)),
-    # Merge roof 1: stairhouse (optional climb), AC
-    ('D1P_M1Stair',      T.STAIRHOUSE,   12000, 200, 2000, 0,  None),
-    ('D1P_M1AC',         T.AC_UNIT,      11600, -2200, 2000, 0, None),
-    # Row C
-    ('D1P_C1Chim',       T.CHIMNEY,      14200, 500,  2100, 0,  None),
-    ('D1P_C2Duct',       T.DUCT,         15950, -800, 2000, 90, (1600, 0, 0)),
-    ('D1P_C3Bench',      T.ROOF_BENCH,   17300, -300, 2200, 90, (800, 0, 0)),
-    ('D1P_C4AC',         T.AC_UNIT,      19000, -600, 2100, 0,  None),
-    ('D1P_C4ACDeck',     T.AC_UNIT,      19300, -300, 2100, 0,  (200, 600, 0)),   # AC platform across the lane (mantle)
-    # C1 chimney gates: two pairs flank the lane (300cm opening) so the run threads between stacks
-    ('D1P_C1GateA1',     T.CHIMNEY,      14300, -230, 2100, 0,  None),
-    ('D1P_C1GateA2',     T.CHIMNEY,      14300, 150,  2100, 0,  None),
-    ('D1P_C1GateB1',     T.CHIMNEY,      14700, -230, 2100, 0,  None),
-    ('D1P_C1GateB2',     T.CHIMNEY,      14700, 150,  2100, 0,  None),
-    ('D1P_C5Bench',      T.ROOF_BENCH,   20700, -400, 2000, 90, (800, 0, 0)),
-    ('D1P_M2Machine',    T.MACHINE_ROOM, 23500, -500, 2100, 0,  None),
+    ('D1P_M1Ramp',       T.RAMP,         12500, -200, 2000, 0, (800, 400, 300)),     # 21 deg
+    ('D1P_M1Deck',       T.CUSTOM,       13300, -400, 2000, 0, None),                # roof deck 600x800x300 (see D1_CUSTOM)
+    ('D1P_M1Stair',      T.STAIRHOUSE,   12700, 400,  2000, 0, None),
+    ('D1P_M1Machine',    T.MACHINE_ROOM, 11700, 600,  2000, 0, None),
+    ('D1P_M1Tank',       T.WATER_TANK,   12900, -2400, 2000, 0, None),
+    ('D1P_C1Duct',       T.DUCT,         15050, -800, 2300, 90, (1600, 0, 0)),
+    ('D1P_C2Ramp',       T.RAMP,         16000, -200, 2200, 0, (900, 400, 300)),     # 18 deg
+    ('D1P_C3Bench',      T.ROOF_BENCH,   17400, -500, 2500, 90, (800, 0, 0)),
+    # Optional tank launch on C3: ramp -> 300 deck -> 200 climb -> 500 tank top -> jump C4 through the bonus
+    ('D1P_C3TankRamp',   T.RAMP,         17000, 380, 2500, 0,  (600, 250, 300)),
+    ('D1P_C3TankDeck',   T.CUSTOM,       17600, 350, 2500, 0,  None),                # 300x300x300 (see D1_CUSTOM)
+    ('D1P_C3Tank',       T.WATER_TANK,   17900, 350, 2500, 0,  (0, 0, 500)),         # top at +500, flush with C3's east edge
+    ('D1P_C5Bench',      T.ROOF_BENCH,   20900, -400, 2350, 90, (800, 0, 0)),
+    ('D1P_M2Machine',    T.MACHINE_ROOM, 23500, -500, 2100, 0, None),
 ]
+# Custom props: label -> (size, traversable, allow wall action)
+D1_CUSTOM = {
+    'D1P_M1Deck':     ((600, 800, 300), True, False),
+    'D1P_C3TankDeck': ((300, 300, 300), True, False),
+}
 
-# Decor layer: fills each roof outside the route lanes (hard lane y -300..300, safe lane y about -1900 on S1/S2,
-# M1 diagonal from (11000,-1900) to (13300,0)). Same tuple format as D1_PROPS.
-D1_DECOR = [
-    # Start roof: two brownstones joined - chimney cluster, garden corner, clothesline, skylight, hatch
-    ('D1D_StartChim3',   T.CHIMNEY,       560,  620,  2000, 0, None),
-    ('D1D_StartBench2',  T.ROOF_BENCH,    1400, 600,  2000, 0, None),
-    ('D1D_StartPlant1',  T.PLANTER,       1300, 800,  2000, 0, None),
-    ('D1D_StartPlant2',  T.PLANTER,       1650, 800,  2000, 0, None),
-    ('D1D_StartPlant3',  T.PLANTER,       1720, 700,  2000, 0, None),
-    ('D1D_StartLine',    T.CLOTHESLINE_POSTS, 200, -700, 2000, 0, None),
-    ('D1D_StartSky',     T.SKYLIGHT,      1000, 450,  2000, 0, None),
-    ('D1D_StartHatch',   T.ROOF_HATCH,    300,  700,  2000, 0, None),
-    # Row A
-    ('D1D_A1Plant',      T.PLANTER,       2600, 550,  2000, 0, None),
-    ('D1D_A1Vent',       T.VENT_PIPE,     2300, -600, 2000, 0, None),
-    ('D1D_A1Sky',        T.SKYLIGHT,      2500, 400,  2000, 0, None),
-    ('D1D_A2Chim1',      T.CHIMNEY,       2950, 550,  2100, 0, None),
-    ('D1D_A2Chim2',      T.CHIMNEY,       3050, 550,  2100, 0, None),
-    ('D1D_A2Sky',        T.SKYLIGHT,      3350, -700, 2100, 0, None),
-    ('D1D_A2Vent',       T.VENT_PIPE,     3500, 600,  2100, 0, None),
-    ('D1D_A3Plant',      T.PLANTER,       3700, -700, 2000, 0, None),
-    ('D1D_A3Hatch',      T.ROOF_HATCH,    3800, 550,  2000, 0, None),
-    ('D1D_A3Vent',       T.VENT_PIPE,     4350, -700, 2000, 0, None),
-    # Row B
-    ('D1D_B1PlantBox',   T.PLANTER_BOX,   5000, 500,  1900, 0, None),
-    ('D1D_B1Plant1',     T.PLANTER,       5500, 550,  1900, 0, None),
-    ('D1D_B1Plant2',     T.PLANTER,       5600, 650,  1900, 0, None),
-    ('D1D_B1Sky',        T.SKYLIGHT,      5450, -650, 1900, 0, None),
-    ('D1D_B2Chim2',      T.CHIMNEY,       6100, 600,  2000, 0, None),
-    ('D1D_B2Hatch',      T.ROOF_HATCH,    6600, 500,  2000, 0, None),
-    ('D1D_B2Vent',       T.VENT_PIPE,     5900, -700, 2000, 0, None),
-    ('D1D_B3Line',       T.CLOTHESLINE_POSTS, 7050, 550, 2000, 0, None),   # marks the branch roof
-    ('D1D_B3Vent',       T.VENT_PIPE,     6900, 650,  2000, 0, None),
-    # Safe branch: rooftop gardens
-    ('D1D_S1Plant1',     T.PLANTER,       7000, -2700, 2000, 0, None),
-    ('D1D_S1Plant2',     T.PLANTER,       7100, -2700, 2000, 0, None),
-    ('D1D_S1Plant3',     T.PLANTER,       7200, -2700, 2000, 0, None),
-    ('D1D_S1Plant4',     T.PLANTER,       7000, -2600, 2000, 0, None),
-    ('D1D_S1Bench',      T.ROOF_BENCH,    8200, -2700, 2000, 0, None),
-    ('D1D_S1Line',       T.CLOTHESLINE_POSTS, 7600, -1300, 2000, 0, None),
-    ('D1D_S1Sky',        T.SKYLIGHT,      8200, -1400, 2000, 0, None),
-    ('D1D_S2Plant1',     T.PLANTER,       9100, -2700, 2000, 0, None),
-    ('D1D_S2Plant2',     T.PLANTER,       9200, -2700, 2000, 0, None),
-    ('D1D_S2Plant3',     T.PLANTER,       10300, -2700, 2000, 0, None),
-    ('D1D_S2Line',       T.CLOTHESLINE_POSTS, 9800, -2700, 2000, 0, None),
-    ('D1D_S2Hatch',      T.ROOF_HATCH,    9100, -1400, 2000, 0, None),
-    ('D1D_S2Bench',      T.ROOF_BENCH,    9900, -1350, 2000, 0, None),
-    # Hard branch: bare and narrow, one chimney each
-    ('D1D_H1Chim',       T.CHIMNEY,       8400, 380,  2000, 0, None),
-    ('D1D_H2Chim',       T.CHIMNEY,       10450, 450, 2100, 0, None),
-    # Merge roof 1: pre-war apartment preview (second water tank, elevator machine room, AC row)
-    ('D1D_M1Tank',       T.WATER_TANK,    12700, -2300, 2000, 0, None),
-    ('D1D_M1Machine',    T.MACHINE_ROOM,  11200, 600,  2000, 0, None),
-    ('D1D_M1Hatch',      T.ROOF_HATCH,    12600, 700,  2000, 0, None),
-    ('D1D_M1AC2',        T.AC_UNIT,       11900, -2700, 2000, 0, None),
-    ('D1D_M1AC3',        T.AC_UNIT,       12200, -2700, 2000, 0, None),
-    ('D1D_M1Fan',        T.EXHAUST_FAN,   13000, -1300, 2000, 0, None),
-    # Row C: every house a little different
-    ('D1D_C1Sky',        T.SKYLIGHT,      14900, -650, 2100, 0, None),
-    ('D1D_C1Plant',      T.PLANTER,       13900, 600,  2100, 0, None),
-    ('D1D_C2Line',       T.CLOTHESLINE_POSTS, 16100, 550, 2000, 0, None),
-    ('D1D_C2Vent',       T.VENT_PIPE,     15400, -650, 2000, 0, None),
-    ('D1D_C2Plant',      T.PLANTER,       16400, -650, 2000, 0, None),
-    ('D1D_C3Chim1',      T.CHIMNEY,       16800, 500,  2200, 0, None),
-    ('D1D_C3Chim2',      T.CHIMNEY,       16900, 500,  2200, 0, None),
-    ('D1D_C3Sky',        T.SKYLIGHT,      17600, -650, 2200, 0, None),
-    ('D1D_C3Hatch',      T.ROOF_HATCH,    17700, 500,  2200, 0, None),
-    ('D1D_C4Plant1',     T.PLANTER,       18700, 600,  2100, 0, None),
-    ('D1D_C4Plant2',     T.PLANTER,       18800, 600,  2100, 0, None),
-    ('D1D_C4Vent',       T.VENT_PIPE,     19800, -650, 2100, 0, None),
-    ('D1D_C5Line',       T.CLOTHESLINE_POSTS, 20200, 550, 2000, 0, None),
-    ('D1D_C5Sky',        T.SKYLIGHT,      21000, -650, 2000, 0, None),
-    ('D1D_C5Plant',      T.PLANTER,       21300, 600,  2000, 0, None),
-    ('D1D_C5Chim',       T.CHIMNEY,       20300, -650, 2000, 0, None),
-    # Merge roof 2: office preview (AC row, exhaust fans, duct run)
-    ('D1D_M2AC1',        T.AC_UNIT,       22600, 700,  2100, 0, None),
-    ('D1D_M2AC2',        T.AC_UNIT,       22900, 700,  2100, 0, None),
-    ('D1D_M2AC3',        T.AC_UNIT,       23200, 700,  2100, 0, None),
-    ('D1D_M2Fan1',       T.EXHAUST_FAN,   24300, 600,  2100, 0, None),
-    ('D1D_M2Fan2',       T.EXHAUST_FAN,   24300, 900,  2100, 0, None),
-    ('D1D_M2Fan3',       T.EXHAUST_FAN,   22400, -1000, 2100, 0, None),
-    ('D1D_M2Duct',       T.DUCT,          22300, -1300, 2100, 0, None),
+D1_BONUS = [
+    ('D1_BonusH1', 9300, 0, 2100 + 120),
+    ('D1_BonusH2', 10700, 0, 2200 + 120),
+    ('D1_BonusC3Tank', 18500, 500, 3050),   # only on the arc from the C3 tank top (roof-edge jumps peak about 2625)
 ]
+D1_DEBUG_TP = [(1, 'D1 START', 600, 0, 2000), (2, 'D1 BRANCH', 6600, 0, 2100), (3, 'D1 MERGE1', 12000, -1000, 2000), (4, 'D1 END', 22500, 0, 2100)]
 
-D1_BONUS = [('D1_BonusH1', 8750, 0, 2000 + 120), ('D1_BonusH2', 10200, 0, 2100 + 120)]
-D1_DEBUG_TP = [(1, 'D1 START', 600, 0, 2000), (2, 'D1 BRANCH', 7200, 0, 2000), (3, 'D1 MERGE1', 11400, -1000, 2000), (4, 'D1 END', 22500, 0, 2100)]
+# ---- Decor scatter ----------------------------------------------------------------------------
+# Route lanes the scatter must keep clear: (x0, x1, y0, y1).
+D1_LANES = [
+    (0, 25000, -350, 350),             # hard lane along y = 0 (row houses, H roofs, M1, M2)
+    (6300, 7800, -800, -300),          # safe branch: B2/B3 south half
+    (7000, 8800, -1500, -1100),        # S1 entry from the north
+    (7000, 11100, -2300, -1500),       # S1/S2 lane along y = -1900
+    (11500, 12100, -2300, -1300),      # M1 diagonal (safe merge) ...
+    (11900, 12600, -1500, -200),
+    (17000, 18200, 300, 700),          # C3 tank route
+]
+DEFAULT_SIZE = {
+    T.CHIMNEY: (80, 80, 180), T.PLANTER: (60, 60, 60), T.PLANTER_BOX: (200, 50, 75), T.SKYLIGHT: (150, 100, 40),
+    T.ROOF_HATCH: (100, 100, 60), T.VENT_PIPE: (30, 30, 120), T.CLOTHESLINE_POSTS: (400, 10, 200),
+    T.AC_UNIT: (200, 120, 130), T.ROOF_BENCH: (200, 50, 75), T.EXHAUST_FAN: (100, 100, 80), T.MATERIAL_PILE: (200, 150, 120),
+}
+PALETTE = {
+    BS: [(T.CHIMNEY, 4), (T.PLANTER, 4), (T.PLANTER_BOX, 2), (T.SKYLIGHT, 2), (T.ROOF_HATCH, 1), (T.VENT_PIPE, 3),
+         (T.CLOTHESLINE_POSTS, 1), (T.AC_UNIT, 2), (T.ROOF_BENCH, 1)],
+    CONCEPT.PREWAR_APARTMENT: [(T.AC_UNIT, 3), (T.ROOF_HATCH, 2), (T.VENT_PIPE, 3), (T.EXHAUST_FAN, 2), (T.CHIMNEY, 2), (T.SKYLIGHT, 1)],
+    CONCEPT.OFFICE: [(T.AC_UNIT, 5), (T.EXHAUST_FAN, 4), (T.VENT_PIPE, 3), (T.ROOF_HATCH, 1)],
+}
 
 # Goal placeholder (unreachable for now): tall tower straight ahead from the start roof.
 GOAL_TOWER = ('Goal_TowerPlaceholder', 45000, -1500, 3000, 3000, 9000)
@@ -187,7 +150,7 @@ def _rebuild(actor, loc):
     actor.set_actor_location(unreal.Vector(*loc), False, False)
 
 
-def building(label, x0, y0, sx, sy, roof, parapets, role, ratio, folder, concept=CONCEPT.BROWNSTONE, zone=True):
+def building(label, x0, y0, sx, sy, roof, parapets, role, ratio, concept=BS, folder='Course01/D1/Buildings', zone=True):
     a = _spawn(unreal.FRBuilding, (x0, y0, 0))
     a.set_actor_label(label); a.set_folder_path(folder)
     a.set_editor_property('footprint', unreal.Vector2D(sx, sy))
@@ -203,12 +166,17 @@ def building(label, x0, y0, sx, sy, roof, parapets, role, ratio, folder, concept
     return a
 
 
-def prop(label, ptype, x, y, z, yaw, size, folder):
+def prop(label, ptype, x, y, z, yaw, size, folder, custom=None):
     a = _spawn(unreal.FRRooftopProp, (x, y, z), (0, 0, yaw))
     a.set_actor_label(label); a.set_folder_path(folder)
     a.set_editor_property('prop_type', ptype)
     if size:
         a.set_editor_property('size_override', unreal.Vector(*[float(v) for v in size]))
+    if custom:
+        csize, trav, wall = custom
+        a.set_editor_property('custom_size', unreal.Vector(*[float(v) for v in csize]))
+        a.set_editor_property('custom_traversable', trav)
+        a.set_editor_property('custom_allow_wall_action', wall)
     _rebuild(a, (x, y, z))
     return a
 
@@ -249,19 +217,78 @@ def build_base():
     fall.set_actor_scale3d(unreal.Vector(32.5, 25.0, 1.0)); fall.set_actor_label('FallVolume_StreetFloor'); fall.set_folder_path('Course01/Base')
     ps = _spawn(unreal.PlayerStart, (600, 0, 2000 + 92)); ps.set_actor_label('PlayerStart'); ps.set_folder_path('Course01/Base')
     g = GOAL_TOWER
-    building(g[0], g[1], g[2], g[3], g[4], g[5], {'pos_x': (120, 20), 'neg_x': (120, 20), 'pos_y': (120, 20), 'neg_y': (120, 20)}, ROLE.GOAL, (0.5, 0.5), 'Course01/Base', CONCEPT.TOWER)
+    building(g[0], g[1], g[2], g[3], g[4], g[5], {'pos_x': (120, 20), 'neg_x': (120, 20), 'pos_y': (120, 20), 'neg_y': (120, 20)}, ROLE.GOAL, (0.5, 0.5), CONCEPT.TOWER, folder='Course01/Base')
+
+
+# ---- scatter helpers ----
+def _footprint(x, y, yaw, sx, sy):
+    """AABB (x0, x1, y0, y1) of a prop rotated by yaw around its min corner."""
+    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    pts = [(x + px * c - py * s, y + px * s + py * c) for px, py in ((0, 0), (sx, 0), (0, sy), (sx, sy))]
+    return (min(p[0] for p in pts), max(p[0] for p in pts), min(p[1] for p in pts), max(p[1] for p in pts))
+
+
+def _overlap(a, b, margin=0.0):
+    return a[0] < b[1] + margin and b[0] < a[1] + margin and a[2] < b[3] + margin and b[2] < a[3] + margin
+
+
+def _route_footprints():
+    out = []
+    for label, ptype, x, y, z, yaw, size in D1_PROPS:
+        if label in D1_CUSTOM:
+            sx, sy, _ = D1_CUSTOM[label][0]
+        else:
+            d = DEFAULT_SIZE.get(ptype)
+            base = {T.LOW_WALL: (300, 20), T.DUCT: (400, 80), T.WATER_TANK: (300, 300), T.STAIRHOUSE: (400, 300),
+                    T.MACHINE_ROOM: (600, 400), T.RAMP: (600, 200), T.ROOF_BENCH: (200, 50), T.PLANTER_BOX: (200, 50)}.get(ptype, (d[0], d[1]) if d else (200, 200))
+            sx = size[0] if size and size[0] else base[0]
+            sy = size[1] if size and size[1] else base[1]
+        out.append(_footprint(x, y, yaw, sx, sy))
+    return out
+
+
+def scatter_decor(folder='Course01/D1/Decor'):
+    """Seeded scatter: every roof gets decor from its concept palette, outside lanes, route props and roof edges."""
+    blocked = [(l[0], l[1], l[2], l[3]) for l in D1_LANES] + _route_footprints()
+    placed = 0
+    for b in D1_BUILDINGS:
+        label, x0, y0, sx, sy, roof, _, _, _, concept = b
+        rng = random.Random(SCATTER_SEED + zlib.crc32(label.encode()))
+        palette = PALETTE.get(concept, PALETTE[BS])
+        types = [t for t, w in palette for _ in range(w)]
+        count = max(SCATTER_MIN, min(SCATTER_MAX, int(sx * sy / SCATTER_DENSITY)))
+        inner = (x0 + SCATTER_EDGE_INSET, x0 + sx - SCATTER_EDGE_INSET, y0 + SCATTER_EDGE_INSET, y0 + sy - SCATTER_EDGE_INSET)
+        mine = []
+        for i in range(count):
+            for attempt in range(40):
+                ptype = rng.choice(types)
+                dx, dy, dz = DEFAULT_SIZE[ptype]
+                k = rng.uniform(0.8, 1.2)
+                size = (round(dx * k), round(dy * rng.uniform(0.8, 1.2)), round(dz * rng.uniform(0.85, 1.15)))
+                yaw = rng.choice((0, 90, 180, 270)) + rng.uniform(-12, 12)
+                x = rng.uniform(inner[0], inner[1]); y = rng.uniform(inner[2], inner[3])
+                fp = _footprint(x, y, yaw, size[0], size[1])
+                if fp[0] < inner[0] or fp[1] > inner[1] or fp[2] < inner[2] or fp[3] > inner[3]:
+                    continue
+                if any(_overlap(fp, o, SCATTER_CLEARANCE) for o in blocked + mine):
+                    continue
+                prop('%sD%02d' % (label.replace('D1_', 'D1D_'), i), ptype, round(x), round(y), roof, round(yaw, 1), size, folder)
+                mine.append(fp); placed += 1
+                break
+        blocked += mine
+    return placed
 
 
 def build_district1():
     clear_folder('Course01/D1')
     for b in D1_BUILDINGS:
-        building(*b, folder='Course01/D1/Buildings')
+        building(*b)
     for p in D1_PROPS:
-        prop(*p, folder='Course01/D1/Props')
-    for p in D1_DECOR:
-        prop(*p, folder='Course01/D1/Decor')
+        prop(*p, folder='Course01/D1/Props', custom=D1_CUSTOM.get(p[0]))
+    decor = scatter_decor()
     for label, x, y, z in D1_BONUS:
         a = _spawn(unreal.FRTimeBonusPickup, (x, y, z)); a.set_actor_label(label); a.set_folder_path('Course01/D1/Bonus')
     for slot, text, x, y, z in D1_DEBUG_TP:
         a = _spawn(unreal.FRDebugTeleportPoint, (x, y, z)); a.set_actor_label('DebugTP_%d' % slot); a.set_folder_path('Course01/D1/DebugTeleport')
         a.set_editor_property('slot_index', slot); a.set_editor_property('label', text)
+    return {'buildings': len(D1_BUILDINGS), 'route_props': len(D1_PROPS), 'decor': decor}
