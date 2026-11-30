@@ -91,7 +91,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building", meta = (EditCondition = "bHasRooftopZone"))
 	float RespawnYaw = 0.f;
 
-	/** 본체·캡·난간에 쓸 블록 클래스. 샘플 LevelBlock / LevelBlock_Traversable. */
+	/** 본체·캡·난간에 쓸 블록 클래스. 샘플 LevelBlock / BP_FRLevelBlockTraversable(샘플 Traversable 블록의 자식, 가장자리 계산 수정). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Building")
 	TSoftClassPtr<AActor> BodyBlockClass;
 

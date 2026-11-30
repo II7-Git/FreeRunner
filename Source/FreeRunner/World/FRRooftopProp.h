@@ -49,7 +49,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop", meta = (EditCondition = "PropType == EFRRooftopPropType::Custom", EditConditionHides))
 	bool bCustomAllowWallAction = true;
 
-	/** 조각에 쓸 블록 클래스. 샘플 LevelBlock / LevelBlock_Traversable. */
+	/** 조각에 쓸 블록 클래스. 샘플 LevelBlock / BP_FRLevelBlockTraversable(샘플 Traversable 블록의 자식, 가장자리 계산 수정). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Prop")
 	TSoftClassPtr<AActor> SolidBlockClass;
 

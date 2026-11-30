@@ -19,7 +19,8 @@ namespace FRRooftopProp
 	/** 벽 동작을 막는 태그. UFRCharacterMovementComponent::NoWallRunTag 기본값과 같아야 한다. */
 	const FName NoWallActionTag(TEXT("NoWallRun"));
 	const TCHAR* DefaultSolidClass = TEXT("/Game/Levels/LevelPrototyping/LevelBlock.LevelBlock_C");
-	const TCHAR* DefaultTraversableClass = TEXT("/Game/Levels/LevelPrototyping/LevelBlock_Traversable.LevelBlock_Traversable_C");
+	// 샘플 LevelBlock_Traversable의 자식. 늘린 블록에서 가장자리 지점을 cm 단위로 계산하도록 GetLedgeTransforms를 고쳤다.
+	const TCHAR* DefaultTraversableClass = TEXT("/Game/FreeRunner/Blueprints/World/BP_FRLevelBlockTraversable.BP_FRLevelBlockTraversable_C");
 
 	/** 조각 하나: 오브젝트 모서리 기준 위치·크기 (cm)와 성질. */
 	struct FPart
