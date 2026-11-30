@@ -59,6 +59,18 @@ enum class EFRRunState : uint8
 	Finished	UMETA(DisplayName = "Finished"),
 };
 
+/** 코스 건물 컨셉 (기획서 3-2). 옥상 오브젝트 구성의 기준. */
+UENUM(BlueprintType)
+enum class EFRBuildingConcept : uint8
+{
+	Brownstone		UMETA(DisplayName = "Brownstone"),
+	PrewarApartment	UMETA(DisplayName = "Prewar Apartment"),
+	Office			UMETA(DisplayName = "Office"),
+	Factory			UMETA(DisplayName = "Factory / Warehouse"),
+	Construction	UMETA(DisplayName = "Construction Site"),
+	Tower			UMETA(DisplayName = "Tower / Hotel"),
+};
+
 /** 옥상 영역의 역할. */
 UENUM(BlueprintType)
 enum class EFRRooftopRole : uint8

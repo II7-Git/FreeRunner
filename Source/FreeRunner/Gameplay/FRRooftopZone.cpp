@@ -61,6 +61,12 @@ void AFRRooftopZone::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+void AFRRooftopZone::ConfigureArea(const FVector& HalfExtent, const FVector& RespawnLocal, float RespawnYaw)
+{
+	Area->SetBoxExtent(HalfExtent);
+	RespawnPoint->SetRelativeLocationAndRotation(RespawnLocal, FRotator(0.f, RespawnYaw, 0.f));
+}
+
 bool AFRRooftopZone::ContainsLocation(const FVector& WorldLocation) const
 {
 	const FVector Local = Area->GetComponentTransform().InverseTransformPosition(WorldLocation);

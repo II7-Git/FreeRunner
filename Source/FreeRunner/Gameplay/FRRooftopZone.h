@@ -35,6 +35,14 @@ public:
 
 	UBoxComponent* GetArea() const { return Area; }
 
+	/**
+	 * 영역 크기와 리스폰 지점을 코드로 맞춘다 (AFRBuilding이 지붕 크기에 맞춰 부른다).
+	 * @param HalfExtent 영역 반 크기 (스케일 없이)
+	 * @param RespawnLocal 영역 중심 기준 리스폰 지점 위치
+	 * @param RespawnYaw 리스폰할 때 바라볼 방향 (영역 기준, 도)
+	 */
+	void ConfigureArea(const FVector& HalfExtent, const FVector& RespawnLocal, float RespawnYaw);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
