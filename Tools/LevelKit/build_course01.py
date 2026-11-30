@@ -103,37 +103,77 @@ END_MARGIN = 2.5            # m: no lane obstacle this close to a building's eas
 # Structures: name -> (footprint (fx, fy) m, parts). Parts are in local metres from the footprint's min corner:
 #   ('box', x, y, z, sx, sy, sz, traversable, wall action)  -> T.CUSTOM box
 #   (prop type, x, y, z, (size cm or None), local yaw)       -> kit prop
+# Shapes follow real New York rooftops (v4, 2026-12-01: "too many small posts, use bigger, real rooftop structures").
+# Boxes stand in for round or sloped forms (stepped tops for tank cones and gabled skylights).
 STRUCTS = {
-    # climbable water tank: AC step (1.3) -> steel stand (3m) -> tank top (6.5m above the roof); a launch pad
-    'tank_stand': ((3.5, 5.0), [('box', 0, 0, 0, 3.5, 3.5, 3.0, True, True), ('box', 0.35, 0.35, 3.0, 2.8, 2.8, 3.2, True, True),
-                                (T.AC_UNIT, 0.75, 3.7, 0, (200, 130, 130), 0)]),
+    # wooden water tank sitting on the stair bulkhead: climb the bulkhead (3m), then the tank (3m) -> top 6m, a launch pad
+    'bulkhead_tank': ((3.8, 3.4), [('box', 0, 0, 0, 3.8, 3.4, 3.0, True, True),
+                                   ('box', 1.4, -0.06, 0, 1.0, 0.06, 2.1, False, False),            # door
+                                   ('box', 0.6, 0.4, 3.0, 2.6, 2.6, 3.0, True, True),               # tank body
+                                   ('box', 0.85, 0.65, 6.0, 2.1, 2.1, 0.35, False, False),          # cone, stepped
+                                   ('box', 1.3, 1.1, 6.35, 1.2, 1.2, 0.3, False, False)]),
+    # water tank on its steel legs (slide between the legs), conical roof
+    'tank_stand': ((3.6, 3.6), [(T.WATER_TANK, 0, 0, 0, (360, 360, 560), 0),
+                                ('box', 0.6, 0.6, 5.6, 2.4, 2.4, 0.35, False, False),
+                                ('box', 1.1, 1.1, 5.95, 1.4, 1.4, 0.3, False, False)]),
+    # elevator machine room (wall climb 4m) with equipment on its roof
+    'machine_room': ((6.0, 4.2), [('box', 0, 0, 0, 6.0, 4.2, 4.0, True, True),
+                                  ('box', 0.5, -0.06, 2.4, 2.5, 0.06, 1.0, False, False),           # louvre
+                                  (T.AC_UNIT, 0.6, 0.8, 4.0, (220, 140, 120), 0),
+                                  (T.EXHAUST_FAN, 3.8, 2.4, 4.0, (130, 130, 90), 0)]),
+    # cooling tower: box with a fan stack (climb 3.2m)
+    'cooling_tower': ((4.0, 4.0), [('box', 0, 0, 0, 4.0, 4.0, 3.2, True, True),
+                                   ('box', 0.6, 0.6, 3.2, 2.8, 2.8, 0.9, True, True),
+                                   ('box', 1.0, 1.0, 4.1, 2.0, 2.0, 0.25, False, False)]),
+    # large rooftop air handler: long, 1.4m high (mantle), two fan rings on top
+    'hvac_unit': ((4.6, 2.2), [('box', 0, 0, 0, 4.6, 2.2, 1.4, True, False),
+                               ('box', 0.4, 0.5, 1.4, 1.2, 1.2, 0.25, False, False),
+                               ('box', 2.6, 0.5, 1.4, 1.2, 1.2, 0.25, False, False)]),
+    # brick chimney breast along a party wall, two flues
+    'chimney_breast': ((2.4, 0.9), [('box', 0, 0, 0, 2.4, 0.9, 1.6, True, False),
+                                    ('box', 0.3, 0.2, 1.6, 0.5, 0.5, 0.45, False, False),
+                                    ('box', 1.6, 0.2, 1.6, 0.5, 0.5, 0.6, False, False)]),
+    # gabled skylight: 40cm curb you step onto, stepped glass ridge
+    'skylight_gable': ((3.2, 2.2), [('box', 0, 0, 0, 3.2, 2.2, 0.4, False, False),
+                                    ('box', 0, 0.4, 0.4, 3.2, 1.4, 0.35, False, False),
+                                    ('box', 0, 0.8, 0.75, 3.2, 0.6, 0.25, False, False)]),
+    # wooden roof deck (35cm step) with a pergola and a planter box
+    'roof_deck': ((6.0, 4.0), [('box', 0, 0, 0, 6.0, 4.0, 0.35, False, False),
+                               ('box', 0.1, 0.1, 0.35, 0.2, 0.2, 2.3, False, False), ('box', 5.7, 0.1, 0.35, 0.2, 0.2, 2.3, False, False),
+                               ('box', 0.1, 3.7, 0.35, 0.2, 0.2, 2.3, False, False), ('box', 5.7, 3.7, 0.35, 0.2, 0.2, 2.3, False, False),
+                               ('box', 0, 0.1, 2.65, 6.0, 0.2, 0.2, False, False), ('box', 0, 3.7, 2.65, 6.0, 0.2, 0.2, False, False),
+                               (T.PLANTER_BOX, 1.5, 3.25, 0.35, (300, 45, 70), 0)]),
+    # glass greenhouse / solarium (high climb 2.2m), stepped ridge
+    'greenhouse': ((4.0, 3.0), [('box', 0, 0, 0, 4.0, 3.0, 2.2, True, True),
+                                ('box', 0, 0.6, 2.2, 4.0, 1.8, 0.4, False, False),
+                                ('box', 0, 1.1, 2.6, 4.0, 0.8, 0.3, False, False)]),
+    # HVAC duct run on supports along a roof side (slide under the 1.4m gap)
+    'duct_run': ((7.0, 1.0), [('box', 0, 0.1, 0, 0.3, 0.8, 1.4, False, False), ('box', 3.35, 0.1, 0, 0.3, 0.8, 1.4, False, False),
+                              ('box', 6.7, 0.1, 0, 0.3, 0.8, 1.4, False, False), ('box', 0, 0, 1.4, 7.0, 1.0, 0.8, False, False)]),
     # wall-run walls, kept parallel to the lane
     'plywood': ((8.0, 0.3), [(T.PLYWOOD_WALL, 0, 0, 0, (800, 20, 350), 0)]),
     'billboard': ((10.0, 0.3), [(T.BILLBOARD_FRAME, 0, 0, 0, None, 0)]),
-    # climbable rooftop sheds / bulkheads (sample high climb 2.2m, wall climb 3.2m)
-    'shed': ((3.0, 2.5), [('box', 0, 0, 0, 3.0, 2.5, 2.2, True, True), (T.VENT_PIPE, 2.4, 1.0, 2.2, None, 0)]),
-    'bulkhead': ((3.2, 2.6), [(T.STAIRHOUSE, 0, 0, 0, (320, 260, 320), 0), (T.ROOF_HATCH, 0.4, 0.4, 3.2, None, 0)]),
     # two-tier scaffold: climb 2m, then 2m again
     'scaffold2': ((3.0, 3.0), [(T.SCAFFOLD_TIER, 0, 0, 0, (300, 300, 200), 0), (T.SCAFFOLD_TIER, 0, 1.5, 2.0, (300, 150, 200), 0)]),
-    # AC stepping stones (mantle 1.3 -> 1.6)
-    'ac_steps': ((4.6, 1.4), [(T.AC_UNIT, 0, 0, 0, (200, 140, 130), 0), (T.AC_UNIT, 2.4, 0, 0, (220, 140, 160), 0)]),
-    'chimneys': ((2.2, 1.0), [(T.CHIMNEY, 0, 0, 0, (90, 90, 190), 0), (T.CHIMNEY, 1.1, 0.1, 0, (80, 80, 230), 0)]),
-    'skylights': ((3.4, 1.1), [(T.SKYLIGHT, 0, 0, 0, None, 0), (T.SKYLIGHT, 1.8, 0, 0, None, 0)]),
-    'clothes': ((4.0, 0.2), [(T.CLOTHESLINE_POSTS, 0, 0, 0, None, 0)]),
-    'pile': ((2.0, 1.5), [(T.MATERIAL_PILE, 0, 0, 0, None, 0)]),
 }
-# 'tall' structures block the roof and must leave PASSAGE_MIN free; 'parallel' ones only turn 0/180 degrees.
-TALL = {'tank_stand', 'plywood', 'billboard', 'shed', 'bulkhead', 'scaffold2', 'chimneys', 'clothes'}
-PARALLEL = {'plywood', 'billboard', 'clothes'}
+# 'tall' structures block the roof and must leave PASSAGE_MIN free; 'parallel' ones run east-west along a roof side.
+TALL = {'bulkhead_tank', 'tank_stand', 'machine_room', 'cooling_tower', 'hvac_unit', 'chimney_breast', 'greenhouse',
+        'duct_run', 'plywood', 'billboard', 'scaffold2'}
+PARALLEL = {'plywood', 'billboard', 'duct_run'}
 STRUCT_WEIGHTS = {
-    BS: [('chimneys', 3), ('shed', 2), ('plywood', 3), ('skylights', 2), ('clothes', 2), ('scaffold2', 2), ('tank_stand', 3), ('ac_steps', 1), ('pile', 1)],
-    PW: [('tank_stand', 6), ('bulkhead', 2), ('ac_steps', 2), ('billboard', 2), ('plywood', 1), ('scaffold2', 1), ('chimneys', 1)],
+    BS: [('chimney_breast', 3), ('skylight_gable', 3), ('roof_deck', 2), ('hvac_unit', 2), ('bulkhead_tank', 2),
+         ('greenhouse', 1), ('plywood', 2), ('scaffold2', 1), ('duct_run', 1)],
+    PW: [('bulkhead_tank', 4), ('machine_room', 3), ('cooling_tower', 2), ('hvac_unit', 3), ('tank_stand', 2),
+         ('billboard', 2), ('duct_run', 2), ('chimney_breast', 1), ('plywood', 1)],
 }
+STRUCTS_PER_M = 1 / 5.0     # structures per metre of roof length
+STRUCTS_MAX = 4
+DECOR_PER_M = 1 / 8.0       # small decor per metre of roof length
 # Low obstacles inside the lane, turned across it: (type, size cm or None, yaw). hurdle / mantle / step / slide.
 LANE_OBSTACLES = [(T.PLANTER_BOX, (200, 50, 80), 90), (T.ROOF_BENCH, (220, 50, 75), 90), (T.LOW_WALL, (250, 20, 95), 90),
                   (T.AC_UNIT, (200, 130, 130), 0), (T.MATERIAL_PILE, (220, 150, 110), 0), (T.SKYLIGHT, None, 0),
                   (T.DUCT, (400, 80, 200), 90)]
-DECOR = [(T.PLANTER, 4), (T.VENT_PIPE, 3), (T.ROOF_HATCH, 2), (T.EXHAUST_FAN, 1), (T.CHIMNEY, 2)]
+DECOR = [(T.ROOF_HATCH, 3), (T.EXHAUST_FAN, 3), (T.VENT_PIPE, 1), (T.PLANTER, 1)]
 DEFAULT_SIZE = {  # cm, for footprints
     T.CHIMNEY: (80, 80, 180), T.PLANTER: (60, 60, 60), T.PLANTER_BOX: (200, 50, 75), T.SKYLIGHT: (150, 100, 40),
     T.ROOF_HATCH: (100, 100, 60), T.VENT_PIPE: (30, 30, 120), T.CLOTHESLINE_POSTS: (400, 10, 200),
@@ -436,8 +476,8 @@ def _label(b):
 
 def _concept(b):
     """Big, tall row buildings are pre-war apartments (water tanks, machine rooms); the rest brownstones."""
-    big = b['x1'] - b['x0'] >= 14 and b['h'] >= 21.5
-    return PW if big and _rng('concept', b['row'], b['i']).random() < 0.5 else BS
+    big = b['x1'] - b['x0'] >= 12 and b['h'] >= 21.0
+    return PW if big and _rng('concept', b['row'], b['i']).random() < 0.6 else BS
 
 
 def build_harlem_buildings(part=0, parts=2):
@@ -610,13 +650,14 @@ def build_harlem_dress(part, parts=HARLEM_DRESS_PARTS):
         inner = (b['x0'] + EDGE_INSET, b['x1'] - EDGE_INSET, b['y0'] + EDGE_INSET, b['y1'] - EDGE_INSET)
         local_keep = [k for k in keep if _overlap(k, inner)]
         tall, placed = [], []
-        # 1) parkour structures: 1 per 7m of roof length, at most 3
+        # 1) rooftop structures: 1 per 5m of roof length, at most 4
         weights = STRUCT_WEIGHTS[_concept(b)]
         pool = [nm for nm, w in weights for _ in range(w)]
-        want = max(1, min(3, int(L / 7)))
+        want = max(1, min(STRUCTS_MAX, int(L * STRUCTS_PER_M)))
         for k in range(want):
-            for attempt in range(40):
-                nm = rng.choice(pool)
+            for attempt in range(48):
+                if attempt % 12 == 0:   # keep one pick for 12 positions so big structures are not crowded out
+                    nm = rng.choice(pool)
                 (fx, fy), _ = STRUCTS[nm]
                 if fx > L - 2 * EDGE_INSET:
                     continue
@@ -659,7 +700,7 @@ def build_harlem_dress(part, parts=HARLEM_DRESS_PARTS):
             x += rng.uniform(*LANE_GAP)
         # 3) small decor off the lane
         dpool = [t for t, w in DECOR for _ in range(w)]
-        for k in range(max(2, int(L / 4))):
+        for k in range(max(1, int(L * DECOR_PER_M))):
             for attempt in range(15):
                 ptype = rng.choice(dpool)
                 dx, dy, dz = DEFAULT_SIZE[ptype]
