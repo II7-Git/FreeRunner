@@ -1,0 +1,189 @@
+<title>FreeRunner 코스 설계도</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a survey sheet. Map first, height section below it, then district sheets and open decisions. Subway-line colours mark the districts. */
+:root {
+  --bg: #f6f7f5; --panel: #ffffff; --fg: #1d2421; --muted: #5d6763; --line: #c9cfcb;
+  --street: #e3e6e2; --pcg: #eceeeb; --park: #cfe3cf; --plaza: #f1ede0; --rail: #6b5a4e;
+  --d1: #d6332b; --d2: #b8860b; --d3: #1f4fb0; --hard: #7a3fb0; --lift: #0e8a6a;
+  --sans: "Inter", "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141816; --panel: #1b201e; --fg: #e6ebe8; --muted: #9aa49f; --line: #39413d;
+  --street: #222825; --pcg: #1e2421; --park: #213326; --plaza: #2b2a24; --rail: #8f7b6c;
+  --d1: #ff6b5f; --d2: #f2c230; --d3: #6f9bff; --hard: #b98af0; --lift: #39c79c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141816; --panel: #1b201e; --fg: #e6ebe8; --muted: #9aa49f; --line: #39413d;
+  --street: #222825; --pcg: #1e2421; --park: #213326; --plaza: #2b2a24; --rail: #8f7b6c;
+  --d1: #ff6b5f; --d2: #f2c230; --d3: #6f9bff; --hard: #b98af0; --lift: #39c79c; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px; }
+header { display: grid; gap: 6px; }
+.eyebrow { font: 500 12px var(--mono); letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+h1 { font-size: clamp(24px, 3.4vw, 34px); margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+h2 { font-size: 19px; margin: 0 0 10px; text-wrap: balance; }
+p { margin: 0; max-width: 72ch; }
+.lead { color: var(--muted); }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 22px; font: 500 13px var(--mono); color: var(--muted); }
+.stats b { color: var(--fg); font-weight: 600; }
+figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: grid; gap: 10px; }
+.scroll { overflow-x: auto; }
+figure svg { display: block; width: 100%; min-width: 680px; height: auto; }
+figcaption { font-size: 13px; color: var(--muted); max-width: 90ch; }
+svg text { font-family: var(--sans); fill: var(--fg); }
+svg .dim { font: 10.5px var(--mono); fill: var(--muted); }
+svg .blk { font: 700 11px var(--mono); }
+svg .dname { font-weight: 700; font-size: 13px; }
+svg .bullet { font-weight: 700; font-size: 12px; fill: #fff; }
+svg .fid { font: 700 10px var(--sans); }
+svg .fid.inv { fill: #fff; }
+svg .tag { font-weight: 700; font-size: 11px; fill: var(--bg); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 22px; height: 0; border-top: 4px solid; display: inline-block; }
+.sw.thin { border-top-width: 2px; }
+.sw.dash { border-top: 3px dashed var(--hard); }
+.box { width: 14px; height: 14px; border-radius: 2px; display: inline-block; }
+.dia { width: 10px; height: 10px; background: var(--hard); transform: rotate(45deg); display: inline-block; }
+ol.feat { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px 20px; }
+ol.feat li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; font-size: 14px; }
+ol.feat li div { display: grid; }
+ol.feat li span:not(.fx) { color: var(--muted); font-size: 13px; }
+.fx { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--fg); display: grid; place-items: center; font: 700 11px var(--sans); }
+.fx.bonus { border-color: var(--hard); color: var(--hard); }
+.fx.mark { border-color: var(--muted); color: var(--muted); }
+.fx.lift { border-radius: 4px; background: var(--lift); border-color: var(--lift); color: #fff; }
+.districts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .districts { grid-template-columns: minmax(0, 1fr); } }
+.district { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 8px; padding: 14px 16px; display: grid; gap: 10px; align-content: start; }
+.district h3 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.bul { width: 24px; height: 24px; border-radius: 50%; background: var(--c); color: #fff; display: grid; place-items: center; font: 700 13px var(--sans); flex: none; }
+dl { margin: 0; display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 6px 10px; font-size: 13.5px; }
+dt { color: var(--muted); font-size: 12px; padding-top: 2px; }
+dd { margin: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .03em; }
+td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 12px; }
+.tscroll { overflow-x: auto; }
+ol.decide { margin: 0; padding-left: 20px; display: grid; gap: 10px; }
+ol.decide li { padding-left: 4px; max-width: 84ch; }
+ol.decide b { display: block; }
+ol.decide span { color: var(--muted); font-size: 14px; }
+.note { font-size: 13px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">L_FR_Course01 · 구역 설계 초안 v2 · 2026-12-01</div>
+  <h1>할렘에서 고층 타워 꼭대기까지, 3개 구역 도시 코스</h1>
+  <p class="lead">구역마다 실제 뉴욕의 다른 길 모양을 가져왔습니다. 할렘은 등을 맞댄 줄집 블록과 공원·고가 철도 사이로 길이 그물처럼 얽히고, 상점 지구는 바둑판을 대각선으로 자르는 브로드웨이와 두 광장을 따라가며, 고층 빌딩 구역은 큰 필지의 타워를 위로 오릅니다. 색칠하지 않은 블록은 PCG 배경 건물입니다.</p>
+  <div class="stats"><span>본 경로 <b>{{TOTAL}} km</b> (할렘 {{D1LEN}} · 상점 {{D2LEN}} · 고층 {{D3LEN}} m)</span><span>예상 시간 <b>약 3분 30초</b> (어려운 길만 약 3분, 긴 갈래만 약 4분 30초)</span><span>맵 <b>860 × 330 m</b></span><span>갈 수 있는 블록 <b>{{NPLAY}}</b> · 배경 블록 <b>{{NPCG}}</b></span><span>엘리베이터 <b>2곳</b></span></div>
+</header>
+
+<figure>
+  <div class="scroll">{{MAP}}</div>
+  <div class="legend">
+    <span><i class="sw" style="border-color:var(--d1)"></i>본 경로</span>
+    <span><i class="sw thin" style="border-color:var(--d1)"></i>다른 갈래 (쉬움·김)</span>
+    <span><i class="sw dash"></i>어려운 갈래 (빠름)</span>
+    <span><i class="dia"></i>보너스</span>
+    <span><i class="box" style="background:var(--d2);opacity:.35"></i>갈 수 있는 블록</span>
+    <span><i class="box" style="background:var(--pcg);border:1px solid var(--line)"></i>PCG 배경 블록</span>
+    <span><i class="box" style="background:var(--park)"></i>공원</span>
+    <span><i class="box" style="background:var(--rail)"></i>고가 철도</span>
+    <span><i class="box" style="background:var(--lift)"></i>엘리베이터</span>
+  </div>
+  <figcaption>평면 배치도 (1칸 = 1m, 북쪽이 위). 할렘 블록은 깊이 15m 줄집 두 줄이 등을 맞대고 가운데 10m 뒷마당이 있습니다. 할렘 A~M, 상점 지구 P~Y는 만들 블록, 고층 1·2·3·목표는 타워입니다.</figcaption>
+</figure>
+
+<section class="panel">
+  <h2>경로 위 장치</h2>
+  <ol class="feat">{{FEATURES}}</ol>
+</section>
+
+<figure>
+  <div class="scroll">{{PROFILE}}</div>
+  <figcaption>본 경로의 높이 흐름. 할렘에서 한 번 고가 철도(16m)로 내려갔다 비상계단으로 올라오고, 상점 지구에서 45m까지 계단처럼 오릅니다. 큰 높이 차 두 곳(45 → 60m, 85 → 97m)만 엘리베이터로 올립니다.</figcaption>
+</figure>
+
+<section>
+  <h2>구역별 구성</h2>
+  <div class="districts">
+    <article class="district" style="--c:var(--d1)">
+      <h3><span class="bul">1</span>할렘</h3>
+      <dl>
+        <dt>도시 모양</dt><dd>동서로 긴 줄집 블록 13개. 블록마다 줄집 두 줄이 등을 맞대고 가운데 뒷마당. 가운데를 공원이 막고, 동쪽 애비뉴 위로 고가 철도가 남북으로 지나감</dd>
+        <dt>옥상</dt><dd>20~24m, 지붕이 길게 이어져 동서로는 빠르고 남북으로는 옆길·뒷마당을 건너야 함</dd>
+        <dt>갈래</dt><dd>본 경로: 남쪽 줄집 → 판자 다리 → 고가 철도 질주 / 북쪽 길: 교회를 지나 공원 북쪽으로 크게 돌기 / 어려운 길 2개: 물탱크 발판 점프, 철도 위 보너스 / 뒷마당 연결로 갈래끼리 오갈 수 있음</dd>
+        <dt>오브젝트</dt><dd>굴뚝 무리, 나무 물탱크, 빨랫줄, 화분·평상, 비상계단, 비계, 교회 첨탑</dd>
+        <dt>목표 시간</dt><dd>본 경로 약 70초, 북쪽 길 약 95초, 어려운 길 약 55초</dd>
+        <dt>기존 작업</dt><dd>지금의 1구역 v2(줄집·경사로·발판)를 남쪽 줄(A~C)로 옮겨 재사용</dd>
+      </dl>
+    </article>
+    <article class="district" style="--c:var(--d2)">
+      <h3><span class="bul">2</span>상점 지구</h3>
+      <dl>
+        <dt>도시 모양</dt><dd>바둑판을 브로드웨이가 대각선으로 잘라 삼각형 블록과 광장 두 곳(헤럴드·타임스)이 생김. 블록 10개로 할렘보다 크고 높은 건물</dd>
+        <dt>옥상</dt><dd>28~45m, 백화점·주철 건물이 계단처럼 높아짐</dd>
+        <dt>갈래</dt><dd>본 경로: 브로드웨이를 따라 백화점 지붕을 대각선으로 / 북쪽 상점가: 격자를 지그재그로 / 어려운 길: 남쪽 좁은 상점 골목 벽 점프 + 광고판</dd>
+        <dt>오브젝트</dt><dd>대형 광고판, 간판 철골, 유리 천창, 옥상 바 데크, 대형 실외기, 네온 간판</dd>
+        <dt>목표 시간</dt><dd>본 경로 약 70초, 북쪽 약 90초, 어려운 길 약 60초</dd>
+      </dl>
+    </article>
+    <article class="district" style="--c:var(--d3)">
+      <h3><span class="bul">3</span>고층 빌딩</h3>
+      <dl>
+        <dt>도시 모양</dt><dd>100m 필지에 타워 4동. 층층이 들어간 셋백 테라스, 공사 중인 타워와 크레인</dd>
+        <dt>옥상</dt><dd>60~100m, 셋백을 따라 위로 오름</dd>
+        <dt>갈래</dt><dd>본 경로: 타워 1 → 스카이브리지 → 타워 2 → 목표 / 우회: 타워 3 셋백 / 어려운 길: 크레인 팔</dd>
+        <dt>오브젝트</dt><dd>냉각탑, 기계실, 철골 빔, 타워 크레인, 스카이브리지, 헬기장</dd>
+        <dt>목표 시간</dt><dd>약 70초 (엘리베이터 2회 약 10초 포함)</dd>
+      </dl>
+    </article>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>틈의 폭과 건너는 방법</h2>
+  <div class="tscroll"><table>
+    <thead><tr><th>틈</th><th>폭</th><th>건너는 방법</th><th>근거</th></tr></thead>
+    <tbody>
+      <tr><td>줄집 사이 골목, 건물 사이</td><td class="num">3~6 m</td><td>그냥 점프</td><td>평지 갭 질주 약 7m</td></tr>
+      <tr><td>할렘 블록 안 뒷마당, 옆길</td><td class="num">10 m</td><td>판자·비계·간판 철골 다리, 광고판 벽 달리기, 물탱크·계단실 발판 점프</td><td>발판 점프 9.7~10.2m, 벽 달리기 질주 약 8m + 점프</td></tr>
+      <tr><td>구역 안 애비뉴</td><td class="num">12 m</td><td>판자 다리, 고가 철도로 내려갔다 오르기, 물탱크 발판 점프(어려운 길)</td><td>발판 12m는 질주 기준으로 다시 재야 함</td></tr>
+      <tr><td>광장</td><td class="num">약 30 m</td><td>광고판 두 장 연속 벽 달리기, 간판 철골</td><td>벽 달리기 연속 건너기(L5) 측정</td></tr>
+      <tr><td>구역 사이 대로</td><td class="num">20 m</td><td>철도역 지붕, 철골 빔 다리 (경계마다 한 곳)</td><td>보통 점프로는 못 건너는 폭 = 구역 경계</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="panel">
+  <h2>배경 건물 (PCG)</h2>
+  <div class="tscroll"><table>
+    <thead><tr><th>층</th><th>무엇</th><th>만드는 방법</th></tr></thead>
+    <tbody>
+      <tr><td>코스 건물</td><td>색칠한 블록 {{NPLAY}}개, 옥상 오브젝트 포함</td><td>지금처럼 건물·오브젝트 키트 + 배치 스크립트</td></tr>
+      <tr><td>배경 블록</td><td>격자 안의 나머지 블록 {{NPCG}}개</td><td>PCG 그래프가 블록 사각형을 필지로 나누고 구역별 높이로 건물을 세움 (할렘 12~30m, 상점 25~70m, 고층 80~250m)</td></tr>
+      <tr><td>먼 도시</td><td>맵 밖 둘레 약 300m</td><td>같은 PCG 그래프, 낮은 디테일. 목표 타워 쪽 시야는 비워 도착 지점이 계속 보이게 함</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">배경 건물은 인스턴스 메시로 그려 그리기 비용을 줄입니다. 코스 건물과 붙은 배경 건물은 너무 가까우면 올라갈 수 있으므로 거리 12m 이상을 두거나 15m 이상 높게 세우는 규칙을 PCG에 넣습니다.</p>
+</section>
+
+<section class="panel">
+  <h2>정해야 할 것</h2>
+  <ol class="decide">
+    <li><b>5구역 → 3구역으로 바꾸기</b><span>기획서 3-1의 "5구역 × 1분"을 "3구역 × 약 80~90초"로 바꿉니다. 승인하시면 기획서에 반영합니다.</span></li>
+    <li><b>엘리베이터를 타는 동안 주행 시계</b><span>추천: 계속 흐름 (5초 정도로 짧게).</span></li>
+    <li><b>엘리베이터 출발 방식</b><span>추천: 올라타면 자동 출발.</span></li>
+    <li><b>배경 건물에 올라갔을 때</b><span>추천: 거리·높이 규칙으로 막고, 그래도 내려서면 직전 옥상에서 다시 시작 (패널티 없음).</span></li>
+    <li><b>만드는 순서</b><span>추천: 할렘 남쪽 줄(A~C) → 할렘 나머지 → 상점 지구 → 고층, 블록 줄마다 PIE로 달려 본 뒤 다음으로. PCG 배경은 할렘 완성 후 시작.</span></li>
+  </ol>
+</section>
+</div>
