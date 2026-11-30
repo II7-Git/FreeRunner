@@ -118,6 +118,11 @@ enum class EFRRooftopPropType : uint8
 	ClotheslinePosts UMETA(DisplayName = "Clothesline Posts (Decor)"),
 	/** 배기팬 100x100x80 - 꾸밈 */
 	ExhaustFan		UMETA(DisplayName = "Exhaust Fan (Decor)"),
+	/**
+	 * 판자 경사로 - 높이가 다른 옥상·발판 사이를 달려서 오르내린다.
+	 * SizeOverride X = 수평 거리, Y = 폭, Z = 오르는 높이. 기울기는 자동으로 계산한다 (기본 600x200x300).
+	 */
+	Ramp			UMETA(DisplayName = "Ramp Plank (Up/Down)"),
 };
 
 /** 옥상 영역의 역할. */

@@ -2,6 +2,7 @@
 
 #include "World/FRRooftopProp.h"
 #include "Components/ChildActorComponent.h"
+#include "Core/FRLogChannels.h"
 
 namespace FRRooftopProp
 {
@@ -9,6 +10,12 @@ namespace FRRooftopProp
 	constexpr float BlockUnit = 100.f;
 	/** 한 오브젝트의 최대 조각 수. 물탱크(다리 4 + 탱크)가 가장 많다. */
 	constexpr int32 MaxParts = 6;
+	/** 판자 두께 (cm). 아래쪽 끝 턱이 캐릭터가 올라설 수 있는 높이(45cm)보다 낮아야 한다. */
+	constexpr float RampThickness = 20.f;
+	/** 이 각도를 넘으면 경고한다. PIE 측정으로 38도까지 달려서 오르내렸고, 걸을 수 있는 한계는 44.7도다. */
+	constexpr float RampWarnAngleDeg = 35.f;
+	/** 판자 아래 받침 단 수. 받침과 판자 사이 틈이 높이의 1/(N+1) 이하라 캐릭터가 들어가지 못한다. */
+	constexpr int32 RampSupportSteps = 3;
 	/** 벽 동작을 막는 태그. UFRCharacterMovementComponent::NoWallRunTag 기본값과 같아야 한다. */
 	const FName NoWallActionTag(TEXT("NoWallRun"));
 	const TCHAR* DefaultSolidClass = TEXT("/Game/Levels/LevelPrototyping/LevelBlock.LevelBlock_C");
@@ -76,6 +83,8 @@ namespace FRRooftopProp
 			Out.Add({ FVector(390.f, 0.f, 0.f), FVector(10.f, 10.f, 200.f), false, false });
 			break;
 		case EFRRooftopPropType::ExhaustFan:	Box(FVector(100.f, 100.f, 80.f), false, false); break;
+		// 경사로는 크기가 "수평 거리 x 폭 x 오르는 높이"를 뜻한다. 실제 판자 배치는 OnConstruction에서 기울여 만든다.
+		case EFRRooftopPropType::Ramp:			Box(FVector(600.f, 200.f, 300.f), false, false); break;
 		default:
 			break;
 		}
@@ -148,6 +157,13 @@ void AFRRooftopProp::OnConstruction(const FTransform& Transform)
 		Scale = FVector(Default.X > 0.f ? Size.X / Default.X : 1.f, Default.Y > 0.f ? Size.Y / Default.Y : 1.f, Default.Z > 0.f ? Size.Z / Default.Z : 1.f);
 	}
 
+	if (PropType == EFRRooftopPropType::Ramp)
+	{
+		SetupRamp(SolidClass);
+		ApplyPartTags();
+		return;
+	}
+
 	for (int32 Index = 0; Index < Parts.Num(); ++Index)
 	{
 		UChildActorComponent* Component = Parts[Index];
@@ -163,10 +179,56 @@ void AFRRooftopProp::OnConstruction(const FTransform& Transform)
 		{
 			Component->SetChildActorClass(BlockClass);
 		}
-		Component->SetRelativeLocation(Part.Offset * Scale);
+		// 경사로에서 다른 종류로 바꾼 경우 기울기가 남지 않게 한다.
+		Component->SetRelativeLocationAndRotation(Part.Offset * Scale, FRotator::ZeroRotator);
 		Component->SetRelativeScale3D(Part.Size * Scale / FRRooftopProp::BlockUnit);
 	}
 	ApplyPartTags();
+}
+
+void AFRRooftopProp::SetupRamp(UClass* BlockClass)
+{
+	// 윗면이 (0, ·, 0)에서 시작해 (수평 거리, ·, 높이)에서 끝나도록 판자를 기울인다. 블록 기준점은 아래 모서리라서
+	// 두께만큼 기울어진 방향으로 기준점을 옮긴다.
+	const FVector Size = GetPropSize();
+	const float Run = FMath::Max(Size.X, 1.f);
+	const float Rise = FMath::Max(Size.Z, 0.f);
+	const float AngleRad = FMath::Atan2(Rise, Run);
+	const float AngleDeg = FMath::RadiansToDegrees(AngleRad);
+	if (AngleDeg > FRRooftopProp::RampWarnAngleDeg)
+	{
+		UE_LOG(LogFR, Warning, TEXT("%s: 경사로 기울기 %.1f도가 권장값(%.0f도)을 넘습니다. 수평 거리를 늘리세요."), *GetName(), AngleDeg, FRRooftopProp::RampWarnAngleDeg);
+	}
+	const float Length = FMath::Sqrt(Run * Run + Rise * Rise);
+	const float Thickness = FRRooftopProp::RampThickness;
+
+	for (int32 Index = 0; Index < Parts.Num(); ++Index)
+	{
+		UChildActorComponent* Component = Parts[Index];
+		if (Index > FRRooftopProp::RampSupportSteps)
+		{
+			Component->SetChildActorClass(nullptr);
+			continue;
+		}
+		if (Component->GetChildActorClass() != BlockClass)
+		{
+			Component->SetChildActorClass(BlockClass);
+		}
+		if (Index == 0)
+		{
+			Component->SetRelativeLocationAndRotation(
+				FVector(Thickness * FMath::Sin(AngleRad), 0.f, -Thickness * FMath::Cos(AngleRad)),
+				FRotator(AngleDeg, 0.f, 0.f));
+			Component->SetRelativeScale3D(FVector(Length, Size.Y, Thickness) / FRRooftopProp::BlockUnit);
+			continue;
+		}
+		// 판자 아래 계단식 받침. 판자 밑이 비어 있으면 옆에서 들어가 높은 쪽 끝에 갇힌다 (Course01 PIE에서 확인).
+		// 받침 i는 판자 길이의 i/N 지점부터 끝까지, 그 지점의 판자 아래면 높이만큼 채운다.
+		const float Fraction = static_cast<float>(Index) / (FRRooftopProp::RampSupportSteps + 1);
+		const float SupportHeight = FMath::Max(Rise * Fraction - Thickness, 1.f);
+		Component->SetRelativeLocationAndRotation(FVector(Run * Fraction, 0.f, 0.f), FRotator::ZeroRotator);
+		Component->SetRelativeScale3D(FVector(Run * (1.f - Fraction), Size.Y, SupportHeight) / FRRooftopProp::BlockUnit);
+	}
 }
 
 void AFRRooftopProp::BeginPlay()

@@ -67,6 +67,8 @@ protected:
 private:
 	/** 조각마다 벽 동작 금지 태그를 맞춘다. */
 	void ApplyPartTags() const;
+	/** 경사로: 첫 조각 하나를 수평 거리·높이에 맞게 기울인 판자로 만든다. */
+	void SetupRamp(UClass* BlockClass);
 
 	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Prop")
 	TObjectPtr<USceneComponent> Root;
