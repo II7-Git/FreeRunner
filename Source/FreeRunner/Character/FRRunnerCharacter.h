@@ -9,6 +9,7 @@
 
 class UFRCharacterMovementComponent;
 class UPostProcessComponent;
+class UInputAction;
 
 /**
  * FreeRunner 플레이어 캐릭터의 C++ 기반 클래스.
@@ -64,6 +65,16 @@ public:
 
 	/** 웅크리기를 풀면 슬라이딩도 끝낸다. */
 	virtual void UnCrouch(bool bClientSimulation = false) override;
+
+	/**
+	 * 샘플 BP의 입력 이벤트와 별도로 난간 박차기 점프 입력(ParapetJumpAction = IA_Jump)을 받는다.
+	 * 샘플 BP는 몽타주 재생 중 점프 입력을 막으므로, Vault 도중의 점프는 여기서만 처리된다.
+	 */
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	/** 지금 점프 키를 누르면 난간 박차기 점프가 나가는지 (샘플 Traversal 중, 점프 가능 구간, 앞에 바닥 없음). 디버그·HUD용. */
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|ParapetJump")
+	bool IsParapetJumpAvailable() const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -141,6 +152,36 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
 	float WallRunMontageBlendOut = 0.2f;
 
+	/**
+	 * 난간 박차기 점프에 쓰는 입력. 샘플 점프 입력(IA_Jump)과 같은 것을 넣는다. 비어 있으면 난간 박차기 점프를 쓰지 않는다.
+	 * 옥상 끝 난간처럼 뒤에 바닥이 없는 장애물에서는 샘플이 Vault를 골라 틈으로 떨어지므로, 그 도중에 점프해 건너편으로 뛴다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|ParapetJump")
+	TObjectPtr<UInputAction> ParapetJumpAction;
+
+	/**
+	 * 점프 가능 구간: 샘플 Traversal 몽타주 진행률 (0~1).
+	 * 측정(Vault_1_0_run_F, 2026-12-01): 진행률 0.29에서 시작해 0.42~0.5에 몸이 가장 높고(난간 위) 0.61쯤 끝난다.
+	 * 더 일찍 뛰면 난간 앞 낮은 위치에서 떠서 건너편 벽에 부딪혔다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|ParapetJump", meta = (ClampMin = "0", ClampMax = "1"))
+	float ParapetJumpWindowStart = 0.42f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|ParapetJump", meta = (ClampMin = "0", ClampMax = "1"))
+	float ParapetJumpWindowEnd = 0.6f;
+
+	/** 구간이 열리기 전에 누른 입력을 기억하는 시간 (초). 사람은 난간에 닿기 조금 전에 누르기 때문이다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|ParapetJump", meta = (ClampMin = "0"))
+	float ParapetJumpBufferTime = 0.25f;
+
+	/** 앞에 바닥이 있는지 볼 지점: 발 앞 이 거리 (cm). 난간 너머를 봐야 하므로 난간 두께와 Vault 시작 거리보다 길게 둔다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|ParapetJump", meta = (ClampMin = "0"))
+	float ParapetJumpEdgeProbeForward = 200.f;
+
+	/** 이 깊이 (cm) 안에 바닥이 있으면 허들·맨틀처럼 바닥이 이어지는 동작으로 보고 박차기 점프를 하지 않는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|ParapetJump", meta = (ClampMin = "0"))
+	float ParapetJumpEdgeProbeDepth = 300.f;
+
 	/** 낙하 연출 화면 효과(회색·비네트). 평소에는 가중치 0이다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FreeRunner|Fall")
 	TObjectPtr<UPostProcessComponent> FallPostProcess;
@@ -182,6 +223,22 @@ private:
 	/** 샘플 올라서기가 시작됐는지 확인하는 타이머. */
 	FTimerHandle LedgeMountCheckTimer;
 	void CheckSampleLedgeMount();
+
+	// ---- 난간 박차기 점프 ----
+	void HandleParapetJumpInput();
+	/** 점프 가능 구간이고 앞에 바닥이 없으면 샘플 몽타주를 끊고 다음 틱에 뛴다. @return 시작했으면 true */
+	bool TryParapetJump();
+	/** 대기 중인 입력·발사를 버린다 (리스폰, 랙돌, 종료). */
+	void CancelParapetJump();
+	/** 재생 중인 샘플 Traversal 몽타주와 진행률 (우리 벽 동작 몽타주·Flying이 아닌 경우는 nullptr). */
+	const UAnimMontage* GetSampleTraversalMontage(float& OutProgress) const;
+	bool HasFloorAhead() const;
+
+	FTimerHandle ParapetJumpTimer;
+	/** 지금 Traversal이 시작된 시각. 이 Traversal을 시작시킨 바로 그 점프 입력을 무시하는 데 쓴다. */
+	float TraversalStartTime = -1.f;
+	/** 한 번의 Traversal에서 한 번만 뛴다. */
+	bool bParapetJumpUsed = false;
 
 	/** 랙돌 상태와, 끝낼 때 되돌릴 원래 값들. */
 	bool bInFallRagdoll = false;

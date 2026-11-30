@@ -13,6 +13,8 @@
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "TimerManager.h"
+#include "EnhancedInputComponent.h"
+#include "InputAction.h"
 
 namespace FRRunnerCharacter
 {
@@ -20,6 +22,12 @@ namespace FRRunnerCharacter
 	constexpr float RespawnLift = 2.f;
 	/** 가장자리 도달 후 샘플 올라서기가 시작됐는지 확인하기까지의 시간 (초). 몇 프레임이면 충분하다. */
 	constexpr float SampleMountCheckDelay = 0.05f;
+	/** Traversal이 시작된 뒤 이 시간 (초) 안의 점프 입력은 그 Traversal을 시작시킨 입력으로 보고 무시한다. */
+	constexpr float ParapetJumpIgnoreAfterStart = 0.1f;
+	/** 바닥 확인 트레이스를 발보다 이만큼 위에서 시작한다 (cm). 바닥이 발과 같은 높이여도 잡히도록. */
+	constexpr float ParapetJumpProbeLift = 50.f;
+	/** 구간이 열리는 시각보다 조금 늦게 확인해 진행률 반올림으로 놓치지 않게 한다 (초). */
+	constexpr float ParapetJumpBufferSlack = 0.02f;
 }
 
 AFRRunnerCharacter::AFRRunnerCharacter(const FObjectInitializer& ObjectInitializer)
@@ -71,7 +79,129 @@ void AFRRunnerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Movement->OnWallRunEnded.Remove(WallRunEndedHandle);
 	}
 	GetWorldTimerManager().ClearTimer(LedgeMountCheckTimer);
+	CancelParapetJump();
 	Super::EndPlay(EndPlayReason);
+}
+
+void AFRRunnerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+
+	// 샘플 BP의 IA_Jump 이벤트와 같은 입력 컴포넌트에 묶이므로 두 처리가 모두 불린다. 이쪽은 샘플 Traversal 중에만 반응한다.
+	UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	if (EnhancedInput && ParapetJumpAction)
+	{
+		EnhancedInput->BindAction(ParapetJumpAction, ETriggerEvent::Started, this, &AFRRunnerCharacter::HandleParapetJumpInput);
+	}
+}
+
+const UAnimMontage* AFRRunnerCharacter::GetSampleTraversalMontage(float& OutProgress) const
+{
+	OutProgress = 0.f;
+	// 샘플 Traversal은 몽타주 동안 Flying이다. 우리 벽 동작은 Custom 모드라 여기서 걸러진다.
+	if (!GetCharacterMovement() || GetCharacterMovement()->MovementMode != MOVE_Flying)
+	{
+		return nullptr;
+	}
+	const UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	const UAnimMontage* Montage = AnimInstance ? AnimInstance->GetCurrentActiveMontage() : nullptr;
+	if (!Montage || Montage == WallRunUpMontage || Montage == WallClimbBoostMontage || Montage == WallRunLeftMontage || Montage == WallRunRightMontage)
+	{
+		return nullptr;
+	}
+	const float Length = Montage->GetPlayLength();
+	if (Length <= KINDA_SMALL_NUMBER)
+	{
+		return nullptr;
+	}
+	OutProgress = AnimInstance->Montage_GetPosition(Montage) / Length;
+	return Montage;
+}
+
+bool AFRRunnerCharacter::HasFloorAhead() const
+{
+	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, HalfHeight);
+	const FVector Start = Feet + GetActorForwardVector().GetSafeNormal2D() * ParapetJumpEdgeProbeForward + FVector(0.f, 0.f, FRRunnerCharacter::ParapetJumpProbeLift);
+	const FVector End = Start - FVector(0.f, 0.f, FRRunnerCharacter::ParapetJumpProbeLift + ParapetJumpEdgeProbeDepth);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FRParapetJumpFloor), false, this);
+	FHitResult Hit;
+	return GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+}
+
+bool AFRRunnerCharacter::IsParapetJumpAvailable() const
+{
+	float Progress = 0.f;
+	if (bInFallRagdoll || bParapetJumpUsed || !GetSampleTraversalMontage(Progress))
+	{
+		return false;
+	}
+	return Progress >= ParapetJumpWindowStart && Progress <= ParapetJumpWindowEnd && !HasFloorAhead();
+}
+
+bool AFRRunnerCharacter::TryParapetJump()
+{
+	if (!IsParapetJumpAvailable())
+	{
+		return false;
+	}
+	float Progress = 0.f;
+	const UAnimMontage* Montage = GetSampleTraversalMontage(Progress);
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	bParapetJumpUsed = true;
+	GetWorldTimerManager().ClearTimer(ParapetJumpTimer);
+
+	// 블렌드 아웃 동안 남은 루트 모션이 발사 속도를 덮어쓰지 않도록 바로 끊는다.
+	AnimInstance->Montage_Stop(0.f, Montage);
+	// 몽타주가 끊기면 샘플(AC_TraversalLogic)이 충돌을 되돌리고 이동 모드를 Walking 등으로 바꾼다.
+	// Walking으로 바뀌면 위쪽 속도가 지워지므로, 그 정리가 끝난 다음 틱에 뛴다.
+	ParapetJumpTimer = GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		if (!bInFallRagdoll)
+		{
+			GetFRMovementComponent()->LaunchParapetJump(GetActorForwardVector());
+		}
+	}));
+	return true;
+}
+
+void AFRRunnerCharacter::HandleParapetJumpInput()
+{
+	float Progress = 0.f;
+	const UAnimMontage* Montage = GetSampleTraversalMontage(Progress);
+	if (!Montage || bParapetJumpUsed || bInFallRagdoll)
+	{
+		return;
+	}
+	// 샘플 BP가 같은 입력으로 막 시작한 Traversal이면, 그 입력은 박차기 요청이 아니다.
+	if (GetWorld()->GetTimeSeconds() - TraversalStartTime < FRRunnerCharacter::ParapetJumpIgnoreAfterStart)
+	{
+		return;
+	}
+	if (TryParapetJump() || Progress >= ParapetJumpWindowStart)
+	{
+		return;
+	}
+	// 구간이 열리기 전에 눌렀으면, 기억 시간 안에 열릴 때 한 번 더 시도한다.
+	const UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	const float PlayRate = FMath::Max(AnimInstance->Montage_GetPlayRate(Montage), KINDA_SMALL_NUMBER);
+	const float Wait = (ParapetJumpWindowStart - Progress) * Montage->GetPlayLength() / PlayRate;
+	if (Wait <= ParapetJumpBufferTime)
+	{
+		GetWorldTimerManager().SetTimer(ParapetJumpTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			TryParapetJump();
+		}), Wait + FRRunnerCharacter::ParapetJumpBufferSlack, false);
+	}
+}
+
+void AFRRunnerCharacter::CancelParapetJump()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ParapetJumpTimer);
+	}
+	bParapetJumpUsed = false;
 }
 
 void AFRRunnerCharacter::HandleWallRunUpStarted()
@@ -191,6 +321,7 @@ void AFRRunnerCharacter::EnterFallRagdoll()
 		return;
 	}
 	bInFallRagdoll = true;
+	CancelParapetJump();
 
 	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
 	Movement->CancelWallRunUp();
@@ -331,6 +462,7 @@ void AFRRunnerCharacter::CheckSampleLedgeMount()
 void AFRRunnerCharacter::ResetForRespawn(const FTransform& FeetTransform)
 {
 	GetWorldTimerManager().ClearTimer(LedgeMountCheckTimer);
+	CancelParapetJump();
 	GetFRMovementComponent()->CancelWallRunUp();
 	GetFRMovementComponent()->CancelWallRun();
 	UnCrouch();
@@ -376,8 +508,15 @@ void AFRRunnerCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, u
 {
 	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
 
-	// 착지와 Traversal 종료 모두 Walking으로 바뀌므로 여기서 한 번에 처리한다.
 	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	// 샘플 Traversal 시작: 난간 박차기 점프를 새로 허용하고, 시작시킨 입력을 가려낼 시각을 남긴다.
+	if (Movement && Movement->MovementMode == MOVE_Flying && PrevMovementMode != MOVE_Flying)
+	{
+		CancelParapetJump();
+		TraversalStartTime = GetWorld()->GetTimeSeconds();
+	}
+
+	// 착지와 Traversal 종료 모두 Walking으로 바뀌므로 여기서 한 번에 처리한다.
 	if (Movement && Movement->MovementMode == MOVE_Walking)
 	{
 		if (UFRRunSubsystem* Run = GetWorld()->GetSubsystem<UFRRunSubsystem>())

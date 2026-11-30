@@ -620,6 +620,20 @@ bool UFRCharacterMovementComponent::TryLedgeMountFallback()
 	return true;
 }
 
+bool UFRCharacterMovementComponent::LaunchParapetJump(const FVector& Direction)
+{
+	const FVector Dir = Direction.GetSafeNormal2D();
+	if (!CharacterOwner || Dir.IsNearlyZero())
+	{
+		return false;
+	}
+	const float Forward = FMath::Clamp(PreTraversalGroundSpeed, ParapetJumpMinForwardSpeed, ParapetJumpMaxForwardSpeed);
+	SetMovementMode(MOVE_Falling);
+	Velocity = Dir * Forward + FVector(0.f, 0.f, ParapetJumpUpSpeed);
+	UE_LOG(LogFRMovement, Verbose, TEXT("난간 박차기 점프: 앞 %.0f, 위 %.0f (Traversal 직전 속도 %.0f)"), Forward, ParapetJumpUpSpeed, PreTraversalGroundSpeed);
+	return true;
+}
+
 void UFRCharacterMovementComponent::CancelWallRunUp()
 {
 	if (IsWallRunningUp())
@@ -734,6 +748,12 @@ void UFRCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction
 void UFRCharacterMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode)
 {
 	Super::OnMovementModeChanged(PreviousMovementMode, PreviousCustomMode);
+
+	// 샘플 Traversal은 몽타주를 시작하며 Flying으로 바꾼다. 그 순간의 속도는 아직 달리던 속도다 (난간 박차기 점프에 쓴다).
+	if (MovementMode == MOVE_Flying && PreviousMovementMode != MOVE_Flying)
+	{
+		PreTraversalGroundSpeed = Velocity.Size2D();
+	}
 
 	// 어떤 경로로 끝나든(가장자리 도달, 시간 초과, 리스폰, 다른 동작) 한 곳에서 종료를 알린다.
 	if (PreviousMovementMode == MOVE_Custom && PreviousCustomMode == static_cast<uint8>(EFRCustomMovementMode::WallRunUp) && !IsWallRunningUp())

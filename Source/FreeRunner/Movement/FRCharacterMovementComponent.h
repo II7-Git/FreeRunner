@@ -101,6 +101,29 @@ public:
 	 */
 	bool TryLedgeMountFallback();
 
+	// ---- 난간 박차기 점프 ----
+
+	/** 샘플 Traversal(Vault 등)이 시작되기 직전 땅에서 달리던 수평 속도 (cm/s). 몽타주 루트 모션 속도 대신 발사 속도로 쓴다. */
+	float GetPreTraversalGroundSpeed() const { return PreTraversalGroundSpeed; }
+
+	/**
+	 * 난간을 넘는 동작(샘플 Vault)을 끊고 난간 위에서 Direction(수평) 쪽으로 뛴다.
+	 * 이동 모드를 Falling으로 바꾸고, 앞쪽은 Traversal 직전 속도(범위 제한), 위쪽은 ParapetJumpUpSpeed로 정한다.
+	 * @return 뛰었으면 true
+	 */
+	bool LaunchParapetJump(const FVector& Direction);
+
+	/** 난간 박차기 점프의 위쪽 속도 (cm/s). 기본 점프와 같게 둔다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|ParapetJump", meta = (ClampMin = "0"))
+	float ParapetJumpUpSpeed = 500.f;
+
+	/** 앞쪽 속도 범위 (cm/s). Traversal 직전 속도를 이 범위로 제한한다 (달리기 600 ~ 질주 840). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|ParapetJump", meta = (ClampMin = "0"))
+	float ParapetJumpMinForwardSpeed = 600.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|ParapetJump", meta = (ClampMin = "0"))
+	float ParapetJumpMaxForwardSpeed = 840.f;
+
 	/** 보조 올라서기에서 발이 가장자리 위로 넘어가는 여유 높이 (cm). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
 	float LedgeMountClearance = 30.f;
@@ -327,6 +350,9 @@ private:
 	void PhysWallRun(float DeltaTime, int32 Iterations);
 	void EndWallRun(EFRWallRunEndReason Reason);
 	float GetFeetZ() const;
+
+	/** 샘플 Traversal이 이동 모드를 Flying으로 바꾸기 직전의 수평 속도. */
+	float PreTraversalGroundSpeed = 0.f;
 
 	/** 오르는 벽의 바깥쪽 법선 (수평). */
 	FVector WallRunUpNormal = FVector::ZeroVector;
