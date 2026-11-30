@@ -46,6 +46,10 @@ public:
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 
+protected:
+	virtual void BeginPlay() override;
+
+public:
 	// 레벨에 놓인 건물마다 값을 다르게 줘야 하므로 EditAnywhere를 쓴다 (기본 최소 권한 원칙의 예외).
 
 	/** 바닥 크기 X·Y (cm). 100 단위로 맞춘다. */
@@ -99,6 +103,8 @@ private:
 	void SetupBlock(UChildActorComponent* Component, UClass* BlockClass, const FVector& Offset, const FVector& Size) const;
 	void SetupParapet(UChildActorComponent* Component, UClass* BlockClass, const FFRParapetSide& Side, const FVector& Offset, const FVector& SizeXY) const;
 	void SetupRooftopZone() const;
+	/** 옥상 영역 액터에 역할·크기·리스폰 지점을 넣는다. */
+	void ApplyRooftopZoneSettings(AActor* ZoneActor) const;
 
 	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Building")
 	TObjectPtr<USceneComponent> Root;

@@ -80,19 +80,33 @@ void AFRBuilding::SetupRooftopZone() const
 	Zone->SetRelativeLocation(FVector(Footprint.X * 0.5f, Footprint.Y * 0.5f, RoofHeight + FRBuilding::ZoneHalfHeight));
 	Zone->SetRelativeScale3D(FVector::OneVector);
 
+	// 자식 액터는 템플릿에서 다시 만들어지므로(에디터 갱신·레벨 로드), 템플릿과 지금 자식 모두에 적용한다.
+	ApplyRooftopZoneSettings(Zone->GetChildActorTemplate());
+	ApplyRooftopZoneSettings(Zone->GetChildActor());
+}
+
+void AFRBuilding::ApplyRooftopZoneSettings(AActor* ZoneActor) const
+{
+	AFRRooftopZone* RooftopZone = Cast<AFRRooftopZone>(ZoneActor);
+	if (!IsValid(RooftopZone))
+	{
+		return;
+	}
 	const FVector HalfExtent(Footprint.X * 0.5f, Footprint.Y * 0.5f, FRBuilding::ZoneHalfHeight);
 	const FVector RespawnLocal((RespawnPointRatio.X - 0.5f) * Footprint.X, (RespawnPointRatio.Y - 0.5f) * Footprint.Y, -FRBuilding::ZoneHalfHeight);
-	auto Apply = [this, &HalfExtent, &RespawnLocal](AActor* Actor)
+	RooftopZone->RooftopRole = RooftopRole;
+	RooftopZone->ConfigureArea(HalfExtent, RespawnLocal, RespawnYaw);
+}
+
+void AFRBuilding::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// PIE·게임 시작 때 자식 액터는 기본값으로 다시 만들어져 역할(Start/Goal)이 Normal로 돌아간다. 여기서 다시 넣는다.
+	if (bHasRooftopZone)
 	{
-		if (AFRRooftopZone* RooftopZone = Cast<AFRRooftopZone>(Actor))
-		{
-			RooftopZone->RooftopRole = RooftopRole;
-			RooftopZone->ConfigureArea(HalfExtent, RespawnLocal, RespawnYaw);
-		}
-	};
-	// 자식 액터는 템플릿에서 다시 만들어지므로(에디터 갱신·레벨 로드), 템플릿과 지금 자식 모두에 적용한다.
-	Apply(Zone->GetChildActorTemplate());
-	Apply(Zone->GetChildActor());
+		ApplyRooftopZoneSettings(Zone->GetChildActor());
+	}
 }
 
 void AFRBuilding::OnConstruction(const FTransform& Transform)
