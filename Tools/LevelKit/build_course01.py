@@ -181,8 +181,7 @@ DEFAULT_SIZE = {  # cm, for footprints
     T.LOW_WALL: (300, 20, 100), T.DUCT: (400, 80, 200),
 }
 
-# Goal placeholder (district 3 goal tower lot) and level extents (metres).
-GOAL_TOWER = ('Goal_TowerPlaceholder', 580, 122, 108, 90, 100.0)   # moved west with district 3 (shops are 64m blocks)
+# Level extents (metres). District 3 (x 468~688) replaced the goal placeholder block.
 WORLD_X, WORLD_Y = (-100, 900), (-100, 400)
 
 
@@ -761,8 +760,7 @@ def build_base():
     fall = _spawn(unreal.FRFallVolume, ((wx0 + wx1) / 2 * M, (wy0 + wy1) / 2 * M, 300))
     fall.set_actor_scale3d(unreal.Vector((wx1 - wx0) / 20.0, (wy1 - wy0) / 20.0, 1.0)); fall.set_actor_label('FallVolume_StreetFloor'); fall.set_folder_path('Course01/Base')
     ps = _spawn(unreal.PlayerStart, (START_POINT[0] * M, START_POINT[1] * M, 20.0 * M + 92)); ps.set_actor_label('PlayerStart'); ps.set_folder_path('Course01/Base')
-    g = GOAL_TOWER
-    building(g[0], g[1] * M, g[2] * M, g[3] * M, g[4] * M, g[5] * M, {'pos_x': (120, 20), 'neg_x': (120, 20), 'pos_y': (120, 20), 'neg_y': (120, 20)}, ROLE.GOAL, (0.5, 0.5), CONCEPT.TOWER, folder='Course01/Base')
+    # The goal (helipad) is built with district 3 (build_highrise_buildings); the old placeholder block is gone.
 
 
 # ---- dressing helpers ----
@@ -1005,3 +1003,254 @@ def shop_lot_table():
     for b in blds:
         runs.setdefault(b['run'], []).append(b)
     return [(str(k), [(b['x0'], b['x1'], b['h']) for b in v], v[0]['y0'], v[0]['y1']) for k, v in runs.items()]
+
+
+# =================================================================================================
+# District 3: high-rise (metres)
+# =================================================================================================
+# Towers are stacks of setback tiers: every tier is its own FRBuilding standing on the street (bodies overlap), so its roof
+# is a terrace and the next tier's face is a 2.5~3.5m wall climb, a 1.5m mantle or a ramp. Lots follow the design
+# drawing (two columns, rows y 122~212 / 224~320), filled with tiers and mid-rise neighbours so no roof is a big empty
+# field (Harlem lesson). Main: steel beam over Broadway and the boundary avenue -> construction podium -> hoist 42 -> 60m
+# -> tower 1 setbacks -> skybridge -> tower 2 setbacks -> scaffold bridge -> goal tower setbacks -> gondola 85 -> 97m
+# -> helipad 100m. Alternative: wall run over the street to tower 3, its setbacks and a plank over the avenue to the
+# goal tower. Hard: rooftop crane on tower 2, walk its jib (80m) straight onto the goal tower's 80m terrace.
+D3_FOLDER = 'Course01/D3'
+CON, TWR, OFC = CONCEPT.CONSTRUCTION, CONCEPT.TOWER, CONCEPT.OFFICE
+# (label, x0, x1, y0, y1, roof, parapet faces N/S/E/W, concept, respawn ratio, role)
+D3_BUILDINGS = [
+    # tower 1 (under construction): podium with the hoist, then 60 -> 63.5 (climb) -> 67 (ramp) -> 70 (climb)
+    ('D3_T1_Podium', 468, 506, 224, 262, 42.0, 'SN', CON, (0.4, 0.6), ROLE.NORMAL),
+    ('D3_T1_A', 506, 566, 224, 300, 60.0, 'NE', CON, (0.2, 0.4), ROLE.NORMAL),
+    ('D3_T1_B', 530, 566, 244, 300, 63.5, 'NE', CON, (0.2, 0.15), ROLE.NORMAL),
+    ('D3_T1_C', 546, 566, 256, 300, 67.0, 'NE', CON, (0.25, 0.8), ROLE.NORMAL),
+    ('D3_T1_D', 556, 566, 262, 282, 70.0, '', CON, (0.5, 0.5), ROLE.NORMAL),
+    # tower 2: skybridge terrace 70 -> 71.5 (mantle) -> 74 (climb), scaffold bridge over the street to the goal tower
+    ('D3_T2_A', 580, 640, 224, 300, 70.0, 'SNE', TWR, (0.3, 0.75), ROLE.NORMAL),
+    ('D3_T2_B', 604, 640, 224, 262, 71.5, 'SE', TWR, (0.3, 0.8), ROLE.NORMAL),
+    ('D3_T2_C', 622, 640, 224, 244, 74.0, 'E', TWR, (0.5, 0.6), ROLE.NORMAL),
+    # goal tower: 74 -> 77.5 -> 80 -> 83.5 (climbs) -> 85 (mantle) -> gondola -> 97 -> helipad 100 (climb)
+    ('D3_G_0', 580, 650, 150, 212, 74.0, 'SE', TWR, (0.1, 0.8), ROLE.NORMAL),
+    ('D3_G_1', 594, 650, 150, 204, 77.5, 'SE', TWR, (0.5, 0.95), ROLE.NORMAL),
+    ('D3_G_2', 594, 650, 150, 196, 80.0, 'SEW', TWR, (0.15, 0.6), ROLE.NORMAL),
+    ('D3_G_2B', 610, 650, 150, 186, 83.5, 'SE', TWR, (0.2, 0.6), ROLE.NORMAL),
+    ('D3_G_3', 626, 650, 150, 176, 85.0, 'E', TWR, (0.3, 0.6), ROLE.NORMAL),
+    ('D3_G_4', 630, 660, 122, 150, 97.0, 'ESW', TWR, (0.1, 0.85), ROLE.NORMAL),
+    ('D3_G_Helipad', 636, 656, 125, 143, 100.0, '', TWR, (0.5, 0.5), ROLE.GOAL),
+    # tower 3 (alternative): 60 -> 63.5 (climb) -> 67 (ramp) -> 70.5 (climb) -> 74 (ramp), plank to the goal tower
+    ('D3_T3_A', 486, 568, 140, 217, 60.0, 'WES', TWR, (0.2, 0.85), ROLE.NORMAL),
+    ('D3_T3_B', 486, 568, 140, 200, 63.5, 'WES', TWR, (0.1, 0.3), ROLE.NORMAL),
+    ('D3_T3_C', 506, 568, 140, 184, 67.0, 'ES', TWR, (0.2, 0.3), ROLE.NORMAL),
+    ('D3_T3_D', 530, 568, 140, 176, 70.5, 'ES', TWR, (0.2, 0.2), ROLE.NORMAL),
+    ('D3_T3_E', 548, 568, 150, 176, 74.0, '', TWR, (0.5, 0.5), ROLE.NORMAL),
+    # mid-rise neighbours filling the lots (reachable by dropping down; not on a route)
+    ('D3_F1', 468, 500, 268, 320, 50.0, 'NSEW', OFC, (0.5, 0.5), ROLE.NORMAL),
+    ('D3_F2', 506, 566, 306, 320, 54.0, 'NSEW', OFC, (0.5, 0.5), ROLE.NORMAL),
+    ('D3_F3', 646, 688, 224, 320, 62.0, 'NSEW', OFC, (0.5, 0.5), ROLE.NORMAL),
+    ('D3_F4', 656, 688, 156, 212, 66.0, 'NSEW', OFC, (0.5, 0.5), ROLE.NORMAL),
+    ('D3_F5', 666, 688, 122, 150, 70.0, 'NSEW', OFC, (0.5, 0.5), ROLE.NORMAL),
+    ('D3_F6', 468, 480, 122, 212, 48.0, 'NSEW', OFC, (0.5, 0.5), ROLE.NORMAL),
+    ('D3_F7', 580, 624, 122, 144, 58.0, 'NSEW', OFC, (0.5, 0.5), ROLE.NORMAL),
+    ('D3_F8', 486, 568, 122, 134, 52.0, 'NSEW', OFC, (0.5, 0.5), ROLE.NORMAL),
+]
+D3_FACE = {'N': 'pos_y', 'S': 'neg_y', 'E': 'pos_x', 'W': 'neg_x'}
+D3_PARAPET = (120, 25)
+D3_SHOP_EXIT = (441, 231)                     # east edge of the shops exit roof (42m, no parapet on that face)
+# Ramps: (label, corner x, corner y, roof z, run, width, rise), all climbing toward +x
+D3_RAMPS = [('D3_T1_Ramp', 538.5, 262, 63.5, 7.5, 4.0, 3.5),
+            ('D3_T3_Ramp1', 498.5, 176, 63.5, 7.5, 4.0, 3.5),
+            ('D3_T3_Ramp2', 540.5, 160, 70.5, 7.5, 4.0, 3.5)]
+# Elevators: (label, platform centre x, y, bottom z, rise, bottom call (dx, dy), top call (dx, dy), platform (sx, sy), cm/s)
+D3_LIFTS = [('D3_Hoist', 504, 243, 42.0, 18.0, (-4.5, 0), (4.5, 0), (4, 4), 300),
+            ('D3_Gondola', 643, 151.25, 85.0, 12.0, (-5, 4), (0, -6.25), (6, 2.5), 200)]
+D3_CRANE = dict(x=598, cab_y=266, jib_y0=197, jib_y1=276, top=80.0)
+D3_BONUS = [('D3_BonusCrane', 598, 214, 81.3), ('D3_BonusWallRun', 540, 220.5, 61.5)]
+D3_DEBUG_TP = [(9, 'HIGHRISE ENTRY', 476, 236), (10, 'GOAL TOWER', 631, 208)]
+D3_DRESS_MIN = 6.0                            # m: exposed terrace pieces narrower than this get no dressing
+D3_WEIGHTS = {
+    CON: [('scaffold2', 4), ('plywood', 3), ('duct_run', 2), ('machine_room', 1), ('hvac_unit', 1)],
+    TWR: [('cooling_tower', 3), ('machine_room', 3), ('hvac_unit', 3), ('billboard', 2), ('skylight_gable', 2),
+          ('roof_deck', 1), ('duct_run', 1)],
+}
+
+
+def _d3_bld():
+    return [dict(label=r[0], x0=r[1], x1=r[2], y0=r[3], y1=r[4], h=r[5], faces=r[6], concept=r[7], ratio=r[8], role=r[9])
+            for r in D3_BUILDINGS]
+
+
+def d3_roof(p):
+    """Highest D3 roof under point p, or None."""
+    hs = [b['h'] for b in _d3_bld() if b['x0'] <= p[0] <= b['x1'] and b['y0'] <= p[1] <= b['y1']]
+    return max(hs) if hs else None
+
+
+def _d3_devices():
+    """[(label, kind, x, y, z, sx, sy, sz)] boxes in metres + (None, 'keep', rect) for the dressing."""
+    it = []
+
+    def keep(*r):
+        it.append((None, 'keep', r))
+    # steel beam from the shops exit over Broadway and the boundary avenue (flush with both roofs), one lattice support
+    sx, sy = D3_SHOP_EXIT
+    it.append(('D3_Beam', 'box', sx - 1, sy - 0.4, 41.6, 469 - sx + 1, 0.8, 0.4))
+    it.append(('D3_BeamSupport', 'box', 454.2, sy - 0.3, 0.0, 0.6, 0.6, 41.6))
+    keep(466, 475, sy - 3, sy + 3)
+    # hoist mast beside the platform (south side, so boarding from the west stays open)
+    hx, hy = D3_LIFTS[0][1], D3_LIFTS[0][2]
+    it.append(('D3_HoistMast', 'box', hx - 2, hy - 2.6, 42.0, 4.0, 0.4, 20.5))
+    keep(hx - 7, hx + 8, hy - 5, hy + 5)
+    # skybridge tower 1 -> tower 2: a glass corridor you run on (roof flush at 70m)
+    it.append(('D3_Skybridge', 'box', 565, 268, 66.0, 16, 8, 4.0))
+    keep(560, 586, 265, 279)
+    # scaffold bridge tower 2 -> goal tower over the street (74m), rails both sides
+    it.append(('D3_Bridge', 'box', 629.5, 211.5, 73.8, 3, 13, 0.2))
+    it.append(('D3_Bridge_RailW', 'box', 629.5, 211.5, 74.0, 0.1, 13, 1.0))
+    it.append(('D3_Bridge_RailE', 'box', 632.4, 211.5, 74.0, 0.1, 13, 1.0))
+    keep(627, 635, 199, 230)
+    # plank tower 3 -> goal tower over the avenue (74m)
+    it.append(('D3_Plank', 'box', 567.5, 163.5, 73.8, 13, 3, 0.2))
+    keep(544, 586, 160, 169)
+    # wall run over the street tower 1 -> tower 3 (7m, 60m): wall east of the path overlapping both roofs by 4m
+    it.append(('D3_WallRun', 'wall', 542, 213, 58.0, 0.3, 15, 6.0))
+    keep(537.5, 543, 213, 228)
+    # rooftop crane on tower 2: three climbable cab tiers (70 -> 73.5 -> 77 -> 80), jib walked south to the goal tower
+    c = D3_CRANE
+    it.append(('D3_Crane_Base', 'climb', c['x'] - 4.5, c['cab_y'] - 4.5, 70.0, 9, 9, 3.5))
+    it.append(('D3_Crane_Mid', 'climb', c['x'] - 3, c['cab_y'] - 3, 73.5, 6, 6, 3.5))
+    it.append(('D3_Crane_Cab', 'climb', c['x'] - 1.5, c['cab_y'] - 1.5, 77.0, 3, 3, 3.0))
+    it.append(('D3_Crane_Jib', 'box', c['x'] - 0.4, c['jib_y0'], c['top'] - 0.4, 0.8, c['jib_y1'] - c['jib_y0'], 0.4))
+    it.append(('D3_Crane_Counterweight', 'box', c['x'] - 1, c['jib_y1'] - 3, c['top'], 2, 3, 1.5))
+    keep(c['x'] - 6, c['x'] + 6, c['cab_y'] - 6, c['cab_y'] + 6)
+    keep(c['x'] - 3, c['x'] + 3, c['jib_y0'] - 6, c['jib_y0'] + 9)
+    # gondola landings
+    gx, gy = D3_LIFTS[1][1], D3_LIFTS[1][2]
+    keep(gx - 8, gx + 8, gy - 1.5, gy + 7)
+    for lab, x, y, z, run, w, rise in D3_RAMPS:
+        keep(x - 2, x + run + 1, y - 0.5, y + w + 0.5)
+    # approach from the bridge to the goal tower's first climb
+    keep(626, 636, 196, 212)
+    return it
+
+
+def _rect_minus(r, s):
+    if not _overlap(r, s):
+        return [r]
+    out = []
+    if s[0] > r[0]:
+        out.append((r[0], s[0], r[2], r[3]))
+    if s[1] < r[1]:
+        out.append((s[1], r[1], r[2], r[3]))
+    mx0, mx1 = max(r[0], s[0]), min(r[1], s[1])
+    if s[2] > r[2]:
+        out.append((mx0, mx1, r[2], s[2]))
+    if s[3] < r[3]:
+        out.append((mx0, mx1, s[3], r[3]))
+    return out
+
+
+def d3_exposed(b):
+    """Pieces of b's roof not covered by a higher D3 tier."""
+    pieces = [(b['x0'], b['x1'], b['y0'], b['y1'])]
+    for o in _d3_bld():
+        if o['h'] > b['h']:
+            pieces = [q for p in pieces for q in _rect_minus(p, (o['x0'], o['x1'], o['y0'], o['y1']))]
+    return [p for p in pieces if p[1] - p[0] >= D3_DRESS_MIN and p[3] - p[2] >= D3_DRESS_MIN]
+
+
+def check_highrise():
+    """Both ends of every crossing and the height steps along the routes."""
+    report = {
+        'beam': (42.0, d3_roof((470, 231))),
+        'hoist': (d3_roof((500, 243)), d3_roof((508.5, 243))),
+        'skybridge': (d3_roof((564, 272)), d3_roof((582, 272))),
+        'bridge': (d3_roof((631, 226)), d3_roof((631, 210))),
+        'plank': (d3_roof((566, 165)), d3_roof((582, 165))),
+        'wallrun': (d3_roof((540, 226)), d3_roof((540, 215))),
+        'crane_land': (D3_CRANE['top'], d3_roof((598, 194))),
+        'gondola': (d3_roof((643, 153)), d3_roof((643, 146))),
+    }
+    steps = []
+    for lab, a, b2 in [('T1 A->B', (528, 270), (532, 270)), ('T1 C->D', (554, 272), (558, 272)), ('T2 A->B', (602, 240), (606, 240)),
+                       ('T2 B->C', (620, 234), (624, 234)), ('G 0->1', (620, 206), (620, 202)), ('G 1->2', (620, 198), (620, 194)),
+                       ('G 2->2B', (608, 170), (612, 170)), ('G 2B->3', (624, 165), (628, 165)), ('G 4->pad', (633, 134), (637, 134)),
+                       ('T3 A->B', (520, 202), (520, 198)), ('T3 C->D', (528, 160), (532, 160))]:
+        steps.append((lab, round(d3_roof(b2) - d3_roof(a), 2)))
+    return report, steps
+
+
+def elevator(label, x, y, z, rise, bottom_call, top_call, size, speed, folder):
+    """Metres in: platform centre (x, y) at the bottom stop's roof height z."""
+    a = _spawn(unreal.FRElevator, (x * M, y * M, z * M))
+    a.set_actor_label(label); a.set_folder_path(folder)
+    a.set_editor_property('top_stop_offset', unreal.Vector(0, 0, rise * M))
+    a.set_editor_property('bottom_call_button_offset', unreal.Vector(bottom_call[0] * M, bottom_call[1] * M, 0))
+    a.set_editor_property('top_call_button_offset', unreal.Vector(top_call[0] * M, top_call[1] * M, rise * M))
+    a.set_editor_property('platform_size', unreal.Vector2D(size[0] * M, size[1] * M))
+    a.set_editor_property('travel_speed', float(speed))
+    _rebuild(a, (x * M, y * M, z * M))
+    return a
+
+
+def build_highrise_buildings(part=0, parts=2):
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if part == 0:
+        clear_folder(D3_FOLDER)
+        for a in sub.get_all_level_actors():
+            if a.get_actor_label() == 'Goal_TowerPlaceholder':
+                sub.destroy_actor(a)
+    blds = _d3_bld()
+    for idx, b in enumerate(blds):
+        if idx % parts != part:
+            continue
+        par = {D3_FACE[f]: D3_PARAPET for f in b['faces']}
+        building(b['label'], b['x0'] * M, b['y0'] * M, (b['x1'] - b['x0']) * M, (b['y1'] - b['y0']) * M, b['h'] * M,
+                 par, b['role'], b['ratio'], b['concept'], folder=D3_FOLDER + '/Buildings')
+    return len(blds)
+
+
+def build_highrise_devices():
+    folder = D3_FOLDER + '/Devices'
+    clear_folder(folder)
+    n = 0
+    for it in _d3_devices():
+        if it[1] == 'keep':
+            continue
+        tag, kind, x, y, z, sx, sy, sz = it
+        custom(tag, x, y, z, sx, sy, sz, folder, trav=(kind == 'climb'), wall=(kind in ('wall', 'climb')))
+        n += 1
+    for lab, x, y, z, run, w, rise in D3_RAMPS:
+        prop(lab, T.RAMP, x * M, y * M, z * M, 0, (run * M, w * M, rise * M), folder)
+        n += 1
+    for lab, x, y, z, rise, bc, tc, size, speed in D3_LIFTS:
+        elevator(lab, x, y, z, rise, bc, tc, size, speed, folder)
+        n += 1
+    return n
+
+
+def build_highrise_dress(part, parts=3):
+    folder = D3_FOLDER + '/Dress'
+    if part == 0:
+        clear_folder(folder)
+    keep = [it[2] for it in _d3_devices() if it[1] == 'keep']
+    n = 0
+    for idx, b in enumerate(_d3_bld()):
+        if idx % parts != part or b['role'] == ROLE.GOAL:
+            continue
+        weights = D3_WEIGHTS.get(b['concept'], S_STRUCT_WEIGHTS[CONCEPT.OFFICE])
+        for k, (x0, x1, y0, y1) in enumerate(d3_exposed(b)):
+            piece = dict(row=('D3', b['label']), i=k, x0=x0, x1=x1, y0=y0, y1=y1, h=b['h'])
+            n += _dress_roof(piece, '%s_P%d' % (b['label'], k), weights, keep, folder)
+    return n
+
+
+def build_highrise_markers():
+    clear_folder(D3_FOLDER + '/Bonus')
+    clear_folder(D3_FOLDER + '/DebugTeleport')
+    for label, x, y, z in D3_BONUS:
+        a = _spawn(unreal.FRTimeBonusPickup, (x * M, y * M, z * M)); a.set_actor_label(label); a.set_folder_path(D3_FOLDER + '/Bonus')
+    for slot, text, x, y in D3_DEBUG_TP:
+        a = _spawn(unreal.FRDebugTeleportPoint, (x * M, y * M, d3_roof((x, y)) * M)); a.set_actor_label('DebugTP_%d' % slot)
+        a.set_folder_path(D3_FOLDER + '/DebugTeleport')
+        a.set_editor_property('slot_index', slot); a.set_editor_property('label', text)
+    return len(D3_BONUS) + len(D3_DEBUG_TP)
