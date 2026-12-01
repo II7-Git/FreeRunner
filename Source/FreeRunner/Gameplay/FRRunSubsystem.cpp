@@ -13,6 +13,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 
+const FName UFRRunSubsystem::BackgroundTag(TEXT("FRBackground"));
+
 namespace FRRunDefaults
 {
 	constexpr float FallPenaltySeconds = 10.f;
@@ -248,6 +250,21 @@ void UFRRunSubsystem::NotifyFell(AFRRunnerCharacter* Runner)
 	const float Dilation = GetFallSlowMoTimeDilation();
 	UGameplayStatics::SetGlobalTimeDilation(this, Dilation);
 	GetWorld()->GetTimerManager().SetTimer(FallSlowMoTimer, this, &UFRRunSubsystem::EndFallSlowMotion, FMath::Max(GetFallSlowMoSeconds() * Dilation, KINDA_SMALL_NUMBER), false);
+}
+
+void UFRRunSubsystem::NotifyLandedOnBackground(AFRRunnerCharacter* Runner)
+{
+	if (!IsValid(Runner) || bRespawnPending || RunState == EFRRunState::Finished)
+	{
+		return;
+	}
+
+	UE_LOG(LogFRGameplay, Log, TEXT("배경 건물에 내려섬: 패널티 없이 직전 옥상으로 되돌립니다."));
+	bRespawnPending = true;
+	PendingRespawnRunner = Runner;
+	// 이동 모드가 바뀌는 콜백 안에서 캐릭터를 옮기지 않도록 다음 틱에 리스폰한다.
+	// RespawnTimer를 써서 재시작·디버그 순간이동(CancelFallPresentation)이 함께 취소하게 한다.
+	GetWorld()->GetTimerManager().SetTimer(RespawnTimer, this, &UFRRunSubsystem::ExecuteRespawn, KINDA_SMALL_NUMBER, false);
 }
 
 void UFRRunSubsystem::EndFallSlowMotion()

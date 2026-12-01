@@ -517,11 +517,25 @@ void AFRRunnerCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, u
 	}
 
 	// 착지와 Traversal 종료 모두 Walking으로 바뀌므로 여기서 한 번에 처리한다.
+	// 엔진 이동 컴포넌트가 Walking으로 들어올 때 바닥을 먼저 찾으므로 CurrentFloor는 새 바닥이다.
 	if (Movement && Movement->MovementMode == MOVE_Walking)
 	{
 		if (UFRRunSubsystem* Run = GetWorld()->GetSubsystem<UFRRunSubsystem>())
 		{
-			Run->NotifyPawnGrounded(this);
+			const FHitResult& FloorHit = Movement->CurrentFloor.HitResult;
+			const UPrimitiveComponent* FloorComponent = FloorHit.GetComponent();
+			const AActor* FloorActor = FloorHit.GetActor();
+			const bool bOnBackground = Movement->CurrentFloor.bBlockingHit
+				&& ((IsValid(FloorComponent) && FloorComponent->ComponentHasTag(UFRRunSubsystem::BackgroundTag))
+					|| (IsValid(FloorActor) && FloorActor->ActorHasTag(UFRRunSubsystem::BackgroundTag)));
+			if (bOnBackground)
+			{
+				Run->NotifyLandedOnBackground(this);
+			}
+			else
+			{
+				Run->NotifyPawnGrounded(this);
+			}
 		}
 	}
 }

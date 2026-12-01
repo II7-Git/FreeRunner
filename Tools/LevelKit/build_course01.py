@@ -1254,3 +1254,214 @@ def build_highrise_markers():
         a.set_folder_path(D3_FOLDER + '/DebugTeleport')
         a.set_editor_property('slot_index', slot); a.set_editor_property('label', text)
     return len(D3_BONUS) + len(D3_DEBUG_TP)
+
+
+# =================================================================================================
+# Background buildings (PCG, City Sample Buildings)
+# =================================================================================================
+# The layout script packs real buildings from the City Sample Buildings pack (Packed Level Actor blueprints) into
+# background blocks and writes one row per building to DT_BackgroundPlacements (FFRBackgroundPlacementRow). The PCG
+# graph PCG_FR_Background loads the table as points and spawns the actors, tagged FRBackground: landing on one sends
+# the runner back to the last rooftop without a penalty (UFRRunSubsystem::NotifyLandedOnBackground).
+# Rules (GameDesign 3-1): a background building within BG_NEAR of a course roof is at least BG_TALLER above it (no
+# climbing onto it), and buildings near the start -> goal sight line stay below it.
+BG_FOLDER = 'Course01/Background'
+BG_PCG_DIR = '/Game/FreeRunner/PCG'
+BG_TABLE = BG_PCG_DIR + '/DT_BackgroundPlacements'
+BG_GRAPH = BG_PCG_DIR + '/PCG_FR_Background'
+BG_ROW_STRUCT = '/Script/FreeRunner.FRBackgroundPlacementRow'
+BG_LIBRARY = '/Game/CitySampleBuildings/Building/Library'
+BG_NEAR = 12.0              # m: closer than this to a course roof ...
+BG_TALLER = 15.0            # m: ... means at least this much taller than it
+BG_COURSE_GAP = 4.0         # m: background footprints keep this far from course footprints
+BG_GAP = (1.0, 4.0)         # m between neighbouring background buildings in a row
+BG_STREET = 10.0            # m streets between generated background blocks
+BG_BLOCK = (80.0, 48.0)     # m target block size in the open regions (x, y)
+BG_SIGHT_HALF = 45.0        # m: corridor around the start -> goal line where heights are capped under the line
+BG_SIGHT_MARGIN = 6.0       # m below the line
+# Measured at yaw 0 relative to the actor origin: (asset name, x0, x1, y0, y1, top) in metres (2026-12-01).
+BG_CATALOG = [
+    ('BPP_Bldg_Hero_Mid_SFC_Triangle_N1', -18.6, 39.3, -31.0, 42.0, 108.5),
+    ('BPP_Bldg_Hero_Mid_SFA_Triangle_N1', -36.3, 44.6, -34.1, 20.5, 69.5),
+    ('BPP_Bldg_Hero_Mid_NYG_Triangle_B01_N1', -25.4, 11.1, -29.7, 20.6, 136.3),
+    ('BPP_Bldg_Hero_Mid_NYG_Modern_A01_N1', -29.2, 29.2, -33.6, 33.6, 152.2),
+    ('BPP_Bldg_Hero_Mid_CHG_Long_A01_N1', -15.6, 15.6, -107.2, 108.1, 109.8),
+    ('BPP_Bldg_Hero_CHH_N1', -26.1, 26.1, -32.6, 32.6, 127.8),
+    ('BPP_Bldg_Hero_CHC_BlockThreeBuilding_A01_N1', -42.8, 66.5, -50.3, 64.6, 142.2),
+    ('BPP_Bldg_Hero_CHA_A01_N1', -20.8, 20.5, -44.8, 42.1, 38.2),
+    ('BPP_Bldg_Hero_NYG_Modern_Square_A01_N1', -31.8, 31.8, -27.8, 27.8, 60.7),
+    ('BPP_Bldg_Hero_SFB_N1', -52.0, 52.0, -56.6, 56.6, 120.2),
+    ('BPP_Bldg_Hero_Mid_SFE_C01_N1', -13.1, 64.8, -51.8, 2.4, 246.5),
+    ('BPP_Bldg_Hero_Tower_CHC_A01_N1', -47.6, 20.3, -10.6, 57.4, 334.6),
+    ('BPP_Bldg_Hero_Tower_CHC_CHD_Modern_A01_N1', -64.2, 62.7, -38.1, 38.1, 344.0),
+    ('BPP_Bldg_Hero_Tower_CHE_B01_N1', -31.9, 30.8, -34.7, 34.7, 286.2),
+    ('BPP_Bldg_Hero_Tower_CHJ_A01_N1', -34.8, 34.8, -28.8, 28.8, 417.5),
+    ('BPP_Bldg_Hero_Tower_CHJ_B01_N1', -34.8, 34.8, -28.8, 28.8, 386.5),
+    ('BPP_Bldg_Hero_Tower_SFJ_A01_N1', -33.5, 33.5, -33.5, 33.5, 139.1),
+    ('BPP_Hero_SFJ_C01_N1', -41.4, 41.4, -41.3, 41.4, 208.1),
+    ('BPP_SFD_RoundSplitTower_N1', -22.7, 22.7, -46.7, 46.7, 127.2),
+    ('BPP_CHA_Ref_N1', -19.6, 19.5, -21.8, 21.8, 135.6),
+    ('BPP_CHB_Ref_A1_N1', -18.1, 17.9, -13.3, 13.3, 120.4),
+    ('BPP_CHC_Ref_A1_N1', -21.4, 21.4, -21.5, 21.5, 127.2),
+    ('BPP_CHD_Ref_A1_N1', -45.0, 44.2, -56.6, 57.4, 62.0),
+    ('BPP_CHE_Ref_A1_N1', -29.3, 29.3, -22.0, 22.4, 138.5),
+    ('BPP_CHF_Ref_A1_N1', -13.8, 13.8, -16.6, 12.5, 165.0),
+    ('BPP_CHH_Ref_A1_N1', -26.2, 25.1, -25.3, 26.0, 236.0),
+    ('BPP_CHI_Ref_A1_N1', -29.3, 29.3, -22.7, 22.7, 63.9),
+    ('BPP_NYAA_Ref_N1', -17.1, 17.1, -4.2, 4.2, 19.7),
+    ('BPP_NYAB_Ref_N1', -17.1, 17.1, -4.1, 4.1, 21.3),
+    ('BPP_NYAC_Ref_N1', -17.1, 17.1, -4.4, 4.4, 21.4),
+    ('BPP_NYAD_Ref_N1', -17.1, 17.1, -4.5, 4.5, 19.7),
+    ('BPP_NYAE_Ref_N1', -17.0, 17.0, -4.6, 4.6, 21.1),
+    ('BPP_NYAF_Ref_N1', -17.0, 17.0, -5.3, 5.3, 23.6),
+    ('BPP_NYG_Ref_N1', -40.0, 40.0, -28.1, 28.1, 269.2),
+    ('BPP_NYH_Ref_N1', -21.0, 21.0, -13.1, 13.1, 48.8),
+    ('BPP_SFA_Ref_N1', -15.4, 21.8, -49.4, 49.4, 54.5),
+    ('BPP_SFB_Ref_N1', -44.0, 44.0, -59.4, 59.4, 103.3),
+    ('BPP_SFC_Ref_N1', -2.4, 51.8, -55.8, -2.6, 175.5),
+    ('BPP_SFD_Ref_N1', -37.0, 37.0, -32.5, 32.5, 256.7),
+    ('BPP_SFE_Ref_N1', -28.7, 28.7, -27.6, 27.6, 168.0),
+    ('BPP_SFJ_Ref_N1', -23.2, 23.2, -30.7, 30.7, 73.5),
+]
+# By area (x): height range and target row depth. Harlem low/mid-rise, shops mid-rise, high-rise district towers.
+BG_HEIGHT_BY_X = [(230, (18, 75)), (462, (35, 175)), (1e9, (60, 420))]
+BG_ROW_BY_X = [(230, 45.0), (462, 50.0), (1e9, 90.0)]
+# Inner background blocks (metres): Harlem H_EMPTY, the shop blocks that are not playable, district 3 south lots.
+BG_INNER = ([(H_COLS[c][0], H_COLS[c][1], H_ROWS[r][0], H_ROWS[r][1]) for c, r in sorted(H_EMPTY)]
+            + [(S_COLS[c][0], S_COLS[c][1], S_ROWS[r][0], S_ROWS[r][1]) for r in range(len(S_ROWS)) for c in range(len(S_COLS))
+               if (c, r) not in S_PLAYABLE]
+            + [(468, 568, 20, 110), (580, 688, 20, 110)])
+# Open regions around the course, cut into blocks with BG_STREET streets.
+BG_REGIONS = [(-100, 700, -100, -12), (-100, -12, -12, 400), (-12, 230, 216, 400), (230, 462, 245, 400),
+              (462, 700, 327, 400), (700, 900, -100, 400)]
+BG_TOWER_BLOCK = (110.0, 100.0)  # m block size where x >= 462 (towers need deeper rows)
+
+
+def _bg_course_boxes():
+    """Course footprints (x0, x1, y0, y1, roof) in metres."""
+    out = [(b['x0'], b['x1'], b['y0'], b['y1'], b['h']) for b in HARLEM.layout()[0]]
+    out += [(b['x0'], b['x1'], b['y0'], b['y1'], b['h']) for b in SHOPS.layout()[0]]
+    out += [(b['x0'], b['x1'], b['y0'], b['y1'], b['h']) for b in _d3_bld()]
+    ch, v, st = CHURCH, VIADUCT, STATION
+    y0 = H_ROWS[ch['key'][1]][0]
+    out += [(ch['x0'], ch['x1'], y0, y0 + HOUSE_DEPTH, ch['roof'] + 16), (v['x0'], v['x1'], v['y0'], v['y1'], v['top']),
+            (st['x0'], st['x1'], st['y0'], st['y1'], _station_roof())]
+    return out
+
+
+def _bg_rect_dist(a, b):
+    dx = max(b[0] - a[1], a[0] - b[1], 0.0)
+    dy = max(b[2] - a[3], a[2] - b[3], 0.0)
+    return math.hypot(dx, dy)
+
+
+def _bg_sight_cap(r):
+    """Highest roof allowed for footprint r so the goal stays visible from the start (None = no cap)."""
+    (sx, sy), (gx, gy, gh) = START_POINT, (646, 134, 100.0)
+    sh0 = 20.0 + 1.7
+    cx, cy = (r[0] + r[1]) / 2, (r[2] + r[3]) / 2
+    L2 = (gx - sx) ** 2 + (gy - sy) ** 2
+    t = max(0.0, min(1.0, ((cx - sx) * (gx - sx) + (cy - sy) * (gy - sy)) / L2))
+    px, py = sx + t * (gx - sx), sy + t * (gy - sy)
+    if _bg_rect_dist(r, (px, px, py, py)) > BG_SIGHT_HALF or t >= 1.0:
+        return None
+    return sh0 + t * (gh - sh0) - BG_SIGHT_MARGIN
+
+
+def _bg_blocks():
+    blocks = list(BG_INNER)
+    for x0, x1, y0, y1 in BG_REGIONS:
+        bw, bd = BG_TOWER_BLOCK if (x0 + x1) / 2 >= 462 else BG_BLOCK
+        nx = max(1, round((x1 - x0 + BG_STREET) / (bw + BG_STREET)))
+        ny = max(1, round((y1 - y0 + BG_STREET) / (bd + BG_STREET)))
+        w = (x1 - x0 - (nx - 1) * BG_STREET) / nx
+        d = (y1 - y0 - (ny - 1) * BG_STREET) / ny
+        for i in range(nx):
+            for j in range(ny):
+                bx = x0 + i * (w + BG_STREET); by = y0 + j * (d + BG_STREET)
+                blocks.append((bx, bx + w, by, by + d))
+    return blocks
+
+
+def bg_layout():
+    """[(asset name, centre x, centre y, yaw, footprint rect, top)] for every background building."""
+    course = _bg_course_boxes()
+    out = []
+    for k, (x0, x1, y0, y1) in enumerate(_bg_blocks()):
+        rng = _rng('bg', k)
+        lo_h, hi_h = next(v for xm, v in BG_HEIGHT_BY_X if (x0 + x1) / 2 < xm)
+        depth = y1 - y0
+        nrows = max(1, round(depth / next(v for xm, v in BG_ROW_BY_X if (x0 + x1) / 2 < xm)))
+        rd = depth / nrows
+        for row in range(nrows):
+            ry0, ry1 = y0 + row * rd, y0 + (row + 1) * rd
+            cur = x0
+            misses = 0
+            while cur < x1 - 8 and misses < 6:
+                cands = []
+                for name, ax0, ax1, ay0, ay1, top in BG_CATALOG:
+                    if not (lo_h <= top <= hi_h):
+                        continue
+                    for yaw in (0, 90, 180, 270):
+                        wx, wy = (ax1 - ax0, ay1 - ay0) if yaw in (0, 180) else (ay1 - ay0, ax1 - ax0)
+                        if wy > rd or cur + wx > x1:
+                            continue
+                        oy = ry0 + rng.uniform(0, rd - wy)
+                        fp = (cur, cur + wx, oy, oy + wy)
+                        if any(_bg_rect_dist(fp, c[:4]) < BG_COURSE_GAP for c in course):
+                            continue
+                        if _seg_dist((fp[0] + fp[1]) / 2, (fp[2] + fp[3]) / 2, *S_BROADWAY[0], *S_BROADWAY[1]) < S_BROADWAY[2] / 2 + max(wx, wy) / 2:
+                            continue
+                        near = [c[4] for c in course if _bg_rect_dist(fp, c[:4]) < BG_NEAR]
+                        if near and top < max(near) + BG_TALLER:
+                            continue
+                        cap = _bg_sight_cap(fp)
+                        if cap is not None and top > cap:
+                            continue
+                        cands.append((wx * wy, name, yaw, fp, top, (ax0, ax1, ay0, ay1)))
+                if not cands:
+                    cur += 4.0; misses += 1
+                    continue
+                misses = 0
+                cands.sort(key=lambda c: -c[0])
+                pick = rng.choice(cands[:max(1, len(cands) // 3)])
+                _, name, yaw, fp, top, (ax0, ax1, ay0, ay1) = pick
+                out.append((name, (fp[0] + fp[1]) / 2, (fp[2] + fp[3]) / 2, yaw, fp, top, (ax0, ax1, ay0, ay1)))
+                cur = fp[1] + rng.uniform(*BG_GAP)
+    return out
+
+
+def _bg_class_paths():
+    ar = unreal.AssetRegistryHelpers.get_asset_registry()
+    return {str(a.asset_name): '%s.%s_C' % (a.package_name, a.asset_name)
+            for a in ar.get_assets_by_path(BG_LIBRARY, True) if str(a.asset_class_path.asset_name) == 'Blueprint'}
+
+
+def bg_rows():
+    """DataTable JSON rows: actor origin = footprint centre minus the rotated bounds centre."""
+    paths = _bg_class_paths()
+    rows = []
+    for k, (name, cx, cy, yaw, fp, top, (ax0, ax1, ay0, ay1)) in enumerate(bg_layout()):
+        ocx, ocy = (ax0 + ax1) / 2, (ay0 + ay1) / 2
+        c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        x, y = cx - (ocx * c - ocy * s), cy - (ocx * s + ocy * c)
+        half = math.radians(yaw) / 2
+        rows.append({'Name': 'B%04d' % k,
+                     'Transform': {'Rotation': {'X': 0, 'Y': 0, 'Z': math.sin(half), 'W': math.cos(half)},
+                                   'Translation': {'X': x * M, 'Y': y * M, 'Z': 0}, 'Scale3D': {'X': 1, 'Y': 1, 'Z': 1}},
+                     'BuildingClass': paths[name]})
+    return rows
+
+
+def build_background_table():
+    """Create or refill DT_BackgroundPlacements from bg_layout()."""
+    import json
+    dt = unreal.load_asset(BG_TABLE)
+    if dt is None:
+        factory = unreal.DataTableFactory()
+        factory.set_editor_property('struct', unreal.load_object(None, BG_ROW_STRUCT))
+        dt = unreal.AssetToolsHelpers.get_asset_tools().create_asset('DT_BackgroundPlacements', BG_PCG_DIR, unreal.DataTable, factory)
+    rows = bg_rows()
+    unreal.DataTableFunctionLibrary.fill_data_table_from_json_string(dt, json.dumps(rows))
+    unreal.EditorAssetLibrary.save_loaded_asset(dt)
+    return len(rows)

@@ -83,6 +83,11 @@ public:
 	void NotifyLeftStartZone(AFRRunnerCharacter* Runner);
 	/** 낙하 영역에 닿았거나 월드 밖으로 떨어졌다. */
 	void NotifyFell(AFRRunnerCharacter* Runner);
+	/** 갈 수 없는 배경 건물(PCG) 옥상에 내려섰다. 패널티·연출 없이 직전 옥상으로 되돌린다 (기획서 3-1). */
+	void NotifyLandedOnBackground(AFRRunnerCharacter* Runner);
+
+	/** 배경 건물 표시. PCG가 만든 메시 컴포넌트나 그 액터에 붙인다. 이 바닥에 착지하면 NotifyLandedOnBackground. */
+	static const FName BackgroundTag;
 	void NotifyBonusCollected(AFRTimeBonusPickup* Pickup);
 	/** 진행 중에 디버그 순간이동을 쓰면 이번 판은 기록하지 않는다. */
 	void NotifyDebugTeleportUsed();
