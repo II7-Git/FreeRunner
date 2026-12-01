@@ -1253,7 +1253,26 @@ def build_highrise_markers():
         a = _spawn(unreal.FRDebugTeleportPoint, (x * M, y * M, d3_roof((x, y)) * M)); a.set_actor_label('DebugTP_%d' % slot)
         a.set_folder_path(D3_FOLDER + '/DebugTeleport')
         a.set_editor_property('slot_index', slot); a.set_editor_property('label', text)
-    return len(D3_BONUS) + len(D3_DEBUG_TP)
+    build_goal_beacon()
+    return len(D3_BONUS) + len(D3_DEBUG_TP) + 1
+
+
+# Goal visibility (2026-12-01: a light column on the helipad instead of keeping the background low or an arrow UI).
+D3_BEACON = dict(x=646, y=134, height=300.0, radius=3.0, intensity=6.0, material='/Game/FreeRunner/Materials/M_FR_GoalBeam')
+
+
+def build_goal_beacon():
+    clear_folder(D3_FOLDER + '/Beacon')
+    b = D3_BEACON
+    loc = (b['x'] * M, b['y'] * M, d3_roof((b['x'], b['y'])) * M)
+    a = _spawn(unreal.FRGoalBeacon, loc)
+    a.set_actor_label('D3_GoalBeacon'); a.set_folder_path(D3_FOLDER + '/Beacon')
+    a.set_editor_property('beam_height', b['height'] * M)
+    a.set_editor_property('beam_radius', b['radius'] * M)
+    a.set_editor_property('beam_intensity', b['intensity'])
+    a.set_editor_property('beam_material', unreal.load_asset(b['material']))
+    _rebuild(a, loc)
+    return a
 
 
 # =================================================================================================
