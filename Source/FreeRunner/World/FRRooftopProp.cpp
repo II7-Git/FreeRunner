@@ -1,6 +1,7 @@
 ﻿// Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "World/FRRooftopProp.h"
+#include "World/FRSurfaceMaterial.h"
 #include "Components/ChildActorComponent.h"
 #include "Core/FRLogChannels.h"
 
@@ -162,6 +163,7 @@ void AFRRooftopProp::OnConstruction(const FTransform& Transform)
 	{
 		SetupRamp(SolidClass);
 		ApplyPartTags();
+		ApplySurfaceMaterial();
 		return;
 	}
 
@@ -185,6 +187,21 @@ void AFRRooftopProp::OnConstruction(const FTransform& Transform)
 		Component->SetRelativeScale3D(Part.Size * Scale / FRRooftopProp::BlockUnit);
 	}
 	ApplyPartTags();
+	ApplySurfaceMaterial();
+}
+
+void AFRRooftopProp::PostRegisterAllComponents()
+{
+	Super::PostRegisterAllComponents();
+	ApplySurfaceMaterial();
+}
+
+void AFRRooftopProp::ApplySurfaceMaterial() const
+{
+	for (const UChildActorComponent* Part : Parts)
+	{
+		FRSurfaceMaterial::ApplyToChild(Part, SurfaceMaterial);
+	}
 }
 
 void AFRRooftopProp::SetupRamp(UClass* BlockClass)
@@ -236,6 +253,7 @@ void AFRRooftopProp::BeginPlay()
 {
 	Super::BeginPlay();
 	ApplyPartTags();
+	ApplySurfaceMaterial();
 }
 
 void AFRRooftopProp::ApplyPartTags() const

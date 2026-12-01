@@ -45,6 +45,8 @@ public:
 	AFRBuilding();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	/** 로드 때 자식 액터가 다시 만들어진 뒤 재질을 다시 씌운다. */
+	virtual void PostRegisterAllComponents() override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -91,6 +93,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building", meta = (EditCondition = "bHasRooftopZone"))
 	float RespawnYaw = 0.f;
 
+	/** 본체·캡·난간의 겉모습 재질 (MI_FR_*, 월드 정렬: 옆면 벽·윗면 지붕). 비어 있으면 샘플 격자 그대로. 충돌·판정은 바뀌지 않는다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building")
+	TObjectPtr<UMaterialInterface> SurfaceMaterial;
+
 	/** 본체·캡·난간에 쓸 블록 클래스. 샘플 LevelBlock / BP_FRLevelBlockTraversable(샘플 Traversable 블록의 자식, 가장자리 계산 수정). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Building")
 	TSoftClassPtr<AActor> BodyBlockClass;
@@ -105,6 +111,8 @@ private:
 	void SetupRooftopZone() const;
 	/** 옥상 영역 액터에 역할·크기·리스폰 지점을 넣는다. */
 	void ApplyRooftopZoneSettings(AActor* ZoneActor) const;
+	/** 본체·캡·난간에 SurfaceMaterial을 씌운다. */
+	void ApplySurfaceMaterial() const;
 
 	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Building")
 	TObjectPtr<USceneComponent> Root;

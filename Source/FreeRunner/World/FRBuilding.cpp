@@ -2,6 +2,7 @@
 
 #include "World/FRBuilding.h"
 #include "Gameplay/FRRooftopZone.h"
+#include "World/FRSurfaceMaterial.h"
 #include "Components/ChildActorComponent.h"
 
 namespace FRBuilding
@@ -108,6 +109,7 @@ void AFRBuilding::BeginPlay()
 	{
 		ApplyRooftopZoneSettings(Zone->GetChildActor());
 	}
+	ApplySurfaceMaterial();
 }
 
 void AFRBuilding::OnConstruction(const FTransform& Transform)
@@ -137,4 +139,19 @@ void AFRBuilding::OnConstruction(const FTransform& Transform)
 	SetupParapet(ParapetPosYBlock, TraversableClass, ParapetPosY, FVector(0.f, Footprint.Y - ParapetPosY.Thickness, RoofHeight), FVector(Footprint.X, ParapetPosY.Thickness, 0.f));
 
 	SetupRooftopZone();
+	ApplySurfaceMaterial();
+}
+
+void AFRBuilding::PostRegisterAllComponents()
+{
+	Super::PostRegisterAllComponents();
+	ApplySurfaceMaterial();
+}
+
+void AFRBuilding::ApplySurfaceMaterial() const
+{
+	for (const UChildActorComponent* Block : { Body.Get(), Cap.Get(), ParapetPosXBlock.Get(), ParapetNegXBlock.Get(), ParapetPosYBlock.Get(), ParapetNegYBlock.Get() })
+	{
+		FRSurfaceMaterial::ApplyToChild(Block, SurfaceMaterial);
+	}
 }

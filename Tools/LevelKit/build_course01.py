@@ -1485,3 +1485,85 @@ def build_background_table():
     unreal.DataTableFunctionLibrary.fill_data_table_from_json_string(dt, json.dumps(rows))
     unreal.EditorAssetLibrary.save_loaded_asset(dt)
     return len(rows)
+
+
+# =================================================================================================
+# Course surface materials (2026-12-01: art mood step 1, materials only)
+# =================================================================================================
+# Every course building and rooftop prop keeps its grey LevelBlock collision; SurfaceMaterial on AFRBuilding /
+# AFRRooftopProp paints the pieces with a world-aligned MI_FR_* (walls from City Sample textures, roofs concrete).
+# Choice is deterministic per actor label, so re-running gives the same result. Run after the course is built:
+# apply_course_materials(part, parts) for every part (moving an actor reruns its construction, which applies it).
+MAT_DIR = '/Game/FreeRunner/Materials/'
+MAT_PARTS = 4
+MAT_BY_CONCEPT = {
+    BS: ['MI_FR_BrickRed', 'MI_FR_BrickBeige', 'MI_FR_BrickRed'],
+    PW: ['MI_FR_BrickRed', 'MI_FR_BrickYellow', 'MI_FR_BrickBeige'],
+    CONCEPT.OFFICE: ['MI_FR_Limestone', 'MI_FR_Granite', 'MI_FR_BrickGrey', 'MI_FR_BrickBeige'],
+    CONCEPT.CONSTRUCTION: ['MI_FR_Concrete'],
+    CONCEPT.TOWER: ['MI_FR_Granite', 'MI_FR_Limestone'],
+    CONCEPT.FACTORY: ['MI_FR_BrickGrey'],
+}
+MAT_BY_LABEL = [('H_Railway', 'MI_FR_PaintedMetal'), ('H_Church', 'MI_FR_Limestone'), ('S_Station', 'MI_FR_Limestone')]
+MAT_METAL_TYPES = {T.AC_UNIT, T.DUCT, T.WATER_TANK, T.BILLBOARD_FRAME, T.SCAFFOLD_TIER, T.EXHAUST_FAN, T.VENT_PIPE,
+                   T.SKYLIGHT, T.ROOF_HATCH, T.CLOTHESLINE_POSTS}
+MAT_WOOD_TYPES = {T.PLYWOOD_WALL, T.ROOF_BENCH, T.PLANTER_BOX, T.PLANTER}
+MAT_BRICK_TYPES = {T.STAIRHOUSE, T.MACHINE_ROOM, T.CHIMNEY, T.LOW_WALL}
+# Custom boxes: the label names the structure (or device) they belong to; first match wins.
+MAT_BY_STRUCT = [('bulkhead_tank0', 'MI_FR_BrickRed'), ('bulkhead_tank1', 'MI_FR_PaintedMetal'), ('bulkhead_tank', 'MI_FR_WoodTank'),
+                 ('tank_stand', 'MI_FR_WoodTank'), ('machine_room0', 'MI_FR_BrickBeige'), ('machine_room', 'MI_FR_PaintedMetal'),
+                 ('cooling_tower', 'MI_FR_PaintedMetal'), ('hvac_unit', 'MI_FR_PaintedMetal'), ('chimney_breast', 'MI_FR_BrickRed'),
+                 ('skylight_gable', 'MI_FR_PaintedMetal'), ('roof_deck', 'MI_FR_WoodTank'), ('greenhouse', 'MI_FR_PaintedMetal'),
+                 ('duct_run', 'MI_FR_PaintedMetal'), ('Crane', 'MI_FR_PaintedMetal'), ('Beam', 'MI_FR_PaintedMetal'),
+                 ('HoistMast', 'MI_FR_PaintedMetal'), ('Skybridge', 'MI_FR_Granite'), ('Bridge', 'MI_FR_PaintedMetal'),
+                 ('_Rail', 'MI_FR_PaintedMetal'), ('scaffold', 'MI_FR_PaintedMetal'), ('gantry', 'MI_FR_PaintedMetal'),
+                 ('_Sign', 'MI_FR_PaintedMetal'), ('plank', 'MI_FR_WoodTank'), ('Plank', 'MI_FR_WoodTank'), ('_Tank', 'MI_FR_WoodTank'),
+                 ('_Deck', 'MI_FR_Concrete'), ('wallrun', 'MI_FR_Concrete'), ('WallRun', 'MI_FR_Concrete'), ('FireEscape', 'MI_FR_PaintedMetal')]
+
+
+def _mat_pick(options, key):
+    return options[_rng('mat', key).randrange(len(options))]
+
+
+def course_material_for(actor):
+    """MI_FR_* name for a course building or rooftop prop, or None to leave it grey."""
+    label = actor.get_actor_label()
+    for key, name in MAT_BY_LABEL:
+        if label.startswith(key):
+            return name
+    if isinstance(actor, unreal.FRBuilding):
+        return _mat_pick(MAT_BY_CONCEPT.get(actor.get_editor_property('concept'), ['MI_FR_Concrete']), label)
+    ptype = actor.get_editor_property('prop_type')
+    if ptype in MAT_METAL_TYPES:
+        return 'MI_FR_PaintedMetal'
+    if ptype in MAT_WOOD_TYPES:
+        return 'MI_FR_WoodTank'
+    if ptype in MAT_BRICK_TYPES:
+        return 'MI_FR_BrickGrey'
+    if ptype == T.CUSTOM:
+        for key, name in MAT_BY_STRUCT:
+            if key in label:
+                return name
+    return 'MI_FR_Concrete'
+
+
+def apply_course_materials(part=0, parts=MAT_PARTS):
+    """Paint every `parts`-th course building / prop (folders Course01/D*)."""
+    mats = {}
+    n = 0
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    actors = [a for a in sub.get_all_level_actors()
+              if isinstance(a, (unreal.FRBuilding, unreal.FRRooftopProp)) and str(a.get_folder_path()).startswith('Course01/')]
+    actors.sort(key=lambda a: a.get_actor_label())
+    for idx, a in enumerate(actors):
+        if idx % parts != part:
+            continue
+        name = course_material_for(a)
+        if name not in mats:
+            mats[name] = unreal.load_asset(MAT_DIR + name)
+        if a.get_editor_property('surface_material') != mats[name]:
+            a.set_editor_property('surface_material', mats[name])
+            l = a.get_actor_location()
+            _rebuild(a, (l.x, l.y, l.z))
+            n += 1
+    return n, len(actors)

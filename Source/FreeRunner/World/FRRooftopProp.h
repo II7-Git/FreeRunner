@@ -26,6 +26,8 @@ public:
 	AFRRooftopProp();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	/** 로드 때 자식 액터가 다시 만들어진 뒤 재질을 다시 씌운다. */
+	virtual void PostRegisterAllComponents() override;
 
 	// 레벨에 놓인 오브젝트마다 값을 다르게 줘야 하므로 EditAnywhere를 쓴다 (기본 최소 권한 원칙의 예외).
 
@@ -56,6 +58,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Prop")
 	TSoftClassPtr<AActor> TraversableBlockClass;
 
+	/** 모든 조각의 겉모습 재질 (MI_FR_*, 월드 정렬). 비어 있으면 샘플 격자 그대로. 충돌·판정은 바뀌지 않는다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop")
+	TObjectPtr<UMaterialInterface> SurfaceMaterial;
+
 	/** 지금 종류·크기로 계산한 전체 크기 (cm). */
 	UFUNCTION(BlueprintPure, Category = "FreeRunner|Prop")
 	FVector GetPropSize() const;
@@ -67,6 +73,8 @@ protected:
 private:
 	/** 조각마다 벽 동작 금지 태그를 맞춘다. */
 	void ApplyPartTags() const;
+	/** 모든 조각에 SurfaceMaterial을 씌운다. */
+	void ApplySurfaceMaterial() const;
 	/** 경사로: 첫 조각 하나를 수평 거리·높이에 맞게 기울인 판자로 만든다. */
 	void SetupRamp(UClass* BlockClass);
 
