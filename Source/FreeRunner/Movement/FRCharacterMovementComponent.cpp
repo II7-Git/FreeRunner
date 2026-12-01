@@ -709,6 +709,32 @@ void UFRCharacterMovementComponent::SuppressAirSteering()
 	{
 		AirSteerResumeTime = World->GetTimeSeconds() + AirSteerDelayAfterLaunch;
 	}
+	// 발사형 점프는 모드를 Falling으로 바꾼 뒤 속도를 넣으므로, 기준 방향을 발사 속도로 다시 잡는다.
+	RememberAirLaunchDirection();
+}
+
+void UFRCharacterMovementComponent::RememberAirLaunchDirection()
+{
+	const FVector Horizontal(Velocity.X, Velocity.Y, 0.f);
+	bHasAirLaunchDirection = Horizontal.Size() > FRAirSteer::MinSteerSpeed;
+	AirLaunchDirection = bHasAirLaunchDirection ? Horizontal.GetSafeNormal() : FVector::ZeroVector;
+}
+
+FVector UFRCharacterMovementComponent::ClampToAirTurnLimit(const FVector& Dir) const
+{
+	if (!bHasAirLaunchDirection)
+	{
+		return Dir;
+	}
+	const float MaxRad = FMath::DegreesToRadians(AirMaxTurnAngle);
+	const float Angle = FMath::Acos(FMath::Clamp(FVector::DotProduct(Dir, AirLaunchDirection), -1.f, 1.f));
+	if (Angle <= MaxRad)
+	{
+		return Dir;
+	}
+	// 기준 방향에서 같은 쪽(좌/우)으로 최대 각도만큼만 돈 방향.
+	const float Side = FVector::CrossProduct(AirLaunchDirection, Dir).Z >= 0.f ? 1.f : -1.f;
+	return AirLaunchDirection.RotateAngleAxis(Side * AirMaxTurnAngle, FVector::UpVector);
 }
 
 void UFRCharacterMovementComponent::ApplyAirSteering(float DeltaTime)
@@ -737,9 +763,14 @@ void UFRCharacterMovementComponent::ApplyAirSteering(float DeltaTime)
 		}
 		else
 		{
-			Dir = FMath::VInterpNormalRotationTo(Dir, InputDir, DeltaTime, AirSteerRate * InputAmount);
+			Dir = ClampToAirTurnLimit(FMath::VInterpNormalRotationTo(Dir, InputDir, DeltaTime, AirSteerRate * InputAmount));
 		}
 		Horizontal = Dir * Speed;
+	}
+	else
+	{
+		// 거의 멈췄으면(제자리 점프, 뒤로 꺾어 멈춤) 기준 방향을 비워 새로 움직이는 방향을 기준으로 삼는다.
+		bHasAirLaunchDirection = false;
 	}
 
 	// 느린 점프만 진행 속도까지 조금 가속한다. 빠르게 뛴 점프의 비거리는 늘리지 않는다.
@@ -747,6 +778,16 @@ void UFRCharacterMovementComponent::ApplyAirSteering(float DeltaTime)
 	{
 		Horizontal += InputDir * (AirAccel * InputAmount * DeltaTime);
 		Horizontal = Horizontal.GetClampedToMaxSize(AirAccelSpeedLimit);
+		const float NewSpeed = Horizontal.Size();
+		if (NewSpeed > FRAirSteer::MinSteerSpeed)
+		{
+			if (!bHasAirLaunchDirection)
+			{
+				AirLaunchDirection = Horizontal / NewSpeed;
+				bHasAirLaunchDirection = true;
+			}
+			Horizontal = ClampToAirTurnLimit(Horizontal / NewSpeed) * NewSpeed;
+		}
 	}
 
 	Velocity.X = Horizontal.X;
@@ -839,6 +880,11 @@ void UFRCharacterMovementComponent::OnMovementModeChanged(EMovementMode Previous
 	if (MovementMode != MOVE_Falling)
 	{
 		bAirSteerBlockedUntilLanded = false;
+	}
+	else if (PreviousMovementMode != MOVE_Falling)
+	{
+		// 공중에 뜬 순간의 진행 방향이 방향 전환 한계(AirMaxTurnAngle)의 기준이다.
+		RememberAirLaunchDirection();
 	}
 
 	// 샘플 Traversal은 몽타주를 시작하며 Flying으로 바꾼다. 그 순간의 속도는 아직 달리던 속도다 (난간 박차기 점프에 쓴다).
