@@ -1,0 +1,402 @@
+﻿// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "Gameplay/FRRunSubsystem.h"
+#include "Gameplay/FRRooftopZone.h"
+#include "Gameplay/FRTimeBonusPickup.h"
+#include "Gameplay/FRGameMode.h"
+#include "Gameplay/FRRecordSubsystem.h"
+#include "Character/FRRunnerCharacter.h"
+#include "Core/FRLogChannels.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "TimerManager.h"
+
+const FName UFRRunSubsystem::BackgroundTag(TEXT("FRBackground"));
+
+namespace FRRunDefaults
+{
+	constexpr float FallPenaltySeconds = 10.f;
+	constexpr float RespawnDelaySeconds = 0.5f;
+	constexpr float FallSlowMoTimeDilation = 0.25f;
+	constexpr float FallSlowMoSeconds = 1.5f;
+}
+
+bool UFRRunSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void UFRRunSubsystem::Deinitialize()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(RespawnTimer);
+		World->GetTimerManager().ClearTimer(FallSlowMoTimer);
+	}
+	Super::Deinitialize();
+}
+
+float UFRRunSubsystem::GetNow() const
+{
+	return GetWorld()->GetTimeSeconds();
+}
+
+float UFRRunSubsystem::GetElapsedRunTime() const
+{
+	switch (RunState)
+	{
+	case EFRRunState::Running:
+		return GetNow() - RunStartTime - RunClockPausedTotal - (bRunClockPaused ? GetNow() - RunClockPausedAt : 0.f);
+	case EFRRunState::Finished:
+		return FrozenRunTime;
+	default:
+		return 0.f;
+	}
+}
+
+float UFRRunSubsystem::GetTotalTime() const
+{
+	return FMath::Max(0.f, GetElapsedRunTime() + PenaltyTime - BonusTime);
+}
+
+float UFRRunSubsystem::GetFallPenaltySeconds() const
+{
+	const AFRGameMode* GameMode = GetWorld()->GetAuthGameMode<AFRGameMode>();
+	return GameMode ? GameMode->FallPenaltySeconds : FRRunDefaults::FallPenaltySeconds;
+}
+
+float UFRRunSubsystem::GetRespawnDelaySeconds() const
+{
+	const AFRGameMode* GameMode = GetWorld()->GetAuthGameMode<AFRGameMode>();
+	return GameMode ? GameMode->RespawnDelaySeconds : FRRunDefaults::RespawnDelaySeconds;
+}
+
+float UFRRunSubsystem::GetFallSlowMoTimeDilation() const
+{
+	const AFRGameMode* GameMode = GetWorld()->GetAuthGameMode<AFRGameMode>();
+	return GameMode ? GameMode->FallSlowMoTimeDilation : FRRunDefaults::FallSlowMoTimeDilation;
+}
+
+float UFRRunSubsystem::GetFallSlowMoSeconds() const
+{
+	const AFRGameMode* GameMode = GetWorld()->GetAuthGameMode<AFRGameMode>();
+	return GameMode ? GameMode->FallSlowMoSeconds : FRRunDefaults::FallSlowMoSeconds;
+}
+
+void UFRRunSubsystem::PauseRunClock()
+{
+	if (!bRunClockPaused)
+	{
+		bRunClockPaused = true;
+		RunClockPausedAt = GetNow();
+	}
+}
+
+void UFRRunSubsystem::ResumeRunClock()
+{
+	if (bRunClockPaused)
+	{
+		bRunClockPaused = false;
+		RunClockPausedTotal += GetNow() - RunClockPausedAt;
+	}
+}
+
+void UFRRunSubsystem::SetFallPresentationActive(bool bActive)
+{
+	if (bFallPresentationActive != bActive)
+	{
+		bFallPresentationActive = bActive;
+		OnFallPresentationChanged.Broadcast(bActive);
+	}
+}
+
+void UFRRunSubsystem::SetRunState(EFRRunState NewState)
+{
+	if (RunState == NewState)
+	{
+		return;
+	}
+	RunState = NewState;
+	UE_LOG(LogFRGameplay, Log, TEXT("런 상태: %s"), *UEnum::GetValueAsString(NewState));
+	OnRunStateChanged.Broadcast(NewState);
+}
+
+void UFRRunSubsystem::RegisterZone(AFRRooftopZone* Zone)
+{
+	if (IsValid(Zone))
+	{
+		Zones.AddUnique(Zone);
+	}
+}
+
+void UFRRunSubsystem::UnregisterZone(AFRRooftopZone* Zone)
+{
+	Zones.RemoveAll([Zone](const TWeakObjectPtr<AFRRooftopZone>& Entry) { return !Entry.IsValid() || Entry.Get() == Zone; });
+}
+
+void UFRRunSubsystem::RegisterPickup(AFRTimeBonusPickup* Pickup)
+{
+	if (IsValid(Pickup))
+	{
+		Pickups.AddUnique(Pickup);
+	}
+}
+
+void UFRRunSubsystem::UnregisterPickup(AFRTimeBonusPickup* Pickup)
+{
+	Pickups.RemoveAll([Pickup](const TWeakObjectPtr<AFRTimeBonusPickup>& Entry) { return !Entry.IsValid() || Entry.Get() == Pickup; });
+}
+
+AFRRooftopZone* UFRRunSubsystem::FindZoneAt(const FVector& Location) const
+{
+	for (const TWeakObjectPtr<AFRRooftopZone>& Entry : Zones)
+	{
+		AFRRooftopZone* Zone = Entry.Get();
+		if (IsValid(Zone) && Zone->ContainsLocation(Location))
+		{
+			return Zone;
+		}
+	}
+	return nullptr;
+}
+
+AFRRooftopZone* UFRRunSubsystem::FindStartZone() const
+{
+	for (const TWeakObjectPtr<AFRRooftopZone>& Entry : Zones)
+	{
+		AFRRooftopZone* Zone = Entry.Get();
+		if (IsValid(Zone) && Zone->RooftopRole == EFRRooftopRole::Start)
+		{
+			return Zone;
+		}
+	}
+	return nullptr;
+}
+
+AFRRunnerCharacter* UFRRunSubsystem::GetLocalRunner() const
+{
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	return Controller ? Cast<AFRRunnerCharacter>(Controller->GetPawn()) : nullptr;
+}
+
+void UFRRunSubsystem::NotifyLeftStartZone(AFRRunnerCharacter* Runner)
+{
+	// 리스폰으로 출발 옥상에 돌아왔다가 다시 나가는 경우에도 진행 중이면 아무것도 하지 않는다.
+	if (RunState != EFRRunState::Ready || bRespawnPending || !IsValid(Runner))
+	{
+		return;
+	}
+	RunStartTime = GetNow();
+	SetRunState(EFRRunState::Running);
+}
+
+void UFRRunSubsystem::NotifyPawnGrounded(AFRRunnerCharacter* Runner)
+{
+	if (!IsValid(Runner) || bRespawnPending)
+	{
+		return;
+	}
+
+	AFRRooftopZone* Zone = FindZoneAt(Runner->GetActorLocation());
+	if (!Zone)
+	{
+		return;
+	}
+
+	if (Zone->RooftopRole == EFRRooftopRole::Goal)
+	{
+		if (RunState == EFRRunState::Running)
+		{
+			FinishRun();
+		}
+		return;
+	}
+
+	if (CheckpointZone.Get() != Zone)
+	{
+		CheckpointZone = Zone;
+		UE_LOG(LogFRGameplay, Verbose, TEXT("리스폰 옥상 갱신: %s"), *Zone->GetActorNameOrLabel());
+	}
+}
+
+void UFRRunSubsystem::NotifyFell(AFRRunnerCharacter* Runner)
+{
+	if (!IsValid(Runner) || bRespawnPending || RunState == EFRRunState::Finished)
+	{
+		return;
+	}
+
+	LastFallPenalty = 0.f;
+	if (RunState == EFRRunState::Running)
+	{
+		const float Penalty = GetFallPenaltySeconds();
+		PenaltyTime += Penalty;
+		LastFallPenalty = Penalty;
+		++FallCount;
+		UE_LOG(LogFRGameplay, Log, TEXT("낙하: +%.1f초 (누적 %d회)"), Penalty, FallCount);
+		OnPenaltyAdded.Broadcast(Penalty);
+		// 연출이 길어도 손해는 패널티만큼이도록, 리스폰까지 주행 시간을 멈춘다.
+		PauseRunClock();
+	}
+
+	bRespawnPending = true;
+	PendingRespawnRunner = Runner;
+	SetFallPresentationActive(true);
+	Runner->EnterFallRagdoll();
+
+	// 타이머도 늦춰진 시간으로 흐르므로, 실제 시간으로 FallSlowMoSeconds가 되게 배율을 곱한다.
+	const float Dilation = GetFallSlowMoTimeDilation();
+	UGameplayStatics::SetGlobalTimeDilation(this, Dilation);
+	GetWorld()->GetTimerManager().SetTimer(FallSlowMoTimer, this, &UFRRunSubsystem::EndFallSlowMotion, FMath::Max(GetFallSlowMoSeconds() * Dilation, KINDA_SMALL_NUMBER), false);
+}
+
+void UFRRunSubsystem::NotifyLandedOnBackground(AFRRunnerCharacter* Runner)
+{
+	if (!IsValid(Runner) || bRespawnPending || RunState == EFRRunState::Finished)
+	{
+		return;
+	}
+
+	UE_LOG(LogFRGameplay, Log, TEXT("배경 건물에 내려섬: 패널티 없이 직전 옥상으로 되돌립니다."));
+	bRespawnPending = true;
+	PendingRespawnRunner = Runner;
+	// 이동 모드가 바뀌는 콜백 안에서 캐릭터를 옮기지 않도록 다음 틱에 리스폰한다.
+	// RespawnTimer를 써서 재시작·디버그 순간이동(CancelFallPresentation)이 함께 취소하게 한다.
+	GetWorld()->GetTimerManager().SetTimer(RespawnTimer, this, &UFRRunSubsystem::ExecuteRespawn, KINDA_SMALL_NUMBER, false);
+}
+
+void UFRRunSubsystem::EndFallSlowMotion()
+{
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	GetWorld()->GetTimerManager().SetTimer(RespawnTimer, this, &UFRRunSubsystem::ExecuteRespawn, FMath::Max(GetRespawnDelaySeconds(), KINDA_SMALL_NUMBER), false);
+}
+
+void UFRRunSubsystem::CancelFallPresentation()
+{
+	FTimerManager& Timers = GetWorld()->GetTimerManager();
+	Timers.ClearTimer(FallSlowMoTimer);
+	Timers.ClearTimer(RespawnTimer);
+	if (bFallPresentationActive)
+	{
+		UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	}
+	bRespawnPending = false;
+	PendingRespawnRunner.Reset();
+	ResumeRunClock();
+	SetFallPresentationActive(false);
+}
+
+void UFRRunSubsystem::ExecuteRespawn()
+{
+	bRespawnPending = false;
+	ResumeRunClock();
+	SetFallPresentationActive(false);
+	AFRRunnerCharacter* Runner = PendingRespawnRunner.Get();
+	PendingRespawnRunner.Reset();
+	if (!IsValid(Runner))
+	{
+		return;
+	}
+
+	AFRRooftopZone* Target = CheckpointZone.Get();
+	if (!IsValid(Target))
+	{
+		Target = FindStartZone();
+	}
+	if (!IsValid(Target))
+	{
+		UE_LOG(LogFRGameplay, Warning, TEXT("리스폰할 옥상이 없습니다. 레벨에 Start 역할의 AFRRooftopZone을 배치하세요."));
+		return;
+	}
+	Runner->ResetForRespawn(Target->GetRespawnTransform());
+}
+
+void UFRRunSubsystem::NotifyBonusCollected(AFRTimeBonusPickup* Pickup)
+{
+	if (!IsValid(Pickup) || Pickup->IsCollected() || RunState != EFRRunState::Running)
+	{
+		return;
+	}
+	Pickup->MarkCollected();
+	BonusTime += Pickup->BonusSeconds;
+	++BonusCount;
+	UE_LOG(LogFRGameplay, Log, TEXT("점수 오브젝트: -%.1f초 (누적 %d개)"), Pickup->BonusSeconds, BonusCount);
+	OnBonusCollected.Broadcast(-Pickup->BonusSeconds);
+}
+
+void UFRRunSubsystem::NotifyDebugTeleportUsed()
+{
+	// 낙하 연출 도중 순간이동하면 연출을 끝낸다 (캐릭터 쪽 랙돌은 ResetForRespawn이 이미 풀었다).
+	CancelFallPresentation();
+	if (RunState == EFRRunState::Running)
+	{
+		bDebugRun = true;
+	}
+}
+
+void UFRRunSubsystem::FinishRun()
+{
+	FrozenRunTime = GetElapsedRunTime();
+	SetRunState(EFRRunState::Finished);
+
+	FFRRunResult Result;
+	Result.Record.RunTime = FrozenRunTime;
+	Result.Record.PenaltyTime = PenaltyTime;
+	Result.Record.FallCount = FallCount;
+	Result.Record.BonusTime = BonusTime;
+	Result.Record.BonusCount = BonusCount;
+	Result.Record.TotalTime = GetTotalTime();
+	Result.Record.Date = FDateTime::Now();
+	Result.bDebugRun = bDebugRun;
+
+	if (!bDebugRun)
+	{
+		if (UFRRecordSubsystem* Records = GetWorld()->GetGameInstance()->GetSubsystem<UFRRecordSubsystem>())
+		{
+			const FName CourseId(*UGameplayStatics::GetCurrentLevelName(this, true));
+			Result.Rank = Records->SubmitRecord(CourseId, Result.Record);
+		}
+	}
+
+	UE_LOG(LogFRGameplay, Log, TEXT("완료: 기록 %.2f초 (주행 %.2f + 패널티 %.1f - 보너스 %.1f), 순위 %d%s"),
+		Result.Record.TotalTime, FrozenRunTime, PenaltyTime, BonusTime, Result.Rank, bDebugRun ? TEXT(" [디버그, 미저장]") : TEXT(""));
+	LastResult = Result;
+	OnRunFinished.Broadcast(Result);
+}
+
+void UFRRunSubsystem::RestartRun()
+{
+	CancelFallPresentation();
+
+	RunStartTime = 0.f;
+	bRunClockPaused = false;
+	RunClockPausedTotal = 0.f;
+	LastFallPenalty = 0.f;
+	FrozenRunTime = 0.f;
+	PenaltyTime = 0.f;
+	BonusTime = 0.f;
+	FallCount = 0;
+	BonusCount = 0;
+	bDebugRun = false;
+	CheckpointZone.Reset();
+
+	for (const TWeakObjectPtr<AFRTimeBonusPickup>& Entry : Pickups)
+	{
+		if (AFRTimeBonusPickup* Pickup = Entry.Get())
+		{
+			Pickup->ResetPickup();
+		}
+	}
+
+	SetRunState(EFRRunState::Ready);
+
+	AFRRooftopZone* Start = FindStartZone();
+	AFRRunnerCharacter* Runner = GetLocalRunner();
+	if (IsValid(Start) && IsValid(Runner))
+	{
+		Runner->ResetForRespawn(Start->GetRespawnTransform());
+	}
+	UE_LOG(LogFRGameplay, Log, TEXT("재시작"));
+}
