@@ -8,6 +8,7 @@
 #include "FRRunnerCharacter.generated.h"
 
 class UFRCharacterMovementComponent;
+class UFRMovementFeedbackComponent;
 class UPostProcessComponent;
 class UInputAction;
 
@@ -181,6 +182,10 @@ protected:
 	/** 이 깊이 (cm) 안에 바닥이 있으면 허들·맨틀처럼 바닥이 이어지는 동작으로 보고 박차기 점프를 하지 않는다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|ParapetJump", meta = (ClampMin = "0"))
 	float ParapetJumpEdgeProbeDepth = 300.f;
+
+	/** 속도감 연출(시야각·기울임·착지 흔들림·속도선·바람 소리)의 설정과 상태. 조정값은 BP_FRRunner에서 바꾼다. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FreeRunner|Feedback")
+	TObjectPtr<UFRMovementFeedbackComponent> MovementFeedback;
 
 	/** 낙하 연출 화면 효과(회색·비네트). 평소에는 가중치 0이다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FreeRunner|Fall")

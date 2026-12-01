@@ -2,6 +2,7 @@
 
 #include "Character/FRRunnerCharacter.h"
 #include "Movement/FRCharacterMovementComponent.h"
+#include "Character/FRMovementFeedbackComponent.h"
 #include "Gameplay/FRRunSubsystem.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -40,6 +41,8 @@ AFRRunnerCharacter::AFRRunnerCharacter(const FObjectInitializer& ObjectInitializ
 	FallPostProcess->SetupAttachment(RootComponent);
 	FallPostProcess->bUnbound = true;
 	FallPostProcess->BlendWeight = 0.f;
+
+	MovementFeedback = CreateDefaultSubobject<UFRMovementFeedbackComponent>(TEXT("MovementFeedback"));
 }
 
 UFRCharacterMovementComponent* AFRRunnerCharacter::GetFRMovementComponent() const
@@ -463,6 +466,10 @@ void AFRRunnerCharacter::ResetForRespawn(const FTransform& FeetTransform)
 {
 	GetWorldTimerManager().ClearTimer(LedgeMountCheckTimer);
 	CancelParapetJump();
+	if (IsValid(MovementFeedback))
+	{
+		MovementFeedback->ResetFeedback();
+	}
 	GetFRMovementComponent()->CancelWallRunUp();
 	GetFRMovementComponent()->CancelWallRun();
 	UnCrouch();
