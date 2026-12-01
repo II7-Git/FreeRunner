@@ -1324,7 +1324,8 @@ BG_CATALOG = [
     ('BPP_SFJ_Ref_N1', -23.2, 23.2, -30.7, 30.7, 73.5),
 ]
 # By area (x): height range and target row depth. Harlem low/mid-rise, shops mid-rise, high-rise district towers.
-BG_HEIGHT_BY_X = [(230, (18, 75)), (462, (35, 175)), (1e9, (60, 420))]
+# 2026-12-01: 420m towers dwarfed the 100m goal tower ("too big") -> capped; goal visibility comes from a beacon/UI.
+BG_HEIGHT_BY_X = [(230, (18, 65)), (462, (35, 140)), (1e9, (55, 170))]
 BG_ROW_BY_X = [(230, 45.0), (462, 50.0), (1e9, 90.0)]
 # Inner background blocks (metres): Harlem H_EMPTY, the shop blocks that are not playable, district 3 south lots.
 BG_INNER = ([(H_COLS[c][0], H_COLS[c][1], H_ROWS[r][0], H_ROWS[r][1]) for c, r in sorted(H_EMPTY)]
