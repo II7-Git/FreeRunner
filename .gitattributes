@@ -5,6 +5,9 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
+# Git 훅은 sh가 읽으므로 LF로 고정한다 (CRLF면 shebang이 깨진다)
+Tools/Git/hooks/* text eol=lf
+
 # 언리얼 에셋과 바이너리 원본은 Git LFS로 저장한다 (CLAUDE.md 3장)
 *.uasset filter=lfs diff=lfs merge=lfs -text
 *.umap filter=lfs diff=lfs merge=lfs -text
