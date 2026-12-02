@@ -146,8 +146,10 @@ STRUCTS = {
                                 ('box', 0, 0.6, 2.2, 4.0, 1.8, 0.4, False, False),
                                 ('box', 0, 1.1, 2.6, 4.0, 0.8, 0.3, False, False)]),
     # HVAC duct run on supports along a roof side (slide under the 1.4m gap)
+    # 2026-12-02 (user: "can't get on top of it"): the duct body is Traversable with wall actions allowed, so the runner can
+    # also jump at its side and climb onto it (top 2.2m); sliding under stays.
     'duct_run': ((7.0, 1.0), [('box', 0, 0.1, 0, 0.3, 0.8, 1.4, False, False), ('box', 3.35, 0.1, 0, 0.3, 0.8, 1.4, False, False),
-                              ('box', 6.7, 0.1, 0, 0.3, 0.8, 1.4, False, False), ('box', 0, 0, 1.4, 7.0, 1.0, 0.8, False, False)]),
+                              ('box', 6.7, 0.1, 0, 0.3, 0.8, 1.4, False, False), ('box', 0, 0, 1.4, 7.0, 1.0, 0.8, True, True)]),
     # wall-run walls, kept parallel to the lane
     'plywood': ((8.0, 0.3), [(T.PLYWOOD_WALL, 0, 0, 0, (800, 20, 350), 0)]),
     'billboard': ((10.0, 0.3), [(T.BILLBOARD_FRAME, 0, 0, 0, None, 0)]),
