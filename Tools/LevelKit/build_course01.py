@@ -1495,15 +1495,17 @@ def build_background_table():
 # apply_course_materials(part, parts) for every part (moving an actor reruns its construction, which applies it).
 MAT_DIR = '/Game/FreeRunner/Materials/'
 MAT_PARTS = 4
+# 2026-12-02 (art step 2): buildings use the window facade MIs (M_FR_Facade: floors of windows below RoofZ - margin,
+# some lit at random per building), props keep the plain surface MIs.
 MAT_BY_CONCEPT = {
-    BS: ['MI_FR_BrickRed', 'MI_FR_BrickBeige', 'MI_FR_BrickRed'],
-    PW: ['MI_FR_BrickRed', 'MI_FR_BrickYellow', 'MI_FR_BrickBeige'],
-    CONCEPT.OFFICE: ['MI_FR_Limestone', 'MI_FR_Granite', 'MI_FR_BrickGrey', 'MI_FR_BrickBeige'],
-    CONCEPT.CONSTRUCTION: ['MI_FR_Concrete'],
-    CONCEPT.TOWER: ['MI_FR_Granite', 'MI_FR_Limestone'],
-    CONCEPT.FACTORY: ['MI_FR_BrickGrey'],
+    BS: ['MI_FR_Facade_BrickRed', 'MI_FR_Facade_BrickBeige', 'MI_FR_Facade_BrickRed'],
+    PW: ['MI_FR_Facade_BrickRed', 'MI_FR_Facade_BrickYellow', 'MI_FR_Facade_BrickBeige'],
+    CONCEPT.OFFICE: ['MI_FR_Facade_Limestone', 'MI_FR_Facade_Granite', 'MI_FR_Facade_BrickGrey', 'MI_FR_Facade_BrickBeige'],
+    CONCEPT.CONSTRUCTION: ['MI_FR_Facade_Concrete'],
+    CONCEPT.TOWER: ['MI_FR_Facade_Granite', 'MI_FR_Facade_TowerLimestone'],
+    CONCEPT.FACTORY: ['MI_FR_Facade_BrickGrey'],
 }
-MAT_BY_LABEL = [('H_Railway', 'MI_FR_PaintedMetal'), ('H_Church', 'MI_FR_Limestone'), ('S_Station', 'MI_FR_Limestone')]
+MAT_BY_LABEL = [('H_Railway', 'MI_FR_PaintedMetal'), ('H_Church', 'MI_FR_Limestone'), ('S_Station', 'MI_FR_Facade_Limestone')]
 MAT_METAL_TYPES = {T.AC_UNIT, T.DUCT, T.WATER_TANK, T.BILLBOARD_FRAME, T.SCAFFOLD_TIER, T.EXHAUST_FAN, T.VENT_PIPE,
                    T.SKYLIGHT, T.ROOF_HATCH, T.CLOTHESLINE_POSTS}
 MAT_WOOD_TYPES = {T.PLYWOOD_WALL, T.ROOF_BENCH, T.PLANTER_BOX, T.PLANTER}

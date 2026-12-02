@@ -112,7 +112,14 @@ private:
 	/** 옥상 영역 액터에 역할·크기·리스폰 지점을 넣는다. */
 	void ApplyRooftopZoneSettings(AActor* ZoneActor) const;
 	/** 본체·캡·난간에 SurfaceMaterial을 씌운다. */
-	void ApplySurfaceMaterial() const;
+	void ApplySurfaceMaterial();
+
+	/**
+	 * 건물별 외벽 재질 인스턴스. 외벽 재질(M_FR_Facade)은 지붕 높이(RoofZ)와 창 배치 씨앗(FacadeSeed)을 받아
+	 * 난간·지붕 근처에는 창을 그리지 않고, 건물마다 불 켜진 창이 다르게 나온다. 재질에 그 파라미터가 없으면 그냥 무시된다.
+	 */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> SurfaceMID;
 
 	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Building")
 	TObjectPtr<USceneComponent> Root;
