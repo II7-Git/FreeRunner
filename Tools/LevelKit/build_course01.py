@@ -146,8 +146,10 @@ STRUCTS = {
                                 ('box', 0, 0.6, 2.2, 4.0, 1.8, 0.4, False, False),
                                 ('box', 0, 1.1, 2.6, 4.0, 0.8, 0.3, False, False)]),
     # HVAC duct run on supports along a roof side (slide under the 1.4m gap)
+    # 2026-12-02 (user: "can't get on top of it"): the duct body is Traversable with wall actions allowed, so the runner can
+    # also jump at its side and climb onto it (top 2.2m); sliding under stays.
     'duct_run': ((7.0, 1.0), [('box', 0, 0.1, 0, 0.3, 0.8, 1.4, False, False), ('box', 3.35, 0.1, 0, 0.3, 0.8, 1.4, False, False),
-                              ('box', 6.7, 0.1, 0, 0.3, 0.8, 1.4, False, False), ('box', 0, 0, 1.4, 7.0, 1.0, 0.8, False, False)]),
+                              ('box', 6.7, 0.1, 0, 0.3, 0.8, 1.4, False, False), ('box', 0, 0, 1.4, 7.0, 1.0, 0.8, True, True)]),
     # wall-run walls, kept parallel to the lane
     'plywood': ((8.0, 0.3), [(T.PLYWOOD_WALL, 0, 0, 0, (800, 20, 350), 0)]),
     'billboard': ((10.0, 0.3), [(T.BILLBOARD_FRAME, 0, 0, 0, None, 0)]),
@@ -1489,7 +1491,7 @@ MAT_BY_CONCEPT = {
     CONCEPT.TOWER: ['MI_FR_Facade_Granite', 'MI_FR_Facade_TowerLimestone'],
     CONCEPT.FACTORY: ['MI_FR_Facade_BrickGrey'],
 }
-MAT_BY_LABEL = [('H_Railway', 'MI_FR_PaintedMetal'), ('H_Church', 'MI_FR_Limestone'), ('S_Station', 'MI_FR_Facade_Limestone')]
+MAT_BY_LABEL = [('H_Railway', 'MI_FR_PaintedMetal'), ('H_ChurchSpire', 'MI_FR_CopperGreen'), ('H_Church', 'MI_FR_Limestone'), ('S_Station', 'MI_FR_Facade_Limestone')]
 MAT_METAL_TYPES = {T.AC_UNIT, T.DUCT, T.WATER_TANK, T.BILLBOARD_FRAME, T.SCAFFOLD_TIER, T.EXHAUST_FAN, T.VENT_PIPE,
                    T.SKYLIGHT, T.ROOF_HATCH, T.CLOTHESLINE_POSTS}
 MAT_WOOD_TYPES = {T.PLYWOOD_WALL, T.ROOF_BENCH, T.PLANTER_BOX, T.PLANTER}
@@ -1498,17 +1500,461 @@ MAT_BRICK_TYPES = {T.STAIRHOUSE, T.MACHINE_ROOM, T.CHIMNEY, T.LOW_WALL}
 MAT_BY_STRUCT = [('bulkhead_tank0', 'MI_FR_BrickRed'), ('bulkhead_tank1', 'MI_FR_PaintedMetal'), ('bulkhead_tank', 'MI_FR_WoodTank'),
                  ('tank_stand', 'MI_FR_WoodTank'), ('machine_room0', 'MI_FR_BrickBeige'), ('machine_room', 'MI_FR_PaintedMetal'),
                  ('cooling_tower', 'MI_FR_PaintedMetal'), ('hvac_unit', 'MI_FR_PaintedMetal'), ('chimney_breast', 'MI_FR_BrickRed'),
-                 ('skylight_gable0', 'MI_FR_PaintedMetal'), ('skylight_gable', 'MI_FR_Glass'), ('roof_deck', 'MI_FR_WoodTank'),
+                 ('skylight_gable0', 'MI_FR_PaintedMetal'), ('skylight_gable', 'MI_FR_Glass'), ('roof_deck', 'MI_FR_Cedar'),
                  ('greenhouse', 'MI_FR_Glass'),
-                 ('duct_run', 'MI_FR_PaintedMetal'), ('Crane_Counterweight', 'MI_FR_Concrete'), ('Crane', 'MI_FR_CraneYellow'), ('Beam', 'MI_FR_PaintedMetal'),
-                 ('HoistMast', 'MI_FR_PaintedMetal'), ('Skybridge', 'MI_FR_Granite'), ('Bridge', 'MI_FR_PaintedMetal'),
-                 ('_Rail', 'MI_FR_PaintedMetal'), ('scaffold', 'MI_FR_PaintedMetal'), ('gantry', 'MI_FR_PaintedMetal'),
+                 ('duct_run', 'MI_FR_PaintedMetal'), ('Crane_Counterweight', 'MI_FR_Concrete'), ('Crane_Cab', 'MI_FR_CraneYellow'),
+                 ('Crane', 'MI_FR_CraneLattice'), ('BeamSupport', 'MI_FR_RustSteel'), ('Beam', 'MI_FR_PaintedMetal'),
+                 ('HoistMast', 'MI_FR_CraneLattice'), ('Skybridge', 'MI_FR_Granite'), ('Bridge', 'MI_FR_PaintedMetal'),
+                 ('_Rail', 'MI_FR_PaintedMetal'), ('scaffold', 'MI_FR_PaintedMetal'), ('gantry', 'MI_FR_MetalGrating'),
                  ('_Sign', 'MI_FR_PaintedMetal'), ('plank', 'MI_FR_WoodTank'), ('Plank', 'MI_FR_WoodTank'), ('_Tank', 'MI_FR_WoodTank'),
-                 ('_Deck', 'MI_FR_Concrete'), ('wallrun', 'MI_FR_Concrete'), ('WallRun', 'MI_FR_Concrete'), ('FireEscape', 'MI_FR_PaintedMetal')]
+                 ('_Deck', 'MI_FR_MetalGrating'), ('wallrun', 'MI_FR_Concrete'), ('WallRun', 'MI_FR_Concrete'), ('FireEscape', 'MI_FR_PaintedMetal')]
+
+
+# 2026-12-02 (art finish): extra M_FR_Surface instances. City Sample ships these as virtual textures, which is what
+# M_FR_Surface samples. name: (texture, cm per tile, tint, roughness, metallic)
+_CS_TEX = '/Game/CitySampleBuildings/'
+SURFACE_MIS = {
+    'MI_FR_MetalGrating': (_CS_TEX + 'Material/MaterialLayer/Textures/T_Metal_Grating_01_C', 120.0, (0.7, 0.7, 0.72), 0.5, 0.6),
+    'MI_FR_Galvanized': (_CS_TEX + 'Material/MaterialLayer/Textures/T_Metal_Galvanized_01_C', 200.0, (0.8, 0.82, 0.85), 0.45, 0.7),
+    'MI_FR_RustSteel': (_CS_TEX + 'Material/MaterialLayer/Textures/T_Corrosion_Rust_01_C', 300.0, (0.9, 0.72, 0.62), 0.8, 0.3),
+    'MI_FR_Cedar': (_CS_TEX + 'Textures/Wood/T_Wood_Cedar_C', 150.0, (0.36, 0.34, 0.32), 0.75, 0.0),   # weathered grey timber (warm sun already tints it)
+    'MI_FR_CopperGreen': (_CS_TEX + 'Textures/MetalCopperOxidized/T_MetalCopperOxidized_C', 300.0, (1.0, 1.0, 1.0), 0.6, 0.3),
+    'MI_FR_StoneCap': (_CS_TEX + 'Textures/Limestone/T_Limestone_Grey_C', 200.0, (0.85, 0.84, 0.8), 0.75, 0.0),
+    'MI_FR_Soil': (_CS_TEX + 'Textures/ConcreteDirty/T_ConcreteDirty_C', 200.0, (0.28, 0.19, 0.12), 0.95, 0.0),
+    'MI_FR_CraneLattice': (_CS_TEX + 'Material/MaterialLayer/Textures/T_Metal_Grating_01_C', 150.0, (0.9, 0.6, 0.06), 0.55, 0.3),
+    'MI_FR_DarkMetal': (_CS_TEX + 'Textures/PaintedMetal/T_PaintedMetal_C', 200.0, (0.12, 0.12, 0.13), 0.6, 0.5),
+}
+
+
+def build_surface_materials():
+    """Create / refresh the SURFACE_MIS instances of M_FR_Surface (wall and roof use the same texture)."""
+    MEL = unreal.MaterialEditingLibrary
+    EAL = unreal.EditorAssetLibrary
+    AT = unreal.AssetToolsHelpers.get_asset_tools()
+    parent = unreal.load_asset(MAT_DIR + 'M_FR_Surface')
+    done = []
+    for name, (texp, scale, tint, rough, metal) in SURFACE_MIS.items():
+        path = MAT_DIR + name
+        tex = unreal.load_asset(texp)
+        if tex is None:
+            unreal.log_warning('build_surface_materials: missing texture %s' % texp)
+            continue
+        mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else AT.create_asset(
+            name, MAT_DIR.rstrip('/'), unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        MEL.set_material_instance_parent(mi, parent)
+        for k in ('WallTex', 'RoofTex'):
+            MEL.set_material_instance_texture_parameter_value(mi, k, tex)
+        for k in ('WallTint', 'RoofTint'):
+            MEL.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*tint, 1))
+        for k, v in (('WallScale', scale), ('Roughness', rough), ('Metallic', metal)):
+            MEL.set_material_instance_scalar_parameter_value(mi, k, v)
+        MEL.update_material_instance(mi)
+        EAL.save_asset(path, False)
+        done.append(name)
+    return done
 
 
 def _mat_pick(options, key):
     return options[_rng('mat', key).randrange(len(options))]
+
+
+# 2026-12-02: district 3 stacks each setback tier as its own building standing on the street, so a lower tier and the
+# tier above share a face where there is no setback -> two facades with different window patterns z-fight. A building
+# gets the `_Recessed<N>` facade (static switch `Recessed`: pixel depth pushed back by `RecessDepth` = N x step cm),
+# N = how many taller buildings overlap it with a shared face plane, so in an A < B < C stack A sits behind B behind C.
+# Only those MIs compile the depth-offset permutation.
+FACADE_RECESS_CM = 4.0
+FACADE_RECESS_LEVELS = 5
+_RECESSED = None
+
+
+def _recessed_buildings(refresh=False):
+    """{label: N} for course buildings overlapped by N taller buildings that share a face plane with them."""
+    global _RECESSED
+    if _RECESSED is not None and not refresh:
+        return _RECESSED
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    boxes = []
+    for a in sub.get_all_level_actors():
+        if isinstance(a, unreal.FRBuilding):
+            l, fp = a.get_actor_location(), a.get_editor_property('footprint')
+            boxes.append((a.get_actor_label(), l.x, l.x + fp.x, l.y, l.y + fp.y, l.z, l.z + a.get_editor_property('roof_height')))
+    out = {}
+    eps = 1.0
+    for i, a in enumerate(boxes):
+        for b in boxes[i + 1:]:
+            if min(a[2], b[2]) - max(a[1], b[1]) <= eps or min(a[4], b[4]) - max(a[3], b[3]) <= eps:
+                continue
+            if min(a[6], b[6]) - max(a[5], b[5]) <= eps:
+                continue
+            if any(abs(a[k] - b[k]) < eps for k in (1, 2, 3, 4)):
+                low = a[0] if a[6] < b[6] else b[0]
+                out[low] = min(out.get(low, 0) + 1, FACADE_RECESS_LEVELS)
+    _RECESSED = out
+    return out
+
+
+# =================================================================================================
+# World-aligned course materials, generated (2026-12-02, art finish stage 1: "less realistic than the background")
+# =================================================================================================
+# M_FR_Surface (props, kit pieces) and M_FR_Facade (buildings) are rebuilt from scratch by build_world_materials(); the
+# parameter names stay the same so every MI_FR_* keeps working. Both sample City Sample virtual textures projected in
+# world space: walls on the X or Y plane (whichever the face looks along), roofs (normal Z > 0.7) from above.
+#   - normal maps (WallNormal / RoofNormal, VT normal) turned into a world normal (TangentSpaceNormal off), so they also
+#     work on sloped and round pieces (the tangent frame is projected onto the surface)
+#   - AORMD masks (WallMasks / RoofMasks, VT linear): R = ambient occlusion, G = roughness variation
+#   - large-scale colour variation (MacroStrength) so the tiling does not read as one flat colour
+# M_FR_Facade adds, on walls only:
+#   - windows (FACADE_WINDOW_PART: anti-aliased, fade to the area average when too small, see the earlier note)
+#   - glass that reflects (GlassRoughness) and shows a fake room behind it (interior mapping: a box RoomDepth deep per
+#     window cell; back wall, side walls, floor and ceiling shaded differently, brightness random per room, lit rooms
+#     use LitColor), a darker reveal band inside the opening (RevealWidth)
+#   - grime: darker near the street (GroundGrime below GrimeGroundHeight), drip streaks below the roof line and under
+#     each window sill (Drip mask, DripStrength)
+#   - static switch Recessed (pixel depth offset RecessDepth) for stacked district-3 tiers, see _recessed_buildings()
+_CS_T = '/Game/CitySampleBuildings/Textures/'
+WM_DEFAULTS = {
+    'WallTex': _CS_T + 'ConcreteDirty/T_ConcreteDirty_C', 'RoofTex': _CS_T + 'ConcreteDirty/T_ConcreteDirty_C',
+    'WallNormal': _CS_T + 'ConcreteDirty/T_ConcreteDirty_N', 'RoofNormal': _CS_T + 'ConcreteDirty/T_ConcreteDirty_N',
+    'WallMasks': _CS_T + 'ConcreteDirty/T_ConcreteDirty_AORMD', 'RoofMasks': _CS_T + 'ConcreteDirty/T_ConcreteDirty_AORMD',
+    'Drip': _CS_T + 'SurfaceFeature/T_GrimeDrip_Detail_Mask',
+}
+WM_SAMPLER = {'WallTex': 'SAMPLERTYPE_VIRTUAL_COLOR', 'RoofTex': 'SAMPLERTYPE_VIRTUAL_COLOR',
+              'WallNormal': 'SAMPLERTYPE_VIRTUAL_NORMAL', 'RoofNormal': 'SAMPLERTYPE_VIRTUAL_NORMAL',
+              'WallMasks': 'SAMPLERTYPE_VIRTUAL_LINEAR_COLOR', 'RoofMasks': 'SAMPLERTYPE_VIRTUAL_LINEAR_COLOR',
+              'Drip': 'SAMPLERTYPE_VIRTUAL_ALPHA'}
+WM_SCALARS_COMMON = {'WallScale': 250.0, 'RoofScale': 400.0, 'Roughness': 0.85, 'Specular': 0.4, 'Metallic': 0.0,
+                     'NormalStrength': 1.0, 'AOStrength': 0.8, 'MaskRoughness': 1.0, 'MacroStrength': 0.12}
+WM_VECTORS_COMMON = {'WallTint': (1, 1, 1), 'RoofTint': (0.45, 0.45, 0.45)}
+WM_SCALARS_FACADE = {'RoofZ': 100000.0, 'FacadeSeed': 0.0, 'FloorHeight': 330.0, 'WindowSpacing': 170.0,
+                     'WindowWidth': 85.0, 'WindowHeight': 150.0, 'SillHeight': 90.0, 'GroundFloorZ': 380.0,
+                     'TopMargin': 160.0, 'FrameWidth': 8.0, 'LitRatio': 0.25, 'GlassRoughness': 0.06,
+                     'LitIntensity': 1.2, 'RecessDepth': 4.0, 'GroundGrime': 0.3, 'GrimeGroundHeight': 600.0,
+                     'DripStrength': 0.5, 'DripScale': 300.0, 'RoomDepth': 350.0, 'GlassInterior': 0.85,
+                     'RevealWidth': 12.0}
+WM_VECTORS_FACADE = {'FrameColor': (0.25, 0.24, 0.22), 'GlassColor': (0.05, 0.06, 0.07), 'LitColor': (1.0, 0.8, 0.55),
+                     'RoomColor': (0.16, 0.145, 0.13)}
+
+_WM_UV_HLSL = """float xf = abs(N.x) > abs(N.y) ? 1.0 : 0.0;
+float2 w = xf > 0.5 ? float2(P.y, -P.z) : float2(P.x, -P.z);
+DripUV = w / float2(DripScale, DripScale * 1.6);
+return float4(w / WallScale, P.xy / RoofScale);"""
+
+_WM_CORE_HLSL = """float roofW = saturate((N.z - 0.7) * 10.0);
+float xf = abs(N.x) > abs(N.y) ? 1.0 : 0.0;
+float3 du = xf > 0.5 ? float3(0, 1, 0) : float3(1, 0, 0);
+float3 duW = normalize(du - N * dot(du, N) + 1e-5);
+float3 upW = normalize(float3(0, 0, 1) - N * N.z + 1e-5);
+float3 tw = normalize(WallNrm * float3(NormalStrength, NormalStrength, 1.0));
+float3 nW = normalize(tw.x * duW + tw.y * upW + tw.z * N);
+float3 rx = normalize(float3(1, 0, 0) - N * N.x + 1e-5);
+float3 ry = normalize(float3(0, -1, 0) + N * N.y + 1e-5);
+float3 tr = normalize(RoofNrm * float3(NormalStrength, NormalStrength, 1.0));
+float3 nR = normalize(tr.x * rx + tr.y * ry + tr.z * N);
+float3 nrm = normalize(lerp(nW, nR, roofW));
+float4 msk = lerp(WallM, RoofM, roofW);
+float ao = lerp(1.0, msk.r, AOStrength);
+float rough = saturate(Roughness * lerp(1.0, 0.55 + 0.9 * msk.g, MaskRoughness));
+float macro = 0.5 + 0.25 * sin(P.x / 730.0 + 1.3 * sin(P.y / 910.0)) + 0.25 * sin(P.y / 570.0 + 1.7 * sin(P.z / 830.0) + P.x / 1300.0);
+float3 base = lerp(WallC * WallTint, RoofC * RoofTint, roofW) * (1.0 + MacroStrength * (macro - 0.5) * 2.0);
+"""
+
+_WM_SURFACE_TAIL = """NormalWS = nrm;
+MSA = float3(Metallic, Specular, ao);
+return float4(base, rough);"""
+
+FACADE_WINDOW_PART = """float u = abs(N.x) > abs(N.y) ? P.y : P.x;
+float side = step(abs(N.z), 0.5);
+float zl = P.z - floor(P.z / FloorH) * FloorH;
+float ul = u - floor(u / Spacing) * Spacing;
+float wu = max(fwidth(u), 0.001);
+float wz = max(fwidth(P.z), 0.001);
+float x0 = (Spacing - WinW) * 0.5;
+float fr = Frame;
+float inW = saturate((ul - x0) / wu + 0.5) * saturate((x0 + WinW - ul) / wu + 0.5)
+          * saturate((zl - Sill) / wz + 0.5) * saturate((Sill + WinH - zl) / wz + 0.5);
+float inF = saturate((ul - x0 + fr) / wu + 0.5) * saturate((x0 + WinW + fr - ul) / wu + 0.5)
+          * saturate((zl - Sill + fr) / wz + 0.5) * saturate((Sill + WinH + fr * 2.0 - zl) / wz + 0.5);
+float cx = floor(u / Spacing);
+float cz = floor(P.z / FloorH);
+float h = frac(sin(dot(float3(cx, cz, Seed), float3(12.9898, 78.233, 37.719))) * 43758.5453);
+float lit = step(h, LitRatio);
+float avgW = (WinW * WinH) / (Spacing * FloorH);
+float avgF = ((WinW + 2.0 * fr) * (WinH + 3.0 * fr)) / (Spacing * FloorH);
+float fade = saturate((max(wu / Spacing, wz / FloorH) - 0.12) / 0.18);
+float valid = side * step(GroundZ, P.z) * step(P.z, RoofZ - TopMargin);
+float frameM = lerp(saturate(inF - inW), saturate(avgF - avgW), fade) * valid;
+float litM = lerp(lit * inW, LitRatio * avgW, fade) * valid;
+inW = lerp(inW, avgW, fade) * valid;
+"""
+
+_WM_FACADE_TAIL = """float wallW = (1.0 - roofW) * side;
+float ground = saturate(1.0 - P.z / GrimeGroundHeight);
+float nearTop = saturate(1.0 - (RoofZ - P.z) / 900.0) * step(P.z, RoofZ);
+float colW = saturate((ul - x0 + 15.0) / wu + 0.5) * saturate((x0 + WinW + 15.0 - ul) / wu + 0.5);
+float underW = colW * step(zl, Sill) * saturate(zl / max(Sill, 1.0)) * valid * (1.0 - fade);
+float grime = saturate(GroundGrime * ground + Drip * DripStrength * (0.6 * nearTop + underW)) * wallW;
+base *= (1.0 - grime);
+float3 V = -CamV;
+float3 nface = xf > 0.5 ? float3(sign(N.x), 0, 0) : float3(0, sign(N.y), 0);
+float dx = dot(V, du);
+float dy = V.z;
+float dz = max(dot(V, -nface), 0.05);
+float tx = dx > 0 ? (Spacing - ul) / dx : ul / max(-dx, 1e-4);
+float ty = dy > 0 ? (FloorH - zl) / dy : zl / max(-dy, 1e-4);
+float tz = RoomDepth / dz;
+float shade = (tz <= tx && tz <= ty) ? 0.75 : ((ty <= tx) ? (dy > 0 ? 1.0 : 0.22) : 0.45);
+float roomB = 0.35 + 0.65 * frac(h * 7.31);
+float3 roomCol = lerp(RoomColor * roomB, LitColor * 0.45, lit) * shade;   // daylight: a lit room is only brighter, not a white panel
+float3 interior = lerp(roomCol, GlassColor * 1.5, fade);
+float edge = min(min(ul - x0, x0 + WinW - ul), min(zl - Sill, Sill + WinH - zl));
+float reveal = lerp(lerp(0.45, 1.0, saturate(edge / RevealWidth)), 1.0, fade);
+float3 glass = lerp(GlassColor, interior, GlassInterior) * reveal;
+base = lerp(base, FrameColor, frameM);
+base = lerp(base, glass, inW);
+rough = lerp(rough, GlassRoughness, inW);
+nrm = normalize(lerp(nrm, N, saturate(inW + frameM)));
+ao = lerp(ao, 1.0, inW);
+Emissive = LitColor * LitIntensity * litM * lerp(shade, 0.7, fade) * 0.35;
+NormalWS = nrm;
+MSA = float3(0.0, lerp(Specular, 0.9, inW), ao);
+return float4(base, rough);"""
+
+
+def build_world_materials():
+    """Rebuild M_FR_Surface and M_FR_Facade from scratch (same parameter names, plus the new ones)."""
+    MEL = unreal.MaterialEditingLibrary
+    EAL = unreal.EditorAssetLibrary
+    made = []
+    for name, facade in (('M_FR_Surface', False), ('M_FR_Facade', True)):
+        path = MAT_DIR + name
+        mat = unreal.load_asset(path)
+        MEL.delete_all_material_expressions(mat)
+        mat.set_editor_property('tangent_space_normal', False)
+        y = [0]
+
+        def node(cls, x=-1600):
+            y[0] += 110
+            return MEL.create_material_expression(mat, cls, x, y[0])
+
+        def scalar(n, v):
+            e = node(unreal.MaterialExpressionScalarParameter)
+            e.set_editor_property('parameter_name', n); e.set_editor_property('default_value', v)
+            return e
+
+        def vector(n, v):
+            e = node(unreal.MaterialExpressionVectorParameter)
+            e.set_editor_property('parameter_name', n); e.set_editor_property('default_value', unreal.LinearColor(*v, 1))
+            return e
+
+        def custom(code, inputs, out_type, extra_outputs, x):
+            e = node(unreal.MaterialExpressionCustom, x)
+            e.set_editor_property('code', code)
+            e.set_editor_property('output_type', out_type)
+            ins = []
+            for n in inputs:
+                ci = unreal.CustomInput(); ci.set_editor_property('input_name', n); ins.append(ci)
+            e.set_editor_property('inputs', ins)
+            outs = []
+            for n, t in extra_outputs:
+                co = unreal.CustomOutput(); co.set_editor_property('output_name', n); co.set_editor_property('output_type', t); outs.append(co)
+            e.set_editor_property('additional_outputs', outs)
+            return e
+
+        def mask(src, out, chans, x=-500):
+            e = node(unreal.MaterialExpressionComponentMask, x)
+            for c in 'rgba':
+                e.set_editor_property(c, c in chans)
+            MEL.connect_material_expressions(src, out, e, '')
+            return e
+
+        F3, F4 = unreal.CustomMaterialOutputType.CMOT_FLOAT3, unreal.CustomMaterialOutputType.CMOT_FLOAT4
+        P = node(unreal.MaterialExpressionWorldPosition)
+        N = node(unreal.MaterialExpressionVertexNormalWS)
+        cam = node(unreal.MaterialExpressionCameraVectorWS)
+        sc = dict(WM_SCALARS_COMMON, **(WM_SCALARS_FACADE if facade else {}))
+        vc = dict(WM_VECTORS_COMMON, **(WM_VECTORS_FACADE if facade else {}))
+        S = {k: scalar(k, v) for k, v in sc.items()}
+        Vv = {k: vector(k, v) for k, v in vc.items()}
+        # UVs
+        uv = custom(_WM_UV_HLSL, ['P', 'N', 'WallScale', 'RoofScale', 'DripScale'], F4,
+                    [('DripUV', unreal.CustomMaterialOutputType.CMOT_FLOAT2)], -1300)
+        MEL.connect_material_expressions(P, '', uv, 'P'); MEL.connect_material_expressions(N, '', uv, 'N')
+        MEL.connect_material_expressions(S['WallScale'], '', uv, 'WallScale')
+        MEL.connect_material_expressions(S['RoofScale'], '', uv, 'RoofScale')
+        if facade:
+            MEL.connect_material_expressions(S['DripScale'], '', uv, 'DripScale')
+        else:
+            MEL.connect_material_expressions(scalar('DripScale', 300.0), '', uv, 'DripScale')
+        wall_uv, roof_uv = mask(uv, '', 'rg', -1100), mask(uv, '', 'ba', -1100)
+        tex = {}
+        for k in ('WallTex', 'RoofTex', 'WallNormal', 'RoofNormal', 'WallMasks', 'RoofMasks') + (('Drip',) if facade else ()):
+            e = node(unreal.MaterialExpressionTextureSampleParameter2D, -900)
+            e.set_editor_property('parameter_name', k)
+            e.set_editor_property('texture', unreal.load_asset(WM_DEFAULTS[k]))
+            e.set_editor_property('sampler_type', getattr(unreal.MaterialSamplerType, WM_SAMPLER[k]))
+            if k == 'Drip':
+                MEL.connect_material_expressions(uv, 'DripUV', e, 'UVs')
+            else:
+                MEL.connect_material_expressions(roof_uv if k.startswith('Roof') else wall_uv, '', e, 'UVs')
+            tex[k] = e
+        inputs = ['P', 'N', 'WallC', 'RoofC', 'WallNrm', 'RoofNrm', 'WallM', 'RoofM'] + list(sc) + list(vc)
+        extra = [('NormalWS', F3), ('MSA', F3)]
+        code = _WM_CORE_HLSL + _WM_SURFACE_TAIL
+        if facade:
+            inputs = inputs + ['CamV', 'Drip', 'Seed', 'FloorH', 'Spacing', 'WinW', 'WinH', 'Sill', 'GroundZ', 'Frame']
+            extra.append(('Emissive', F3))
+            code = _WM_CORE_HLSL + FACADE_WINDOW_PART + _WM_FACADE_TAIL
+        sh = custom(code, inputs, F4, extra, -400)
+        for k, src, out in (('P', P, ''), ('N', N, ''), ('WallC', tex['WallTex'], 'RGB'), ('RoofC', tex['RoofTex'], 'RGB'),
+                            ('WallNrm', tex['WallNormal'], 'RGB'), ('RoofNrm', tex['RoofNormal'], 'RGB'),
+                            ('WallM', tex['WallMasks'], 'RGBA'), ('RoofM', tex['RoofMasks'], 'RGBA')):
+            MEL.connect_material_expressions(src, out, sh, k)
+        for k in sc:
+            MEL.connect_material_expressions(S[k], '', sh, k)
+        for k in vc:
+            MEL.connect_material_expressions(Vv[k], '', sh, k)
+        if facade:
+            MEL.connect_material_expressions(cam, '', sh, 'CamV')
+            MEL.connect_material_expressions(tex['Drip'], 'A', sh, 'Drip')
+            for alias, k in (('Seed', 'FacadeSeed'), ('FloorH', 'FloorHeight'), ('Spacing', 'WindowSpacing'),
+                             ('WinW', 'WindowWidth'), ('WinH', 'WindowHeight'), ('Sill', 'SillHeight'),
+                             ('GroundZ', 'GroundFloorZ'), ('Frame', 'FrameWidth')):
+                MEL.connect_material_expressions(S[k], '', sh, alias)
+        MEL.connect_material_property(mask(sh, '', 'rgb'), '', unreal.MaterialProperty.MP_BASE_COLOR)
+        MEL.connect_material_property(mask(sh, '', 'a'), '', unreal.MaterialProperty.MP_ROUGHNESS)
+        MEL.connect_material_property(sh, 'NormalWS', unreal.MaterialProperty.MP_NORMAL)
+        msa = sh
+        MEL.connect_material_property(mask(msa, 'MSA', 'r'), '', unreal.MaterialProperty.MP_METALLIC)
+        MEL.connect_material_property(mask(msa, 'MSA', 'g'), '', unreal.MaterialProperty.MP_SPECULAR)
+        MEL.connect_material_property(mask(msa, 'MSA', 'b'), '', unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+        if facade:
+            MEL.connect_material_property(sh, 'Emissive', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+            sw = node(unreal.MaterialExpressionStaticSwitchParameter, -300)
+            sw.set_editor_property('parameter_name', 'Recessed'); sw.set_editor_property('default_value', False)
+            zero = node(unreal.MaterialExpressionConstant, -500)
+            MEL.connect_material_expressions(S['RecessDepth'], '', sw, 'True')
+            MEL.connect_material_expressions(zero, '', sw, 'False')
+            MEL.connect_material_property(sw, '', unreal.MaterialProperty.MP_PIXEL_DEPTH_OFFSET)
+        MEL.recompile_material(mat)
+        EAL.save_asset(path, False)
+        made.append((name, MEL.get_num_material_expressions(mat)))
+    return made
+
+
+# Which normal / AORMD maps go with a wall texture (first prefix that matches the MI's WallTex asset name). Textures
+# without a normal map of their own borrow a close one at a lower NormalStrength; glass gets none.
+WM_MAPS = [
+    ('T_BrickOffset_YellowWorn', 'T_BrickOffset_YellowWorn_N', 'T_BrickOffset_YellowWorn_AORMD', 1.0),
+    ('T_BrickOffsetAlt', 'T_BrickOffsetAlt_N', 'T_BrickOffsetAlt_AORMD', 1.0),
+    ('T_BrickOffset', 'T_BrickOffset_N', 'T_BrickOffset_AORMD', 1.0),
+    ('T_BrickStacked', 'T_BrickStacked_N', 'T_BrickStacked_AORMD', 1.0),
+    ('T_Limestone', 'T_Limestone_N', 'T_Limestone_AORMD', 1.0),
+    ('T_Granite_Black', 'T_Granite_Black_N', 'T_Granite_Black_AORMD', 1.0),
+    ('T_Granite', 'T_Granite_N', 'T_Granite_AORMD', 1.0),
+    ('T_ConcreteDirty', 'T_ConcreteDirty_N', 'T_ConcreteDirty_AORMD', 1.0),
+    ('T_PaintedMetal', 'T_PaintedMetal_N', 'T_PaintedMetal_AORMD', 1.0),
+    ('T_Wood', 'T_Wood_N', 'T_Wood_AORMD', 1.0),
+    ('T_MetalCopperOxidized', 'T_MetalCopperOxidized_N', 'T_MetalCopperOxidized_AORMD', 1.0),
+    ('T_Corrosion_Rust', 'T_Corrosion_Rust_03_N', 'T_Corrosion_Rust_01_AORM', 1.0),
+    ('T_Metal_Grating', 'T_Metal_Grating_01_N', 'T_Metal_Grating_01_AORM', 1.0),
+    ('T_Metal_Galvanized', 'T_PaintedMetal_N', 'T_Metal_Galvanized_01_AORM', 0.5),
+    ('T_MetalBrushed', 'T_MetalBrushed_N', 'T_MetalBrushed_AORMD', 1.0),
+    ('T_PaintedStone', 'T_PaintedStone_N', 'T_ConcreteDirty_AORMD', 0.7),
+]
+WM_FLAT = {'MI_FR_Glass': 0.0}      # MI name -> NormalStrength override (and AOStrength 0)
+_TEX_PATHS = None
+
+
+def _tex_path(name):
+    global _TEX_PATHS
+    if _TEX_PATHS is None:
+        ar = unreal.AssetRegistryHelpers.get_asset_registry()
+        f = unreal.ARFilter(package_paths=['/Game/CitySampleBuildings'], recursive_paths=True,
+                            class_paths=[unreal.TopLevelAssetPath('/Script/Engine', 'Texture2D')])
+        _TEX_PATHS = {str(a.asset_name): str(a.package_name) for a in ar.get_assets(f)}
+    return _TEX_PATHS.get(name)
+
+
+def apply_material_maps():
+    """Give every MI of M_FR_Surface / M_FR_Facade the normal + AORMD maps that match its WallTex (see WM_MAPS)."""
+    MEL = unreal.MaterialEditingLibrary
+    EAL = unreal.EditorAssetLibrary
+    ar = unreal.AssetRegistryHelpers.get_asset_registry()
+    f = unreal.ARFilter(package_paths=[MAT_DIR.rstrip('/')], class_paths=[unreal.TopLevelAssetPath('/Script/Engine', 'MaterialInstanceConstant')])
+    done, skipped = [], []
+    for a in ar.get_assets(f):
+        mi = unreal.load_asset(str(a.package_name))
+        root = mi.get_editor_property('parent')
+        while isinstance(root, unreal.MaterialInstanceConstant):
+            root = root.get_editor_property('parent')
+        if root is None or root.get_name() not in ('M_FR_Surface', 'M_FR_Facade'):
+            continue
+        if isinstance(mi.get_editor_property('parent'), unreal.MaterialInstanceConstant):
+            continue        # _Recessed<N> children inherit from their facade MI
+        wall = MEL.get_material_instance_texture_parameter_value(mi, 'WallTex')
+        wname = wall.get_name() if wall else ''
+        hit = next((m for m in WM_MAPS if wname.startswith(m[0])), None)
+        name = str(a.asset_name)
+        if name in WM_FLAT:
+            MEL.set_material_instance_scalar_parameter_value(mi, 'NormalStrength', WM_FLAT[name])
+            MEL.set_material_instance_scalar_parameter_value(mi, 'AOStrength', 0.0)
+        elif hit:
+            n, m = unreal.load_asset(_tex_path(hit[1])), unreal.load_asset(_tex_path(hit[2]))
+            MEL.set_material_instance_texture_parameter_value(mi, 'WallNormal', n)
+            MEL.set_material_instance_texture_parameter_value(mi, 'WallMasks', m)
+            MEL.set_material_instance_scalar_parameter_value(mi, 'NormalStrength', hit[3])
+        else:
+            skipped.append((name, wname))
+            continue
+        MEL.update_material_instance(mi)
+        EAL.save_asset(str(a.package_name), False)
+        done.append((name, hit[0] if hit else 'flat'))
+    return done, skipped
+
+
+def build_recessed_facades():
+    """Add the Recessed switch to M_FR_Facade (once) and make the <facade MI>_Recessed<N> children the course uses."""
+    MEL = unreal.MaterialEditingLibrary
+    EAL = unreal.EditorAssetLibrary
+    AT = unreal.AssetToolsHelpers.get_asset_tools()
+    mat = unreal.load_asset(MAT_DIR + 'M_FR_Facade')
+    if MEL.get_material_property_input_node(mat, unreal.MaterialProperty.MP_PIXEL_DEPTH_OFFSET) is None:
+        sw = MEL.create_material_expression(mat, unreal.MaterialExpressionStaticSwitchParameter, -400, 900)
+        sw.set_editor_property('parameter_name', 'Recessed')
+        sw.set_editor_property('default_value', False)
+        depth = MEL.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -700, 850)
+        depth.set_editor_property('parameter_name', 'RecessDepth')
+        depth.set_editor_property('default_value', FACADE_RECESS_CM)
+        zero = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant, -700, 950)
+        MEL.connect_material_expressions(depth, '', sw, 'True')
+        MEL.connect_material_expressions(zero, '', sw, 'False')
+        MEL.connect_material_property(sw, '', unreal.MaterialProperty.MP_PIXEL_DEPTH_OFFSET)
+        MEL.recompile_material(mat)
+        EAL.save_asset(MAT_DIR + 'M_FR_Facade', False)
+    done = []
+    # only the facade / level pairs the course actually uses
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    levels = _recessed_buildings(True)
+    needed = set()
+    for a in sub.get_all_level_actors():
+        if isinstance(a, unreal.FRBuilding) and a.get_actor_label() in levels:
+            rname = course_material_for(a)
+            if '_Recessed' in rname:
+                needed.add(rname)
+    for rname in sorted(needed):
+        name, level = rname.rsplit('_Recessed', 1)
+        level = int(level)
+        path = MAT_DIR + rname
+        mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else AT.create_asset(
+            rname, MAT_DIR.rstrip('/'), unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        MEL.set_material_instance_parent(mi, unreal.load_asset(MAT_DIR + name))
+        MEL.set_material_instance_static_switch_parameter_value(mi, 'Recessed', True)
+        MEL.set_material_instance_scalar_parameter_value(mi, 'RecessDepth', FACADE_RECESS_CM * level)
+        MEL.update_material_instance(mi)
+        EAL.save_asset(path, False)
+        done.append(rname)
+    return done
 
 
 def course_material_for(actor):
@@ -1518,7 +1964,11 @@ def course_material_for(actor):
         if label.startswith(key):
             return name
     if isinstance(actor, unreal.FRBuilding):
-        return _mat_pick(MAT_BY_CONCEPT.get(actor.get_editor_property('concept'), ['MI_FR_Concrete']), label)
+        name = _mat_pick(MAT_BY_CONCEPT.get(actor.get_editor_property('concept'), ['MI_FR_Concrete']), label)
+        level = _recessed_buildings().get(label, 0)
+        if level and name.startswith('MI_FR_Facade_'):
+            name += '_Recessed%d' % level
+        return name
     ptype = actor.get_editor_property('prop_type')
     if ptype in MAT_METAL_TYPES:
         return 'MI_FR_PaintedMetal'
@@ -1526,6 +1976,8 @@ def course_material_for(actor):
         return 'MI_FR_WoodTank'
     if ptype in MAT_BRICK_TYPES:
         return 'MI_FR_BrickGrey'
+    if ptype == T.RAMP:
+        return 'MI_FR_Cedar'      # rooftop ramps read as timber ramps
     if ptype == T.CUSTOM:
         for key, name in MAT_BY_STRUCT:
             if key in label:
@@ -1570,8 +2022,28 @@ _DK = '/Game/Deko_MatrixDemo/City/Meshes/'
 _WOOD, _METAL = MAT_DIR + 'MI_FR_WoodTank.MI_FR_WoodTank', MAT_DIR + 'MI_FR_PaintedMetal.MI_FR_PaintedMetal'
 _GLASS, _BRICK = MAT_DIR + 'MI_FR_Glass.MI_FR_Glass', MAT_DIR + 'MI_FR_BrickRed.MI_FR_BrickRed'
 _CUBE = '/Engine/BasicShapes/Cube.Cube'
+_PRISM = '/Game/FreeRunner/Meshes/SM_FR_Prism.SM_FR_Prism'             # build_shape_meshes()
+_FLANGE = '/Game/FreeRunner/Meshes/SM_FR_DuctFlange.SM_FR_DuctFlange'
 _GRANITE, _YELLOW = MAT_DIR + 'MI_FR_Granite.MI_FR_Granite', MAT_DIR + 'MI_FR_CraneYellow.MI_FR_CraneYellow'
 _ADS = ['/Game/Deko_MatrixDemo/City/Materials/MI_StandingSignAd_%s.MI_StandingSignAd_%s' % (n, n) for n in ('A02', 'A03', 'B02', 'B03')]
+
+
+def _mi(name):
+    return MAT_DIR + name + '.' + name
+
+
+def _capped(body_mat, cap=0.05):
+    """Brick body + stone coping (top `cap` of the height, 2% wider on every side)."""
+    return [[_vp(_CUBE, (0, 0, 0), (1, 1, 1 - cap), mat=body_mat),
+             _vp(_CUBE, (-0.02, -0.02, 1 - cap), (1.02, 1.02, 1), mat=_mi('MI_FR_StoneCap'))]]
+
+
+def _planter(wx, wy):
+    """Cedar planter walls (thickness as a ratio of each side) and soil 10% below the rim."""
+    c, soil = _mi('MI_FR_Cedar'), _mi('MI_FR_Soil')
+    return [_vp(_CUBE, (0, 0, 0), (wx, 1, 1), mat=c), _vp(_CUBE, (1 - wx, 0, 0), (1, 1, 1), mat=c),
+            _vp(_CUBE, (wx, 0, 0), (1 - wx, wy, 1), mat=c), _vp(_CUBE, (wx, 1 - wy, 0), (1 - wx, 1, 1), mat=c),
+            _vp(_CUBE, (wx, wy, 0), (1 - wx, 1 - wy, 0.88), mat=soil)]
 
 
 def _vp(mesh, lo=(0, 0, 0), hi=(1, 1, 1), fit='Stretch', tile=False, yaw=0, mat=None, pitch=0, roll=0):
@@ -1614,7 +2086,12 @@ VIS_TABLE = {
                      [_vp(_C1 + 'SM_CinderStack_01a.SM_CinderStack_01a')],
                      [_vp(_C1 + 'SM_ConcreteBag_03a.SM_ConcreteBag_03a')],
                      [_vp(_DK + 'SM_LumberStack_A01_N1.SM_LumberStack_A01_N1', yaw=90)]],
-    'ScaffoldTier': [[_vp(_DK + 'SM_Scaffolding_%s01_N1.SM_Scaffolding_%s01_N1' % (c, c))] for c in 'ABC'],
+    # 2026-12-02 (feedback: the 6m Deko scaffold towers squashed into a 2m tier looked doubled and broken): a scaffold
+    # tier is four galvanized tubes, a thin steel frame and a board deck on top; a 2-tier scaffold stacks two of them
+    'ScaffoldTier': [[_vp(_CYL, (x, y, 0), (x + 0.02, y + 0.03, 0.94), mat=_mi('MI_FR_Galvanized'))
+                      for x, y in ((0.01, 0.01), (0.97, 0.01), (0.01, 0.96), (0.97, 0.96))]
+                     + [_vp(_CUBE, (0, 0, 0.91), (1, 1, 0.94), mat=_mi('MI_FR_Galvanized')),
+                        _vp(_DK + 'SM_LumberBoard_B02_N1.SM_LumberBoard_B02_N1', (0, 0, 0.94), (1, 1, 1), tile=True)]],
     'PlywoodWall': [[_vp(_DK + 'SM_PlywoodBoards_A01_N1.SM_PlywoodBoards_A01_N1', tile=True)],
                     [_vp(_DK + 'SM_PlywoodBoards_B01_N1.SM_PlywoodBoards_B01_N1', tile=True)]],
     'VentPipe': [[_vp(_CYL, mat=_METAL)]],
@@ -1624,10 +2101,15 @@ VIS_TABLE = {
     'TankBody': [[_vp(_CYL, mat=_WOOD)]],
     'TankRoof': [[_vp(_CONE, mat=_WOOD)]],
     # 2026-12-02 (map art step 3): round ducts, fan stacks, flues, glass skylights
-    'DuctTube': [[_vp(_CYL, pitch=90, mat=_METAL)]],                     # duct_run part 3 (7m along X)
-    # Duct prop 400x80x200: supports 30 wide at both ends up to 140, duct 140..200
-    'Duct': [[_vp(_CUBE, (0, 0.1, 0), (0.075, 0.9, 0.7), mat=_METAL), _vp(_CUBE, (0.925, 0.1, 0), (1, 0.9, 0.7), mat=_METAL),
-              _vp(_CYL, (0, 0.125, 0.7), (1, 0.875, 1), pitch=90, mat=_METAL)]],
+    # 2026-12-02 (feedback: a 1m round grey tube read as a log, not a duct): rectangular galvanized sheet duct with
+    # flange joints every metre (SM_FR_DuctFlange tiled along X)
+    'DuctTube': [[_vp(_CUBE, (0, 0.04, 0.05), (1, 0.96, 0.95), mat=_mi('MI_FR_Galvanized')),   # duct_run part 3 (7m along X)
+                  _vp(_FLANGE, tile=True, mat=_mi('MI_FR_PaintedMetal'))]],
+    # Duct prop 400x80x200: supports 30 wide at both ends up to 140, duct 140..200; supports are a post and a cross bar
+    'Duct': [[_vp(_CUBE, (0, 0.06, 0.72), (1, 0.94, 0.98), mat=_mi('MI_FR_Galvanized')),
+              _vp(_FLANGE, (0, 0.03, 0.7), (1, 0.97, 1), tile=True, mat=_mi('MI_FR_PaintedMetal'))]
+             + [_vp(_CUBE, (x0, 0.45, 0), (x0 + 0.02, 0.55, 0.7), mat=_mi('MI_FR_DarkMetal')) for x0 in (0.03, 0.95)]
+             + [_vp(_CUBE, (x0, 0.08, 0.66), (x1, 0.92, 0.7), mat=_mi('MI_FR_DarkMetal')) for x0, x1 in ((0, 0.075), (0.925, 1))]],
     'FanStack': [[_vp(_CYL, mat=_METAL)]],
     'Flue': [[_vp(_CYL, mat=_BRICK)]],
     'Skylight': [[_vp(_CUBE, (0, 0, 0), (1, 1, 0.5), mat=_METAL), _vp(_CUBE, (0.06, 0.06, 0.5), (0.94, 0.94, 1), mat=_GLASS)]],
@@ -1651,16 +2133,70 @@ VIS_TABLE = {
     'SignAdY': _ad_panel((0, 0, 0), (1, 1, 1), 0, _ADS),
     'BillboardFrame': [[_vp(_CUBE, (0, 0, 0), (0.03, 1, 0.12), mat=_METAL), _vp(_CUBE, (0.97, 0, 0), (1, 1, 0.12), mat=_METAL)] + v
                        for v in _ad_panel((0, 0, 0.11), (1, 0.667, 1), 1, _ADS)],
+    # 2026-12-02 (art finish): the remaining painted boxes. Pieces only cover the block (collision stays the block).
+    # brick bodies with a stone coping that sticks out a little at the top
+    'StairhouseBody': _capped(_mi('MI_FR_BrickRed')),        # bulkhead_tank part 0 (3.8 x 3.4 x 3.0)
+    'MachineRoomBody': _capped(_mi('MI_FR_BrickBeige')),     # machine_room part 0 (6 x 4.2 x 4)
+    'ChimneyBody': _capped(_mi('MI_FR_BrickRed'), 0.08),     # chimney_breast part 0 (2.4 x 0.9 x 1.6)
+    'LowWall': _capped(_mi('MI_FR_BrickGrey'), 0.12),        # LowWall prop (300 x 20 x 100)
+    # steel door on the bulkhead (box 100 x 6 x 210 in front of the wall): galvanized frame, painted panel, handle.
+    # (City Sample's door meshes render as flat black slabs outside their building kit, so the door is built here.)
+    'DoorPanel': [[_vp(_CUBE, (0, 0.4, 0), (1, 1, 1), mat=_mi('MI_FR_Galvanized')),
+                   _vp(_CUBE, (0.08, 0, 0), (0.92, 0.6, 0.94), mat=_mi(m)),
+                   _vp(_CUBE, (0.76, -0.6, 0.45), (0.84, 0, 0.5), mat=_mi('MI_FR_Galvanized'))]
+                  for m in ('MI_FR_DarkMetal', 'MI_FR_PaintedMetal')],
+    # machine room louvre (250 x 6 x 100): dark back plate and four galvanized slats
+    'Louvre': [[_vp(_CUBE, (0, 0.5, 0), (1, 1, 1), mat=_mi('MI_FR_DarkMetal'))]
+               + [_vp(_CUBE, (0.02, 0, z), (0.98, 0.6, z + 0.1), mat=_mi('MI_FR_Galvanized')) for z in (0.1, 0.32, 0.54, 0.76)]],
+    # cooling tower body (4 x 4 x 3.2): galvanized casing, three dark louvre bands, top rim
+    'CoolingBody': [[_vp(_CUBE, (0.01, 0.01, 0), (0.99, 0.99, 1), mat=_mi('MI_FR_Galvanized'))]
+                    + [_vp(_CUBE, (0, 0, z), (1, 1, z + 0.12), mat=_mi('MI_FR_DarkMetal')) for z in (0.15, 0.4, 0.65)]
+                    + [_vp(_CUBE, (0, 0, 0.94), (1, 1, 1), mat=_mi('MI_FR_Galvanized'))]],
+    # duct stand (30 x 80 x 140): two legs, mid brace, top bar
+    'DuctStand': [[_vp(_CUBE, (0.35, 0, 0), (0.65, 0.08, 1), mat=_mi('MI_FR_DarkMetal')),
+                   _vp(_CUBE, (0.35, 0.92, 0), (0.65, 1, 1), mat=_mi('MI_FR_DarkMetal')),
+                   _vp(_CUBE, (0.4, 0, 0.48), (0.6, 1, 0.52), mat=_mi('MI_FR_DarkMetal')),
+                   _vp(_CUBE, (0.25, 0, 0.94), (0.75, 1, 1), mat=_mi('MI_FR_DarkMetal'))]],
+    # gabled glass roofs (feedback: the stepped boxes read as black stairs). The lower step part becomes one glass prism
+    # reaching the ridge height (ratios outside 0..1 reach over the curb / body), the upper step part becomes the ridge bar.
+    'GableGlass': [[_vp(_PRISM, (0, -0.214, 0), (1, 1.214, 1.714), mat=_GLASS)]],       # skylight_gable part 1
+    'GableRidge': [[_vp(_CUBE, (0, 0.433, 0.88), (1, 0.567, 1.08), mat=_mi('MI_FR_DarkMetal'))]],   # skylight_gable part 2
+    'GreenhouseRoof': [[_vp(_PRISM, (0, -0.333, 0), (1, 1.333, 1.75), mat=_GLASS)]],    # greenhouse part 1
+    'GreenhouseRidge': [[_vp(_CUBE, (0, 0.45, 0.867), (1, 0.55, 1.067), mat=_mi('MI_FR_DarkMetal'))]],   # greenhouse part 2
+    # greenhouse body (4 x 3 x 2.2): glass, dark metal sill and corner posts
+    'GreenhouseBody': [[_vp(_CUBE, (0.01, 0.01, 0.08), (0.99, 0.99, 1), mat=_GLASS),
+                        _vp(_CUBE, (0, 0, 0), (1, 1, 0.08), mat=_mi('MI_FR_DarkMetal'))]
+                       + [_vp(_CUBE, (x, y, 0), (x + 0.025, y + 0.03, 1), mat=_mi('MI_FR_DarkMetal'))
+                          for x, y in ((0, 0), (0.975, 0), (0, 0.97), (0.975, 0.97))]],
+    # roof hatch (100 x 100 x 60): galvanized curb, dark lid slightly wider, handle
+    'RoofHatch': [[_vp(_CUBE, (0.06, 0.06, 0), (0.94, 0.94, 0.78), mat=_mi('MI_FR_Galvanized')),
+                   _vp(_CUBE, (0, 0, 0.78), (1, 1, 0.94), mat=_mi('MI_FR_DarkMetal')),
+                   _vp(_CUBE, (0.4, 0.05, 0.94), (0.6, 0.12, 1), mat=_mi('MI_FR_Galvanized'))]],
+    # roof bench (200 x 50 x 75): cedar slats across the seat, two leg frames
+    'RoofBench': [[_vp(_DK + 'SM_LumberBoard_A02_N1.SM_LumberBoard_A02_N1', (0, 0, 0.82), (1, 1, 1), tile=True,
+                       mat=_mi('MI_FR_Cedar')),
+                   _vp(_CUBE, (0.05, 0.08, 0), (0.12, 0.92, 0.82), mat=_mi('MI_FR_Cedar')),
+                   _vp(_CUBE, (0.88, 0.08, 0), (0.95, 0.92, 0.82), mat=_mi('MI_FR_Cedar'))]],
+    # planters: four cedar walls and soil a little below the rim
+    'Planter': [_planter(0.1, 0.1)],                         # 60 x 60 x 60
+    'PlanterBox': [_planter(0.03, 0.1)],                     # 200 x 50 x 75
 }
 # custom structure parts -> key (label contains the structure name and part index, see _place_parts)
 # prop types -> key (set explicitly; everything else gets 'Off' and stays a painted box)
 VIS_BY_TYPE = {T.BILLBOARD_FRAME: 'BillboardFrame', T.AC_UNIT: 'ACUnit', T.MATERIAL_PILE: 'MaterialPile', T.SCAFFOLD_TIER: 'ScaffoldTier', T.PLYWOOD_WALL: 'PlywoodWall',
                T.VENT_PIPE: 'VentPipe', T.EXHAUST_FAN: 'ExhaustFan', T.WATER_TANK: 'WaterTank', T.DUCT: 'Duct',
-               T.SKYLIGHT: 'Skylight'}
+               T.SKYLIGHT: 'Skylight', T.ROOF_HATCH: 'RoofHatch', T.LOW_WALL: 'LowWall', T.ROOF_BENCH: 'RoofBench',
+               T.PLANTER: 'Planter', T.PLANTER_BOX: 'PlanterBox'}
 VIS_BY_LABEL = [('_bulkhead_tank2', 'TankBody'), ('_bulkhead_tank3', 'TankRoof'), ('_bulkhead_tank4', 'TankRoof'),
                 ('_tank_stand1', 'TankRoof'), ('_tank_stand2', 'TankRoof'), ('_hvac_unit0', 'HVAC'),
                 ('_duct_run3', 'DuctTube'), ('_cooling_tower1', 'FanStack'), ('_cooling_tower2', 'FanStack'),
-                ('_chimney_breast1', 'Flue'), ('_chimney_breast2', 'Flue')]
+                ('_chimney_breast1', 'Flue'), ('_chimney_breast2', 'Flue'),
+                ('_bulkhead_tank0', 'StairhouseBody'), ('_bulkhead_tank1', 'DoorPanel'), ('_machine_room0', 'MachineRoomBody'),
+                ('_machine_room1', 'Louvre'), ('_chimney_breast0', 'ChimneyBody'), ('_cooling_tower0', 'CoolingBody'),
+                ('_duct_run0', 'DuctStand'), ('_duct_run1', 'DuctStand'), ('_duct_run2', 'DuctStand'),
+                ('_greenhouse0', 'GreenhouseBody'), ('_roof_deck0', 'Plank'),
+                ('_skylight_gable1', 'GableGlass'), ('_skylight_gable2', 'GableRidge'),
+                ('_greenhouse1', 'GreenhouseRoof'), ('_greenhouse2', 'GreenhouseRidge')]
 
 
 def _device_visual_key(actor, label):
@@ -1672,9 +2208,52 @@ def _device_visual_key(actor, label):
         return 'RailX' if size.x > size.y else 'RailY'
     if label.endswith(('_plank', '_scaffold', '_Plank', '_Bridge')):
         return 'Plank'
-    if label.endswith('_gantry_Sign'):
-        return 'SignAdY'
+    if label.endswith(('_gantry_Sign', '_wallrun', '_WallRun')):
+        return 'SignAdY'     # wall-run walls are billboards (30cm thick along X) so the target reads from afar
     return {'D3_Beam': 'IBeamX', 'D3_Skybridge': 'Skybridge', 'D3_Crane_Cab': 'CraneCab'}.get(label)
+
+
+# 2026-12-02 (art feedback): two helper meshes made with GeometryScripting (plugin enabled in the .uproject), 100cm units:
+#   SM_FR_Prism       triangle 100 wide (Y 0..100) x 100 high (Z, apex at Y 50) extruded 100 along X: gabled glass roofs
+#   SM_FR_DuctFlange  two 3cm bands at X 0..3 and 97..100 (Y, Z 0..100): tiled along a duct, the pairs read as joints
+MESH_DIR = '/Game/FreeRunner/Meshes/'
+
+
+def build_shape_meshes():
+    """Create (or refresh) SM_FR_Prism and SM_FR_DuctFlange."""
+    EAL = unreal.EditorAssetLibrary
+    P = unreal.GeometryScript_Primitives
+    opts = unreal.GeometryScriptPrimitiveOptions()
+    made = []
+
+    def write(name, build):
+        path = MESH_DIR + name
+        if not EAL.does_asset_exist(path):
+            EAL.duplicate_asset('/Engine/BasicShapes/Cube', path)
+        sm = unreal.load_asset(path)
+        mesh = unreal.DynamicMesh()
+        build(mesh)
+        unreal.GeometryScript_Normals.compute_split_normals(mesh, unreal.GeometryScriptSplitNormalsOptions(),
+                                                                unreal.GeometryScriptCalculateNormalsOptions())
+        unreal.GeometryScript_AssetUtils.copy_mesh_to_static_mesh(mesh, sm, unreal.GeometryScriptCopyMeshToAssetOptions(),
+                                                                  unreal.GeometryScriptMeshWriteLOD())
+        EAL.save_asset(path, False)
+        b = sm.get_bounding_box()
+        made.append((name, [round(v) for v in (b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z)]))
+
+    def prism(mesh):
+        # triangle in local XY (counter-clockwise), extruded along local Z; roll -90 + yaw 90 maps local (x, y, z) -> (Y, Z, X)
+        tri = [unreal.Vector2D(0, 0), unreal.Vector2D(100, 0), unreal.Vector2D(50, 100)]
+        xf = unreal.Transform(rotation=unreal.Rotator(roll=-90, pitch=0, yaw=90))
+        P.append_simple_extrude_polygon(mesh, opts, xf, tri, 100.0, 0, True)
+
+    def flange(mesh):
+        for x in (1.5, 98.5):
+            P.append_box(mesh, opts, unreal.Transform(location=unreal.Vector(x, 50, 0)), 3.0, 100.0, 100.0)
+
+    write('SM_FR_Prism', prism)
+    write('SM_FR_DuctFlange', flange)
+    return made
 
 
 def build_prop_visual_set():
@@ -1927,3 +2506,120 @@ def build_lighting(remove_sample=True):
     for a in (sun, atm, sky, fog, ppv):
         a.set_folder_path(LIGHT_FOLDER)
     return [a.get_actor_label() for a in (sun, atm, sky, fog, ppv)]
+
+
+# =================================================================================================
+# Facade trim (2026-12-02, art finish stage 2: cornices, floor bands, sills and lintels)
+# =================================================================================================
+# AFRBuilding builds collision-free cube instances (TrimCornice / TrimBand / TrimSill) from DA_FacadeTrim
+# (UFRFacadeTrimSet: style per concept, cm); bands, sills and lintels follow the window grid of the building's facade MI.
+# apply_facade_trim() decides per building which faces get trim (TrimFaces): a face hidden by a touching neighbour at
+# least as tall, or sharing its plane with a taller overlapping building (district-3 tiers), gets none.
+TRIM_ASSET = '/Game/FreeRunner/Data/DA_FacadeTrim'
+TRIM_STYLES = {
+    # brownstones: dark sheet-metal cornice, stone sills and lintels, a band above the ground floor
+    BS: dict(cornice=True, cornice_height=55, cornice_crown_height=16, cornice_projection=12, cornice_material='MI_FR_DarkMetal',
+             ground_floor_band=True, band_every_floors=0, band_height=18, band_projection=3,
+             sills=True, sill_height=8, sill_projection=4, sill_extra_width=12, lintels=True, lintel_height=14, lintel_projection=2,
+             trim_material='MI_FR_StoneCap'),
+    # pre-war apartments: heavy stone cornice, a band every third floor, sills
+    PW: dict(cornice=True, cornice_height=70, cornice_crown_height=16, cornice_projection=14, cornice_material='MI_FR_StoneCap',
+             ground_floor_band=True, band_every_floors=3, band_height=20, band_projection=3,
+             sills=True, sill_height=8, sill_projection=4, sill_extra_width=10, lintels=False, trim_material='MI_FR_StoneCap'),
+    # offices: thin coping and a ground-floor band, flush windows (no sills)
+    CONCEPT.OFFICE: dict(cornice=True, cornice_height=35, cornice_crown_height=10, cornice_projection=8, cornice_material='MI_FR_StoneCap',
+                         ground_floor_band=True, band_every_floors=0, band_height=24, band_projection=3, sills=False, lintels=False,
+                         trim_material='MI_FR_StoneCap'),
+    # towers: granite coping, a band every sixth floor
+    CONCEPT.TOWER: dict(cornice=True, cornice_height=50, cornice_crown_height=12, cornice_projection=10, cornice_material='MI_FR_Granite',
+                        ground_floor_band=True, band_every_floors=6, band_height=22, band_projection=3, sills=False, lintels=False,
+                        trim_material='MI_FR_Granite'),
+    CONCEPT.FACTORY: dict(cornice=True, cornice_height=30, cornice_crown_height=10, cornice_projection=6, cornice_material='MI_FR_Concrete',
+                          ground_floor_band=False, band_every_floors=0, sills=False, lintels=False, trim_material='MI_FR_Concrete'),
+    # construction sites: bare concrete frame, no trim
+}
+# 2026-12-02 (feedback: hands and feet clipped into 30-40cm cornices while climbing / wall running): projections are kept
+# to a few centimetres (cornice <= 14, bands 3, sills 4, lintels 2); the cornice still reads through its height and colour.
+TRIM_NEIGHBOR_GAP = 60.0        # cm: a building this close to a face counts as touching it
+TRIM_NEIGHBOR_COVER = 0.9       # fraction of the face length a touching neighbour must cover to hide it
+
+
+def build_facade_trim_set():
+    """Create or refill DA_FacadeTrim from TRIM_STYLES."""
+    da = unreal.load_asset(TRIM_ASSET)
+    if da is None:
+        f = unreal.DataAssetFactory()
+        f.set_editor_property('data_asset_class', unreal.FRFacadeTrimSet)
+        da = unreal.AssetToolsHelpers.get_asset_tools().create_asset('DA_FacadeTrim', '/Game/FreeRunner/Data', unreal.FRFacadeTrimSet, f)
+    styles = {}
+    for concept, d in TRIM_STYLES.items():
+        st = unreal.FRFacadeTrimStyle()
+        for k, v in d.items():
+            if k.endswith('_material'):
+                v = unreal.load_asset(MAT_DIR + v)
+            st.set_editor_property(k, v)
+        styles[concept] = st
+    da.set_editor_property('styles', styles)
+    unreal.EditorAssetLibrary.save_asset(TRIM_ASSET, False)
+    return len(styles)
+
+
+def _trim_faces_for(boxes, recessed_pairs):
+    """{label: (pos_x, neg_x, pos_y, neg_y)} — False where the face is hidden."""
+    out = {}
+    eps, gap = 1.0, TRIM_NEIGHBOR_GAP
+    for a in boxes:
+        lab, x0, x1, y0, y1, z0, z1 = a
+        face = {'pos_x': True, 'neg_x': True, 'pos_y': True, 'neg_y': True}
+        for b in boxes:
+            if b is a:
+                continue
+            _, bx0, bx1, by0, by1, bz0, bz1 = b
+            if bz1 < z1 - 50.0:
+                continue        # a lower neighbour leaves the face (and its cornice) visible above it
+            oy = (min(y1, by1) - max(y0, by0)) / max(y1 - y0, 1.0)
+            ox = (min(x1, bx1) - max(x0, bx0)) / max(x1 - x0, 1.0)
+            if oy >= TRIM_NEIGHBOR_COVER and abs(bx0 - x1) < gap:
+                face['pos_x'] = False
+            if oy >= TRIM_NEIGHBOR_COVER and abs(bx1 - x0) < gap:
+                face['neg_x'] = False
+            if ox >= TRIM_NEIGHBOR_COVER and abs(by0 - y1) < gap:
+                face['pos_y'] = False
+            if ox >= TRIM_NEIGHBOR_COVER and abs(by1 - y0) < gap:
+                face['neg_y'] = False
+            # overlapping taller building sharing a face plane (district-3 tiers)
+            if min(x1, bx1) - max(x0, bx0) > eps and min(y1, by1) - max(y0, by0) > eps and bz1 > z1:
+                for k, (pa, pb) in zip(('neg_x', 'pos_x', 'neg_y', 'pos_y'), ((x0, bx0), (x1, bx1), (y0, by0), (y1, by1))):
+                    if abs(pa - pb) < eps:
+                        face[k] = False
+        out[lab] = (face['pos_x'], face['neg_x'], face['pos_y'], face['neg_y'])
+    return out
+
+
+def apply_facade_trim(part=0, parts=MAT_PARTS):
+    """Set TrimFaces on every `parts`-th course building; changing the property rebuilds its trim instances."""
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    blds = [a for a in sub.get_all_level_actors() if isinstance(a, unreal.FRBuilding) and str(a.get_folder_path()).startswith('Course01/')]
+    boxes = []
+    for a in blds:
+        l, fp = a.get_actor_location(), a.get_editor_property('footprint')
+        boxes.append((a.get_actor_label(), l.x, l.x + fp.x, l.y, l.y + fp.y, l.z, l.z + a.get_editor_property('roof_height')))
+    faces = _trim_faces_for(boxes, None)
+    blds.sort(key=lambda a: a.get_actor_label())
+    n = hidden = 0
+    for idx, a in enumerate(blds):
+        if idx % parts != part:
+            continue
+        px, nx, py, ny = faces[a.get_actor_label()]
+        hidden += 4 - (px + nx + py + ny)
+        # go through an all-off value first: the property change reruns construction, and an unchanged value would not
+        tf = unreal.FRTrimFaces()
+        for k in ('pos_x', 'neg_x', 'pos_y', 'neg_y'):
+            tf.set_editor_property(k, False)
+        a.set_editor_property('trim_faces', tf)
+        tf = unreal.FRTrimFaces()
+        for k, v in zip(('pos_x', 'neg_x', 'pos_y', 'neg_y'), (px, nx, py, ny)):
+            tf.set_editor_property(k, v)
+        a.set_editor_property('trim_faces', tf)
+        n += 1
+    return n, hidden
