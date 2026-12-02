@@ -1744,3 +1744,135 @@ def apply_prop_visuals(part=0, parts=MAT_PARTS):
         a.set_editor_property('visual_key', key)
         n += 1
     return n, len(props)
+
+
+# =================================================================================================
+# Street floor (2026-12-02: map art step 5)
+# =================================================================================================
+# Visual only: Street_Floor (LevelBlock) keeps the collision; an asphalt slab 1cm above it and 15cm sidewalk slabs sit on
+# top without collision (the runner never stands on the street: the fall volume covers 1-5m). Sidewalks: each Harlem
+# block whole (fills the backyards, which are paved yards), every other course footprint and every background footprint
+# grown by STREET_SIDEWALK. Overlapping slabs share the world-aligned material, so the overlap does not show.
+# M_FR_Paving: world-aligned top projection of a City Sample texture (virtual texture sampler) x Tint, with joint lines
+# every JointSpacing cm (JointWidth 0 = none). There is no asphalt texture in the installed packs: asphalt is the dirty
+# concrete texture, dark and rough.
+STREET_FOLDER = 'Course01/Street'
+STREET_SIDEWALK = 1.8       # m of sidewalk around footprints (7m streets keep ~3.4m of asphalt)
+STREET_CURB = 15.0          # cm sidewalk height
+PAVING_MAT = MAT_DIR + 'M_FR_Paving'
+PAVING_MIS = {
+    # name: (texture, cm per texture tile, tint, roughness, joint spacing, joint width, joint darkness)
+    'MI_FR_Asphalt': ('/Game/CitySampleBuildings/Textures/ConcreteDirty/T_ConcreteDirty_C', 700.0, (0.16, 0.16, 0.17), 0.9, 100.0, 0.0, 1.0),
+    'MI_FR_Sidewalk': ('/Game/CitySampleBuildings/Textures/ConcreteDirty/T_ConcreteDirty_C', 300.0, (0.5, 0.48, 0.45), 0.85, 150.0, 1.5, 0.5),
+}
+_JOINT_HLSL = ('if (Width <= 0) return 1;\n'
+               'float2 f = frac(WP.xy / Spacing);\n'
+               'float2 d = min(f, 1 - f) * Spacing;\n'
+               'return lerp(Dark, 1, saturate(min(d.x, d.y) / Width));')
+
+
+def build_street_materials():
+    """Create M_FR_Paving (if missing) and the MI_FR_Asphalt / MI_FR_Sidewalk instances."""
+    MEL = unreal.MaterialEditingLibrary
+    AT = unreal.AssetToolsHelpers.get_asset_tools()
+    EAL = unreal.EditorAssetLibrary
+    if not EAL.does_asset_exist(PAVING_MAT):
+        mat = AT.create_asset('M_FR_Paving', MAT_DIR.rstrip('/'), unreal.Material, unreal.MaterialFactoryNew())
+
+        def node(cls, x, y):
+            return MEL.create_material_expression(mat, cls, x, y)
+
+        def scalar(name, value, x, y):
+            n = node(unreal.MaterialExpressionScalarParameter, x, y)
+            n.set_editor_property('parameter_name', name); n.set_editor_property('default_value', value)
+            return n
+        wp = node(unreal.MaterialExpressionWorldPosition, -1400, 0)
+        mask = node(unreal.MaterialExpressionComponentMask, -1200, 0)
+        mask.set_editor_property('r', True); mask.set_editor_property('g', True)
+        MEL.connect_material_expressions(wp, '', mask, '')
+        div = node(unreal.MaterialExpressionDivide, -1000, 0)
+        MEL.connect_material_expressions(mask, '', div, 'A')
+        MEL.connect_material_expressions(scalar('TexScale', 500.0, -1200, 150), '', div, 'B')
+        tex = node(unreal.MaterialExpressionTextureSampleParameter2D, -800, 0)
+        tex.set_editor_property('parameter_name', 'Tex')
+        tex.set_editor_property('texture', unreal.load_asset(PAVING_MIS['MI_FR_Asphalt'][0]))
+        tex.set_editor_property('sampler_type', unreal.MaterialSamplerType.SAMPLERTYPE_VIRTUAL_COLOR)
+        MEL.connect_material_expressions(div, '', tex, 'UVs')
+        tint = node(unreal.MaterialExpressionVectorParameter, -800, 250)
+        tint.set_editor_property('parameter_name', 'Tint'); tint.set_editor_property('default_value', unreal.LinearColor(0.5, 0.5, 0.5, 1))
+        mul = node(unreal.MaterialExpressionMultiply, -500, 0)
+        MEL.connect_material_expressions(tex, 'RGB', mul, 'A')
+        MEL.connect_material_expressions(tint, '', mul, 'B')
+        joint = node(unreal.MaterialExpressionCustom, -800, 400)
+        joint.set_editor_property('code', _JOINT_HLSL)
+        joint.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+        ins = []
+        for n in ('WP', 'Spacing', 'Width', 'Dark'):
+            ci = unreal.CustomInput(); ci.set_editor_property('input_name', n); ins.append(ci)
+        joint.set_editor_property('inputs', ins)
+        MEL.connect_material_expressions(wp, '', joint, 'WP')
+        MEL.connect_material_expressions(scalar('JointSpacing', 150.0, -1100, 450), '', joint, 'Spacing')
+        MEL.connect_material_expressions(scalar('JointWidth', 0.0, -1100, 550), '', joint, 'Width')
+        MEL.connect_material_expressions(scalar('JointDark', 0.5, -1100, 650), '', joint, 'Dark')
+        mul2 = node(unreal.MaterialExpressionMultiply, -300, 100)
+        MEL.connect_material_expressions(mul, '', mul2, 'A')
+        MEL.connect_material_expressions(joint, '', mul2, 'B')
+        MEL.connect_material_property(mul2, '', unreal.MaterialProperty.MP_BASE_COLOR)
+        MEL.connect_material_property(scalar('Roughness', 0.9, -300, 300), '', unreal.MaterialProperty.MP_ROUGHNESS)
+        MEL.recompile_material(mat)
+        EAL.save_asset(PAVING_MAT, False)
+    parent = unreal.load_asset(PAVING_MAT)
+    for name, (texp, scale, tint, rough, spacing, width, dark) in PAVING_MIS.items():
+        path = MAT_DIR + name
+        mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else AT.create_asset(
+            name, MAT_DIR.rstrip('/'), unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        MEL.set_material_instance_parent(mi, parent)
+        MEL.set_material_instance_texture_parameter_value(mi, 'Tex', unreal.load_asset(texp))
+        MEL.set_material_instance_vector_parameter_value(mi, 'Tint', unreal.LinearColor(*tint, 1))
+        for k, v in (('TexScale', scale), ('Roughness', rough), ('JointSpacing', spacing), ('JointWidth', width), ('JointDark', dark)):
+            MEL.set_material_instance_scalar_parameter_value(mi, k, v)
+        MEL.update_material_instance(mi)
+        EAL.save_asset(path, False)
+    return list(PAVING_MIS)
+
+
+def street_rects():
+    """Sidewalk rectangles (x0, x1, y0, y1) in metres."""
+    s = STREET_SIDEWALK
+    rects = [(H_COLS[c][0] - s, H_COLS[c][1] + s, H_ROWS[r][0] - s, H_ROWS[r][1] + s)
+             for c in range(len(H_COLS)) for r in range(len(H_ROWS)) if (c, r) not in H_EMPTY]
+    v, st = VIADUCT, STATION
+    skip = {(v['x0'], v['x1'], v['y0'], v['y1']), (st['x0'], st['x1'], st['y0'], st['y1'])}
+    hx0, hx1 = H_COLS[0][0], H_COLS[-1][1]
+    for x0, x1, y0, y1, _ in _bg_course_boxes():
+        if (x0, x1, y0, y1) in skip or (hx0 <= x0 and x1 <= hx1 and H_ROWS[0][0] <= y0 and y1 <= H_ROWS[-1][1]):
+            continue   # Harlem buildings are inside their (already paved) blocks
+        rects.append((x0 - s, x1 + s, y0 - s, y1 + s))
+    rects += [(fp[0] - s, fp[1] + s, fp[2] - s, fp[3] + s) for _, _, _, _, fp, _, _ in bg_layout()]
+    return rects
+
+
+def _slab(label, x0, x1, y0, y1, z0, z1, mat):
+    """No-collision cube actor covering the box (x, y in metres, z in cm)."""
+    a = _spawn(unreal.StaticMeshActor, ((x0 + x1) / 2 * M, (y0 + y1) / 2 * M, (z0 + z1) / 2))
+    a.set_actor_scale3d(unreal.Vector((x1 - x0), (y1 - y0), (z1 - z0) / 100.0))
+    c = a.static_mesh_component
+    c.set_static_mesh(unreal.load_asset('/Engine/BasicShapes/Cube.Cube'))
+    c.set_material(0, mat)
+    c.set_collision_profile_name('NoCollision')
+    c.set_editor_property('cast_shadow', False)
+    a.set_actor_label(label); a.set_folder_path(STREET_FOLDER)
+    return a
+
+
+def build_street():
+    """Asphalt over the whole street floor + sidewalk slabs (folder Course01/Street, rebuilt from scratch)."""
+    clear_folder(STREET_FOLDER)
+    asphalt = unreal.load_asset(MAT_DIR + 'MI_FR_Asphalt')
+    walk = unreal.load_asset(MAT_DIR + 'MI_FR_Sidewalk')
+    (wx0, wx1), (wy0, wy1) = WORLD_X, WORLD_Y
+    _slab('Street_Asphalt', wx0, wx1, wy0, wy1, -1.0, 1.0, asphalt)
+    rects = street_rects()
+    for i, (x0, x1, y0, y1) in enumerate(rects):
+        _slab('Sidewalk_%03d' % i, x0, x1, y0, y1, 0.0, STREET_CURB, walk)
+    return len(rects)
