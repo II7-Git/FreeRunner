@@ -1,7 +1,11 @@
 ﻿// Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "World/FRRooftopProp.h"
+#include "World/FRPropVisualSet.h"
+#include "World/FRSurfaceMaterial.h"
 #include "Components/ChildActorComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Core/FRLogChannels.h"
 
 namespace FRRooftopProp
@@ -21,6 +25,13 @@ namespace FRRooftopProp
 	const TCHAR* DefaultSolidClass = TEXT("/Game/Levels/LevelPrototyping/LevelBlock.LevelBlock_C");
 	// 샘플 LevelBlock_Traversable의 자식. 늘린 블록에서 가장자리 지점을 cm 단위로 계산하도록 GetLedgeTransforms를 고쳤다.
 	const TCHAR* DefaultTraversableClass = TEXT("/Game/FreeRunner/Blueprints/World/BP_FRLevelBlockTraversable.BP_FRLevelBlockTraversable_C");
+	const TCHAR* DefaultVisualSet = TEXT("/Game/FreeRunner/Data/DA_PropVisuals.DA_PropVisuals");
+	/** 겉모습 조각 수 상한 (다리 달린 물탱크: 몸통 + 지붕 + 다리 넷 = 6). */
+	constexpr int32 MaxVisualPieces = 6;
+	/** 이 키면 겉모습 메시를 쓰지 않는다. */
+	const FName VisualOffKey(TEXT("Off"));
+	/** 메시 크기가 이보다 작은 축은 맞추지 않는다 (판자처럼 얇은 메시의 0 나눗셈 방지, cm). */
+	constexpr float MinMeshExtent = 0.1f;
 
 	/** 조각 하나: 오브젝트 모서리 기준 위치·크기 (cm)와 성질. */
 	struct FPart
@@ -119,6 +130,117 @@ AFRRooftopProp::AFRRooftopProp()
 
 	SolidBlockClass = TSoftClassPtr<AActor>(FSoftObjectPath(FRRooftopProp::DefaultSolidClass));
 	TraversableBlockClass = TSoftClassPtr<AActor>(FSoftObjectPath(FRRooftopProp::DefaultTraversableClass));
+	VisualSet = TSoftObjectPtr<UFRPropVisualSet>(FSoftObjectPath(FRRooftopProp::DefaultVisualSet));
+
+	VisualMeshes.Reserve(FRRooftopProp::MaxVisualPieces);
+	for (int32 Index = 0; Index < FRRooftopProp::MaxVisualPieces; ++Index)
+	{
+		UInstancedStaticMeshComponent* Visual = CreateDefaultSubobject<UInstancedStaticMeshComponent>(*FString::Printf(TEXT("Visual%d"), Index));
+		Visual->SetupAttachment(Root);
+		// 보이기만 한다. 충돌·Traversal 판정은 블록 조각이 맡는다.
+		Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Visual->SetCanEverAffectNavigation(false);
+		VisualMeshes.Add(Visual);
+	}
+}
+
+FName AFRRooftopProp::GetEffectiveVisualKey() const
+{
+	if (!VisualKey.IsNone())
+	{
+		return VisualKey;
+	}
+	// enum class 이름은 "EFRRooftopPropType::ACUnit" 형태일 수 있어 마지막 부분만 쓴다.
+	FString Name = StaticEnum<EFRRooftopPropType>()->GetNameStringByValue(static_cast<int64>(PropType));
+	int32 Separator = INDEX_NONE;
+	if (Name.FindLastChar(TEXT(':'), Separator))
+	{
+		Name.RightChopInline(Separator + 1);
+	}
+	return FName(*Name);
+}
+
+bool AFRRooftopProp::HasVisual() const
+{
+	for (const UInstancedStaticMeshComponent* Visual : VisualMeshes)
+	{
+		if (IsValid(Visual) && Visual->GetInstanceCount() > 0)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool AFRRooftopProp::BuildVisual()
+{
+	for (UInstancedStaticMeshComponent* Visual : VisualMeshes)
+	{
+		Visual->ClearInstances();
+	}
+
+	const FName Key = GetEffectiveVisualKey();
+	const UFRPropVisualSet* Set = Key == FRRooftopProp::VisualOffKey ? nullptr : VisualSet.LoadSynchronous();
+	const FFRPropVisualEntry* Entry = IsValid(Set) ? Set->Entries.Find(Key) : nullptr;
+	if (!Entry || Entry->Variants.IsEmpty())
+	{
+		return false;
+	}
+	// 같은 오브젝트는 다시 조립해도 같은 후보가 나오도록 이름으로 고른다.
+	const FFRPropVisualVariant& Variant = Entry->Variants[GetTypeHash(GetFName()) % Entry->Variants.Num()];
+	const FVector PropSize = GetPropSize();
+
+	bool bPlaced = false;
+	for (int32 Index = 0; Index < Variant.Pieces.Num() && Index < VisualMeshes.Num(); ++Index)
+	{
+		const FFRPropVisualPiece& Piece = Variant.Pieces[Index];
+		UStaticMesh* Mesh = Piece.Mesh.LoadSynchronous();
+		if (!IsValid(Mesh))
+		{
+			UE_LOG(LogFR, Warning, TEXT("%s: 겉모습 메시를 불러오지 못했습니다 (%s)"), *GetName(), *Piece.Mesh.ToString());
+			continue;
+		}
+		UInstancedStaticMeshComponent* Visual = VisualMeshes[Index];
+		Visual->SetStaticMesh(Mesh);
+		Visual->EmptyOverrideMaterials();
+		if (UMaterialInterface* Material = Piece.MaterialOverride.LoadSynchronous())
+		{
+			for (int32 Slot = 0; Slot < Visual->GetNumMaterials(); ++Slot)
+			{
+				Visual->SetMaterial(Slot, Material);
+			}
+		}
+
+		const FVector TargetMin = Piece.BoxMin * PropSize;
+		const FVector Target = (Piece.BoxMax - Piece.BoxMin) * PropSize;
+		const FQuat Rotation = Piece.Rotation.Quaternion();
+		const FBox MeshBox = Mesh->GetBoundingBox();
+		// 메시를 돌린 뒤의 크기 (90도 단위 회전을 전제로 한다).
+		const FVector Rotated = MeshBox.TransformBy(FTransform(Rotation)).GetSize().ComponentMax(FVector(FRRooftopProp::MinMeshExtent));
+
+		const int32 Count = Piece.bTileAlongX ? FMath::Max(1, FMath::RoundToInt(Target.X / Rotated.X)) : 1;
+		const FVector Cell(Target.X / Count, Target.Y, Target.Z);
+		FVector WorldScale = Cell / Rotated;
+		FVector Inset = FVector::ZeroVector;
+		if (Piece.Fit == EFRPropVisualFit::Uniform)
+		{
+			const float Uniform = WorldScale.GetMin();
+			WorldScale = FVector(Uniform);
+			const FVector Placed = Rotated * Uniform;
+			Inset = FVector((Cell.X - Placed.X) * 0.5f, (Cell.Y - Placed.Y) * 0.5f, 0.f);
+		}
+		// 회전 전(메시 축 기준) 배율로 바꾼다.
+		const FVector LocalScale = Rotation.UnrotateVector(WorldScale).GetAbs();
+		const FTransform Shape(Rotation, FVector::ZeroVector, LocalScale);
+		const FVector ShapeMin = MeshBox.TransformBy(Shape).Min;
+		for (int32 Step = 0; Step < Count; ++Step)
+		{
+			const FVector DesiredMin = TargetMin + Inset + FVector(Cell.X * Step, 0.f, 0.f);
+			Visual->AddInstance(FTransform(Rotation, DesiredMin - ShapeMin, LocalScale), false);
+		}
+		bPlaced = true;
+	}
+	return bPlaced;
 }
 
 FVector AFRRooftopProp::GetPropSize() const
@@ -162,6 +284,8 @@ void AFRRooftopProp::OnConstruction(const FTransform& Transform)
 	{
 		SetupRamp(SolidClass);
 		ApplyPartTags();
+		BuildVisual();
+		ApplySurfaceMaterial();
 		return;
 	}
 
@@ -185,6 +309,34 @@ void AFRRooftopProp::OnConstruction(const FTransform& Transform)
 		Component->SetRelativeScale3D(Part.Size * Scale / FRRooftopProp::BlockUnit);
 	}
 	ApplyPartTags();
+	BuildVisual();
+	ApplySurfaceMaterial();
+}
+
+void AFRRooftopProp::PostRegisterAllComponents()
+{
+	Super::PostRegisterAllComponents();
+	ApplySurfaceMaterial();
+}
+
+void AFRRooftopProp::ApplySurfaceMaterial() const
+{
+	// 겉모습 메시가 있으면 블록 조각은 보이지 않게만 한다 (충돌·Traversal 판정은 그대로).
+	const bool bShowBlocks = !HasVisual();
+	for (const UChildActorComponent* Part : Parts)
+	{
+		FRSurfaceMaterial::ApplyToChild(Part, SurfaceMaterial);
+		const AActor* Child = IsValid(Part) ? Part->GetChildActor() : nullptr;
+		if (!IsValid(Child))
+		{
+			continue;
+		}
+		TInlineComponentArray<UStaticMeshComponent*> Meshes(Child);
+		for (UStaticMeshComponent* Mesh : Meshes)
+		{
+			Mesh->SetVisibility(bShowBlocks);
+		}
+	}
 }
 
 void AFRRooftopProp::SetupRamp(UClass* BlockClass)
@@ -236,6 +388,7 @@ void AFRRooftopProp::BeginPlay()
 {
 	Super::BeginPlay();
 	ApplyPartTags();
+	ApplySurfaceMaterial();
 }
 
 void AFRRooftopProp::ApplyPartTags() const

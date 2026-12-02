@@ -215,6 +215,46 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun")
 	FName NoWallRunTag = TEXT("NoWallRun");
 
+	// ---- 공중 조향 (2026-12-01) ----
+	// 일반 점프·낙하(MOVE_Falling)에서 엔진 AirControl 대신 쓴다. 수평 속도의 방향만 입력 쪽으로 틀고 빠르기는 유지해
+	// 최대 비거리(질주 7m 등)가 바뀌지 않게 하고, 느릴 때만 조금 가속한다. 입력을 뒤로 꺾으면 감속만 한다.
+
+	/** 공중 조향을 쓸지. 끄면 엔진 AirControl 동작으로 돌아간다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl")
+	bool bUseAirSteering = true;
+
+	/** 수평 진행 방향을 입력 쪽으로 트는 속도 (도/초, 입력 크기에 비례). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
+	float AirSteerRate = 180.f;
+
+	/** 공중에서 진행 방향을 틀 수 있는 최대 각도 (도, 공중에 뜬 순간의 방향 기준). 좌우 입력으로 옆으로 너무 멀리 가지 않게 한다 (2026-12-01). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", ClampMax = "180", EditCondition = "bUseAirSteering"))
+	float AirMaxTurnAngle = 30.f;
+
+	/** 수평 속도가 AirAccelSpeedLimit보다 느릴 때 입력 쪽으로 붙는 가속 (cm/s^2). 제자리 점프도 조금 움직일 수 있게 한다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
+	float AirAccel = 1000.f;
+
+	/** 공중 가속으로 올릴 수 있는 수평 속도 상한 (cm/s). 이보다 빠르게 뛴 점프(달리기·질주)는 가속하지 않아 최대 비거리가 그대로다. 뒤로 꺾어 멈춘 뒤에는 이 속도까지 반대로 갈 수 있다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
+	float AirAccelSpeedLimit = 400.f;
+
+	/** 입력이 진행 방향 뒤쪽(내적이 이 값 이하)이면 틀지 않고 감속만 한다. -0.5 = 120도 넘게 꺾음. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "-1", ClampMax = "0", EditCondition = "bUseAirSteering"))
+	float AirBrakeInputDot = -0.5f;
+
+	/** 뒤로 꺾었을 때 수평 감속 (cm/s^2). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
+	float AirBrakeDecel = 1500.f;
+
+	/** 공중에서 몸이 도는 속도 (도/초). 샘플 BP가 매 틱 공중 회전을 200으로 넣으므로 여기서 덮어쓴다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
+	float AirRotationRate = 720.f;
+
+	/** 벽 차고 점프·난간 박차기·보조 올라서기 직후 조향을 멈추는 시간 (초). 발사 방향이 입력 때문에 바로 꺾이지 않게 한다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
+	float AirSteerDelayAfterLaunch = 0.25f;
+
 	// ---- 슬라이딩 ----
 
 	UFUNCTION(BlueprintPure, Category = "FreeRunner|Movement")
@@ -317,8 +357,20 @@ protected:
 	virtual void HandleImpact(const FHitResult& Hit, float TimeSlice = 0.f, const FVector& MoveDelta = FVector::ZeroVector) override;
 	virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
 	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
+	/** 공중에서는 AirRotationRate로 돈다. */
+	virtual FRotator GetDeltaRotation(float DeltaTime) const override;
 
 private:
+	/** 공중 조향을 이번 프레임에 쓸지 (MOVE_Falling, 루트 모션 아님, 발사 직후 대기 끝남). */
+	bool ShouldUseAirSteering() const;
+	/** 공중 조향으로 수평 속도를 갱신한다. CalcVelocity에서 부른다. */
+	void ApplyAirSteering(float DeltaTime);
+	/** 발사형 점프 직후 AirSteerDelayAfterLaunch 동안 조향을 멈춘다. */
+	void SuppressAirSteering();
+	/** 지금 수평 속도 방향을 공중 방향 전환의 기준으로 기억한다 (느리면 비움). */
+	void RememberAirLaunchDirection();
+	/** 기준 방향에서 AirMaxTurnAngle 넘게 돈 방향을 한계 각도로 되돌린다. */
+	FVector ClampToAirTurnLimit(const FVector& Dir) const;
 	void PhysWallRunUp(float DeltaTime, int32 Iterations);
 	void EndWallRunUp(bool bReachedLedge);
 	/**
@@ -395,6 +447,18 @@ private:
 	/** 벽 판정 트레이스 쿼리 설정. 소유 캐릭터를 무시하며, 처음 쓸 때 한 번 만든다. */
 	FCollisionQueryParams WallQueryParams;
 	bool bWallQueryParamsReady = false;
+	/** PhysFalling 시작 시점의 입력 가속 (AirControl로 줄기 전). 공중 조향이 입력 방향·크기로 쓴다. */
+	FVector AirInputAcceleration = FVector::ZeroVector;
+	/** 이 월드 시각까지 공중 조향을 멈춘다 (발사형 점프 직후). */
+	float AirSteerResumeTime = 0.f;
+	/**
+	 * 벽 차고 점프 비행 중에는 조향하지 않는다 (착지·다음 벽 동작에서 풀림). 앞 입력을 유지하면 조향이 벽 반대 방향 속도를
+	 * 앞쪽으로 꺾어 마주 보는 벽(3.5m)에 닿지 못하므로, 기존 비행 궤적을 그대로 둔다.
+	 */
+	bool bAirSteerBlockedUntilLanded = false;
+	/** 공중에 뜬 순간(또는 처음 움직이기 시작한 순간)의 수평 진행 방향. AirMaxTurnAngle의 기준. 멈추면 비운다. */
+	FVector AirLaunchDirection = FVector::ZeroVector;
+	bool bHasAirLaunchDirection = false;
 	/** 이번 공중 이동에서 캡슐이 부딪힌 벽. PhysFalling 끝에서 쓰고 지운다. */
 	FHitResult PendingWallImpact;
 	bool bHasPendingWallImpact = false;

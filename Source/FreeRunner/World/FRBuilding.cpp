@@ -2,7 +2,9 @@
 
 #include "World/FRBuilding.h"
 #include "Gameplay/FRRooftopZone.h"
+#include "World/FRSurfaceMaterial.h"
 #include "Components/ChildActorComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 namespace FRBuilding
 {
@@ -16,6 +18,11 @@ namespace FRBuilding
 	constexpr float ZoneHalfHeight = 250.f;
 	/** 크기를 맞추는 격자 (cm). */
 	constexpr float SnapGrid = 100.f;
+	/** 외벽 재질 파라미터: 지붕 높이(월드 Z, cm)와 창 배치 씨앗. */
+	const FName RoofZParam(TEXT("RoofZ"));
+	const FName FacadeSeedParam(TEXT("FacadeSeed"));
+	/** 씨앗 범위. 재질에서 해시 입력으로만 쓰므로 작은 정수면 충분하다. */
+	constexpr uint32 FacadeSeedRange = 997;
 	const TCHAR* DefaultBodyClass = TEXT("/Game/Levels/LevelPrototyping/LevelBlock.LevelBlock_C");
 	// 샘플 LevelBlock_Traversable의 자식. 늘린 블록에서 가장자리 지점을 cm 단위로 계산하도록 GetLedgeTransforms를 고쳤다.
 	const TCHAR* DefaultTraversableClass = TEXT("/Game/FreeRunner/Blueprints/World/BP_FRLevelBlockTraversable.BP_FRLevelBlockTraversable_C");
@@ -108,6 +115,7 @@ void AFRBuilding::BeginPlay()
 	{
 		ApplyRooftopZoneSettings(Zone->GetChildActor());
 	}
+	ApplySurfaceMaterial();
 }
 
 void AFRBuilding::OnConstruction(const FTransform& Transform)
@@ -137,4 +145,31 @@ void AFRBuilding::OnConstruction(const FTransform& Transform)
 	SetupParapet(ParapetPosYBlock, TraversableClass, ParapetPosY, FVector(0.f, Footprint.Y - ParapetPosY.Thickness, RoofHeight), FVector(Footprint.X, ParapetPosY.Thickness, 0.f));
 
 	SetupRooftopZone();
+	ApplySurfaceMaterial();
+}
+
+void AFRBuilding::PostRegisterAllComponents()
+{
+	Super::PostRegisterAllComponents();
+	ApplySurfaceMaterial();
+}
+
+void AFRBuilding::ApplySurfaceMaterial()
+{
+	UMaterialInterface* Material = SurfaceMaterial;
+	if (IsValid(SurfaceMaterial))
+	{
+		// 부모 재질이 바뀌었을 때만 새로 만든다 (조립·등록·게임 시작마다 불리므로).
+		if (!IsValid(SurfaceMID) || SurfaceMID->Parent != SurfaceMaterial)
+		{
+			SurfaceMID = UMaterialInstanceDynamic::Create(SurfaceMaterial, this);
+		}
+		SurfaceMID->SetScalarParameterValue(FRBuilding::RoofZParam, static_cast<float>(GetActorLocation().Z) + RoofHeight);
+		SurfaceMID->SetScalarParameterValue(FRBuilding::FacadeSeedParam, static_cast<float>(GetTypeHash(GetFName()) % FRBuilding::FacadeSeedRange));
+		Material = SurfaceMID;
+	}
+	for (const UChildActorComponent* Block : { Body.Get(), Cap.Get(), ParapetPosXBlock.Get(), ParapetNegXBlock.Get(), ParapetPosYBlock.Get(), ParapetNegYBlock.Get() })
+	{
+		FRSurfaceMaterial::ApplyToChild(Block, Material);
+	}
 }

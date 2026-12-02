@@ -8,6 +8,8 @@
 #include "FRRooftopProp.generated.h"
 
 class UChildActorComponent;
+class UFRPropVisualSet;
+class UInstancedStaticMeshComponent;
 
 /**
  * 옥상 오브젝트 한 개. 종류(PropType)를 고르면 기획서 3-3 치수대로 블록 조각을 자식 액터로 조립한다.
@@ -26,6 +28,8 @@ public:
 	AFRRooftopProp();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	/** 로드 때 자식 액터가 다시 만들어진 뒤 재질을 다시 씌운다. */
+	virtual void PostRegisterAllComponents() override;
 
 	// 레벨에 놓인 오브젝트마다 값을 다르게 줘야 하므로 EditAnywhere를 쓴다 (기본 최소 권한 원칙의 예외).
 
@@ -56,6 +60,21 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Prop")
 	TSoftClassPtr<AActor> TraversableBlockClass;
 
+	/** 모든 조각의 겉모습 재질 (MI_FR_*, 월드 정렬). 비어 있으면 샘플 격자 그대로. 충돌·판정은 바뀌지 않는다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop")
+	TObjectPtr<UMaterialInterface> SurfaceMaterial;
+
+	/**
+	 * 겉모습 메시 키 (VisualSet의 Entries). 비어 있으면 PropType 이름(예: ACUnit)을 쓴다.
+	 * 맞는 항목이 있으면 메시를 상자 자리에 맞춰 보이고 블록 조각은 숨긴다(충돌·판정은 블록 그대로). "Off"면 메시를 쓰지 않는다.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop")
+	FName VisualKey;
+
+	/** 겉모습 메시 표. 비어 있으면 재질만 입힌 상자로 둔다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Prop")
+	TSoftObjectPtr<UFRPropVisualSet> VisualSet;
+
 	/** 지금 종류·크기로 계산한 전체 크기 (cm). */
 	UFUNCTION(BlueprintPure, Category = "FreeRunner|Prop")
 	FVector GetPropSize() const;
@@ -67,6 +86,19 @@ protected:
 private:
 	/** 조각마다 벽 동작 금지 태그를 맞춘다. */
 	void ApplyPartTags() const;
+	/** 모든 조각에 SurfaceMaterial을 씌우고, 겉모습 메시가 있으면 조각을 숨긴다. */
+	void ApplySurfaceMaterial() const;
+	/** VisualSet에서 키에 맞는 후보를 골라 겉모습 메시를 배치한다. @return 메시를 하나라도 놓았으면 true */
+	bool BuildVisual();
+	/** 지금 쓸 겉모습 키 (VisualKey, 비면 PropType 이름). */
+	FName GetEffectiveVisualKey() const;
+
+	/** 겉모습 메시가 놓여 있는지 (인스턴스 수로 판단: 인스턴스는 레벨에 저장되므로 로드 뒤에도 맞다). */
+	bool HasVisual() const;
+
+	/** 겉모습 메시 자리. 조각마다 하나, 반복 배치는 인스턴스로. 충돌 없음. */
+	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Prop")
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> VisualMeshes;
 	/** 경사로: 첫 조각 하나를 수평 거리·높이에 맞게 기울인 판자로 만든다. */
 	void SetupRamp(UClass* BlockClass);
 

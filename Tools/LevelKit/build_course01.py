@@ -28,7 +28,6 @@ import unreal
 
 LEVEL = '/Game/FreeRunner/Maps/L_FR_Course01'
 GAME_MODE = '/Game/FreeRunner/Blueprints/GM_FR.GM_FR_C'
-LEVEL_VISUALS = '/Game/Levels/LevelPrototyping/LevelVisuals.LevelVisuals_C'
 BODY_BLOCK = '/Game/Levels/LevelPrototyping/LevelBlock.LevelBlock_C'
 
 T = unreal.FRRooftopPropType
@@ -126,9 +125,8 @@ STRUCTS = {
                                    ('box', 0.6, 0.6, 3.2, 2.8, 2.8, 0.9, True, True),
                                    ('box', 1.0, 1.0, 4.1, 2.0, 2.0, 0.25, False, False)]),
     # large rooftop air handler: long, 1.4m high (mantle), two fan rings on top
-    'hvac_unit': ((4.6, 2.2), [('box', 0, 0, 0, 4.6, 2.2, 1.4, True, False),
-                               ('box', 0.4, 0.5, 1.4, 1.2, 1.2, 0.25, False, False),
-                               ('box', 2.6, 0.5, 1.4, 1.2, 1.2, 0.25, False, False)]),
+    # 2026-12-02: sized to three AC units in a row (SM_FR_ACUnit x1.6); the fan boxes on top floated over the meshes
+    'hvac_unit': ((4.23, 0.9), [('box', 0, 0, 0, 4.23, 0.9, 1.1, True, False)]),
     # brick chimney breast along a party wall, two flues
     'chimney_breast': ((2.4, 0.9), [('box', 0, 0, 0, 2.4, 0.9, 1.6, True, False),
                                     ('box', 0.3, 0.2, 1.6, 0.5, 0.5, 0.45, False, False),
@@ -171,7 +169,7 @@ STRUCTS_MAX = 4
 DECOR_PER_M = 1 / 8.0       # small decor per metre of roof length
 # Low obstacles inside the lane, turned across it: (type, size cm or None, yaw). hurdle / mantle / step / slide.
 LANE_OBSTACLES = [(T.PLANTER_BOX, (200, 50, 80), 90), (T.ROOF_BENCH, (220, 50, 75), 90), (T.LOW_WALL, (250, 20, 95), 90),
-                  (T.AC_UNIT, (200, 130, 130), 0), (T.MATERIAL_PILE, (220, 150, 110), 0), (T.SKYLIGHT, None, 0),
+                  (T.AC_UNIT, (141, 86, 109), 0), (T.MATERIAL_PILE, (220, 150, 110), 0), (T.SKYLIGHT, None, 0),
                   (T.DUCT, (400, 80, 200), 90)]
 DECOR = [(T.ROOF_HATCH, 3), (T.EXHAUST_FAN, 3), (T.VENT_PIPE, 1), (T.PLANTER, 1)]
 DEFAULT_SIZE = {  # cm, for footprints
@@ -731,28 +729,13 @@ def clear_folder(prefix):
             sub.destroy_actor(a)
 
 
-def tune_visuals(lv=None):
-    # The sample fog (density 0.2, no height falloff) hides buildings a few hundred metres away, which breaks the
-    # "goal tower visible from the start" rule. Thin it out and let it fall off with height.
-    if lv is None:
-        lv = [a for a in unreal.EditorLevelLibrary.get_all_level_actors() if a.get_actor_label() == 'LevelVisuals'][0]
-    for fog in lv.get_components_by_class(unreal.ExponentialHeightFogComponent):
-        fog.set_editor_property('fog_density', 0.02)
-        fog.set_editor_property('fog_height_falloff', 0.05)
-        fog.set_editor_property('start_distance', 3000.0)
-
-
 def build_base():
     clear_folder('Course01/Base')
     world = unreal.EditorLevelLibrary.get_editor_world()
     ws = world.get_world_settings()
     ws.set_editor_property('default_game_mode', unreal.load_class(None, GAME_MODE))
     ws.set_editor_property('kill_z', -1000.0)
-    lv = _spawn(unreal.load_class(None, LEVEL_VISUALS), (0, 0, 0)); lv.set_actor_label('LevelVisuals'); lv.set_folder_path('Course01/Base')
-    for sky in lv.get_components_by_class(unreal.SkyLightComponent):
-        sky.set_editor_property('lower_hemisphere_is_black', False)
-        sky.set_editor_property('intensity', 3.0)
-    tune_visuals(lv)
+    build_lighting()   # own sun / sky / fog rig (2026-12-02), replaces the sample LevelVisuals
     (wx0, wx1), (wy0, wy1) = WORLD_X, WORLD_Y
     floor = _spawn(unreal.load_class(None, BODY_BLOCK), (wx0 * M, wy0 * M, -100))
     floor.set_actor_scale3d(unreal.Vector(wx1 - wx0, wy1 - wy0, 1)); floor.set_actor_label('Street_Floor'); floor.set_folder_path('Course01/Base')
@@ -1485,3 +1468,462 @@ def build_background_table():
     unreal.DataTableFunctionLibrary.fill_data_table_from_json_string(dt, json.dumps(rows))
     unreal.EditorAssetLibrary.save_loaded_asset(dt)
     return len(rows)
+
+
+# =================================================================================================
+# Course surface materials (2026-12-01: art mood step 1, materials only)
+# =================================================================================================
+# Every course building and rooftop prop keeps its grey LevelBlock collision; SurfaceMaterial on AFRBuilding /
+# AFRRooftopProp paints the pieces with a world-aligned MI_FR_* (walls from City Sample textures, roofs concrete).
+# Choice is deterministic per actor label, so re-running gives the same result. Run after the course is built:
+# apply_course_materials(part, parts) for every part (moving an actor reruns its construction, which applies it).
+MAT_DIR = '/Game/FreeRunner/Materials/'
+MAT_PARTS = 4
+# 2026-12-02 (art step 2): buildings use the window facade MIs (M_FR_Facade: floors of windows below RoofZ - margin,
+# some lit at random per building), props keep the plain surface MIs.
+MAT_BY_CONCEPT = {
+    BS: ['MI_FR_Facade_BrickRed', 'MI_FR_Facade_BrickBeige', 'MI_FR_Facade_BrickRed'],
+    PW: ['MI_FR_Facade_BrickRed', 'MI_FR_Facade_BrickYellow', 'MI_FR_Facade_BrickBeige'],
+    CONCEPT.OFFICE: ['MI_FR_Facade_Limestone', 'MI_FR_Facade_Granite', 'MI_FR_Facade_BrickGrey', 'MI_FR_Facade_BrickBeige'],
+    CONCEPT.CONSTRUCTION: ['MI_FR_Facade_Concrete'],
+    CONCEPT.TOWER: ['MI_FR_Facade_Granite', 'MI_FR_Facade_TowerLimestone'],
+    CONCEPT.FACTORY: ['MI_FR_Facade_BrickGrey'],
+}
+MAT_BY_LABEL = [('H_Railway', 'MI_FR_PaintedMetal'), ('H_Church', 'MI_FR_Limestone'), ('S_Station', 'MI_FR_Facade_Limestone')]
+MAT_METAL_TYPES = {T.AC_UNIT, T.DUCT, T.WATER_TANK, T.BILLBOARD_FRAME, T.SCAFFOLD_TIER, T.EXHAUST_FAN, T.VENT_PIPE,
+                   T.SKYLIGHT, T.ROOF_HATCH, T.CLOTHESLINE_POSTS}
+MAT_WOOD_TYPES = {T.PLYWOOD_WALL, T.ROOF_BENCH, T.PLANTER_BOX, T.PLANTER}
+MAT_BRICK_TYPES = {T.STAIRHOUSE, T.MACHINE_ROOM, T.CHIMNEY, T.LOW_WALL}
+# Custom boxes: the label names the structure (or device) they belong to; first match wins.
+MAT_BY_STRUCT = [('bulkhead_tank0', 'MI_FR_BrickRed'), ('bulkhead_tank1', 'MI_FR_PaintedMetal'), ('bulkhead_tank', 'MI_FR_WoodTank'),
+                 ('tank_stand', 'MI_FR_WoodTank'), ('machine_room0', 'MI_FR_BrickBeige'), ('machine_room', 'MI_FR_PaintedMetal'),
+                 ('cooling_tower', 'MI_FR_PaintedMetal'), ('hvac_unit', 'MI_FR_PaintedMetal'), ('chimney_breast', 'MI_FR_BrickRed'),
+                 ('skylight_gable0', 'MI_FR_PaintedMetal'), ('skylight_gable', 'MI_FR_Glass'), ('roof_deck', 'MI_FR_WoodTank'),
+                 ('greenhouse', 'MI_FR_Glass'),
+                 ('duct_run', 'MI_FR_PaintedMetal'), ('Crane_Counterweight', 'MI_FR_Concrete'), ('Crane', 'MI_FR_CraneYellow'), ('Beam', 'MI_FR_PaintedMetal'),
+                 ('HoistMast', 'MI_FR_PaintedMetal'), ('Skybridge', 'MI_FR_Granite'), ('Bridge', 'MI_FR_PaintedMetal'),
+                 ('_Rail', 'MI_FR_PaintedMetal'), ('scaffold', 'MI_FR_PaintedMetal'), ('gantry', 'MI_FR_PaintedMetal'),
+                 ('_Sign', 'MI_FR_PaintedMetal'), ('plank', 'MI_FR_WoodTank'), ('Plank', 'MI_FR_WoodTank'), ('_Tank', 'MI_FR_WoodTank'),
+                 ('_Deck', 'MI_FR_Concrete'), ('wallrun', 'MI_FR_Concrete'), ('WallRun', 'MI_FR_Concrete'), ('FireEscape', 'MI_FR_PaintedMetal')]
+
+
+def _mat_pick(options, key):
+    return options[_rng('mat', key).randrange(len(options))]
+
+
+def course_material_for(actor):
+    """MI_FR_* name for a course building or rooftop prop, or None to leave it grey."""
+    label = actor.get_actor_label()
+    for key, name in MAT_BY_LABEL:
+        if label.startswith(key):
+            return name
+    if isinstance(actor, unreal.FRBuilding):
+        return _mat_pick(MAT_BY_CONCEPT.get(actor.get_editor_property('concept'), ['MI_FR_Concrete']), label)
+    ptype = actor.get_editor_property('prop_type')
+    if ptype in MAT_METAL_TYPES:
+        return 'MI_FR_PaintedMetal'
+    if ptype in MAT_WOOD_TYPES:
+        return 'MI_FR_WoodTank'
+    if ptype in MAT_BRICK_TYPES:
+        return 'MI_FR_BrickGrey'
+    if ptype == T.CUSTOM:
+        for key, name in MAT_BY_STRUCT:
+            if key in label:
+                return name
+    return 'MI_FR_Concrete'
+
+
+def apply_course_materials(part=0, parts=MAT_PARTS):
+    """Paint every `parts`-th course building / prop (folders Course01/D*)."""
+    mats = {}
+    n = 0
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    actors = [a for a in sub.get_all_level_actors()
+              if isinstance(a, (unreal.FRBuilding, unreal.FRRooftopProp)) and str(a.get_folder_path()).startswith('Course01/')]
+    actors.sort(key=lambda a: a.get_actor_label())
+    for idx, a in enumerate(actors):
+        if idx % parts != part:
+            continue
+        name = course_material_for(a)
+        if name not in mats:
+            mats[name] = unreal.load_asset(MAT_DIR + name)
+        if a.get_editor_property('surface_material') != mats[name]:
+            a.set_editor_property('surface_material', mats[name])
+            l = a.get_actor_location()
+            _rebuild(a, (l.x, l.y, l.z))
+            n += 1
+    return n, len(actors)
+
+
+# =================================================================================================
+# Rooftop prop meshes (2026-12-02: art mood step 2)
+# =================================================================================================
+# DA_PropVisuals (UFRPropVisualSet) maps a key to mesh variants; AFRRooftopProp places the meshes over its block pieces and
+# hides the blocks (collision and traversal stay on the blocks). Keys: the prop type name (ACUnit, MaterialPile ...) or the
+# VisualKey set here for custom structure parts. Packs (not in Git, install from Fab): Old Air Conditioner (/Game/StaticMeshes),
+# Construction Site Vol.1, City Street Props (Deko_MatrixDemo); tanks and pipes use engine basic shapes with MI_FR_*.
+VIS_ASSET = '/Game/FreeRunner/Data/DA_PropVisuals'
+_CYL, _CONE = '/Engine/BasicShapes/Cylinder.Cylinder', '/Engine/BasicShapes/Cone.Cone'
+_AC = '/Game/FreeRunner/Meshes/SM_FR_ACUnit.SM_FR_ACUnit'   # Old Air Conditioner without its cable and switch box (GeometryScript, 2026-12-02)
+_C1 = '/Game/Construction_VOL1/Meshes/'
+_DK = '/Game/Deko_MatrixDemo/City/Meshes/'
+_WOOD, _METAL = MAT_DIR + 'MI_FR_WoodTank.MI_FR_WoodTank', MAT_DIR + 'MI_FR_PaintedMetal.MI_FR_PaintedMetal'
+_GLASS, _BRICK = MAT_DIR + 'MI_FR_Glass.MI_FR_Glass', MAT_DIR + 'MI_FR_BrickRed.MI_FR_BrickRed'
+_CUBE = '/Engine/BasicShapes/Cube.Cube'
+_GRANITE, _YELLOW = MAT_DIR + 'MI_FR_Granite.MI_FR_Granite', MAT_DIR + 'MI_FR_CraneYellow.MI_FR_CraneYellow'
+_ADS = ['/Game/Deko_MatrixDemo/City/Materials/MI_StandingSignAd_%s.MI_StandingSignAd_%s' % (n, n) for n in ('A02', 'A03', 'B02', 'B03')]
+
+
+def _vp(mesh, lo=(0, 0, 0), hi=(1, 1, 1), fit='Stretch', tile=False, yaw=0, mat=None, pitch=0, roll=0):
+    return dict(mesh=mesh, lo=lo, hi=hi, fit=fit, tile=tile, yaw=yaw, mat=mat, pitch=pitch, roll=roll)
+
+
+def _rail(along_x):
+    """Pipe railing in a thin box: top and mid rails along the long axis, posts at both ends and the middle."""
+    if along_x:
+        rails = [_vp(_CYL, (0, 0, z0), (1, 1, z1), pitch=90, mat=_METAL) for z0, z1 in ((0.9, 1), (0.45, 0.53))]
+        posts = [_vp(_CYL, (x, 0, 0), (x + 0.008, 1, 1), mat=_METAL) for x in (0, 0.496, 0.992)]
+    else:
+        rails = [_vp(_CYL, (0, 0, z0), (1, 1, z1), roll=90, mat=_METAL) for z0, z1 in ((0.9, 1), (0.45, 0.53))]
+        posts = [_vp(_CYL, (0, y, 0), (1, y + 0.008, 1), mat=_METAL) for y in (0, 0.496, 0.992)]
+    return [rails + posts]
+
+
+def _ad_panel(lo_frame, hi_frame, ad_axis, ads):
+    """Billboard face: painted frame box + a slightly smaller ad box that sticks out on both faces of ad_axis."""
+    lo_ad, hi_ad = list(lo_frame), list(hi_frame)
+    for i in range(3):
+        if i != ad_axis:
+            lo_ad[i] += (hi_frame[i] - lo_frame[i]) * 0.015
+            hi_ad[i] -= (hi_frame[i] - lo_frame[i]) * 0.015
+    lo_fr, hi_fr = list(lo_frame), list(hi_frame)
+    t = (hi_frame[ad_axis] - lo_frame[ad_axis]) * 0.15
+    lo_fr[ad_axis] += t; hi_fr[ad_axis] -= t
+    return [[_vp(_CUBE, tuple(lo_fr), tuple(hi_fr), mat=_METAL), _vp(_CUBE, tuple(lo_ad), tuple(hi_ad), mat=ad)] for ad in ads]
+
+
+def _legs(h, w=0.08):
+    return [_vp(_CYL, (x, y, 0), (x + w, y + w, h), mat=_METAL) for x, y in ((0, 0), (1 - w, 0), (0, 1 - w), (1 - w, 1 - w))]
+
+
+# key -> [variant: [pieces]]
+VIS_TABLE = {
+    'ACUnit': [[_vp(_AC)]],
+    'HVAC': [[_vp(_AC, (i / 3, 0, 0), ((i + 1) / 3, 1, 1)) for i in range(3)]],
+    'MaterialPile': [[_vp(_C1 + 'SM_BrickPaletteStack_01a.SM_BrickPaletteStack_01a')],
+                     [_vp(_C1 + 'SM_CinderStack_01a.SM_CinderStack_01a')],
+                     [_vp(_C1 + 'SM_ConcreteBag_03a.SM_ConcreteBag_03a')],
+                     [_vp(_DK + 'SM_LumberStack_A01_N1.SM_LumberStack_A01_N1', yaw=90)]],
+    'ScaffoldTier': [[_vp(_DK + 'SM_Scaffolding_%s01_N1.SM_Scaffolding_%s01_N1' % (c, c))] for c in 'ABC'],
+    'PlywoodWall': [[_vp(_DK + 'SM_PlywoodBoards_A01_N1.SM_PlywoodBoards_A01_N1', tile=True)],
+                    [_vp(_DK + 'SM_PlywoodBoards_B01_N1.SM_PlywoodBoards_B01_N1', tile=True)]],
+    'VentPipe': [[_vp(_CYL, mat=_METAL)]],
+    'ExhaustFan': [[_vp(_CYL, mat=_METAL)]],
+    # legs 140 of 540 -> 0.26 (FRRooftopProp WaterTank parts)
+    'WaterTank': [[_vp(_CYL, (0, 0, 0.26), (1, 1, 1), mat=_WOOD)] + _legs(0.26)],
+    'TankBody': [[_vp(_CYL, mat=_WOOD)]],
+    'TankRoof': [[_vp(_CONE, mat=_WOOD)]],
+    # 2026-12-02 (map art step 3): round ducts, fan stacks, flues, glass skylights
+    'DuctTube': [[_vp(_CYL, pitch=90, mat=_METAL)]],                     # duct_run part 3 (7m along X)
+    # Duct prop 400x80x200: supports 30 wide at both ends up to 140, duct 140..200
+    'Duct': [[_vp(_CUBE, (0, 0.1, 0), (0.075, 0.9, 0.7), mat=_METAL), _vp(_CUBE, (0.925, 0.1, 0), (1, 0.9, 0.7), mat=_METAL),
+              _vp(_CYL, (0, 0.125, 0.7), (1, 0.875, 1), pitch=90, mat=_METAL)]],
+    'FanStack': [[_vp(_CYL, mat=_METAL)]],
+    'Flue': [[_vp(_CYL, mat=_BRICK)]],
+    'Skylight': [[_vp(_CUBE, (0, 0, 0), (1, 1, 0.5), mat=_METAL), _vp(_CUBE, (0.06, 0.06, 0.5), (0.94, 0.94, 1), mat=_GLASS)]],
+    # 2026-12-02 (map art step 4): crossing devices
+    # planks / scaffold boards: lumber boards (long in mesh Y) side by side along X. An X-long plank becomes a cross-planked
+    # walkway, a Y-long one a row of long boards; the same piece works for both.
+    'Plank': [[_vp(_DK + 'SM_LumberBoard_%s.SM_LumberBoard_%s' % (n, n), tile=True)] for n in ('A02_N1', 'B02_N1', 'C02_N1', 'D01_N1')],
+    'RailX': _rail(True),
+    'RailY': _rail(False),
+    # steel I-beam along X: flanges and web
+    'IBeamX': [[_vp(_CUBE, (0, 0, 0.8), (1, 1, 1), mat=_METAL), _vp(_CUBE, (0, 0.4, 0.2), (1, 0.6, 0.8), mat=_METAL),
+                _vp(_CUBE, (0, 0, 0), (1, 1, 0.2), mat=_METAL)]],
+    # glazed skybridge along X: stone floor and roof slabs, glass band, mullions at the ends and middle
+    'Skybridge': [[_vp(_CUBE, (0, 0, 0), (1, 1, 0.2), mat=_GRANITE), _vp(_CUBE, (0, 0.03, 0.2), (1, 0.97, 0.85), mat=_GLASS),
+                   _vp(_CUBE, (0, 0, 0.85), (1, 1, 1), mat=_GRANITE)]
+                  + [_vp(_CUBE, (x, 0, 0.2), (x + 0.02, 1, 0.85), mat=_GRANITE) for x in (0, 0.49, 0.98)]],
+    # tower crane cab: yellow base, glass band, yellow roof
+    'CraneCab': [[_vp(_CUBE, (0, 0, 0), (1, 1, 0.45), mat=_YELLOW), _vp(_CUBE, (0.03, 0.03, 0.45), (0.97, 0.97, 0.88), mat=_GLASS),
+                  _vp(_CUBE, (0, 0, 0.88), (1, 1, 1), mat=_YELLOW)]],
+    # gantry signs (thin along X, wall-run on both faces) and rooftop billboards (panel 1000x20x400 on 50cm legs, 30 deep)
+    'SignAdY': _ad_panel((0, 0, 0), (1, 1, 1), 0, _ADS),
+    'BillboardFrame': [[_vp(_CUBE, (0, 0, 0), (0.03, 1, 0.12), mat=_METAL), _vp(_CUBE, (0.97, 0, 0), (1, 1, 0.12), mat=_METAL)] + v
+                       for v in _ad_panel((0, 0, 0.11), (1, 0.667, 1), 1, _ADS)],
+}
+# custom structure parts -> key (label contains the structure name and part index, see _place_parts)
+# prop types -> key (set explicitly; everything else gets 'Off' and stays a painted box)
+VIS_BY_TYPE = {T.BILLBOARD_FRAME: 'BillboardFrame', T.AC_UNIT: 'ACUnit', T.MATERIAL_PILE: 'MaterialPile', T.SCAFFOLD_TIER: 'ScaffoldTier', T.PLYWOOD_WALL: 'PlywoodWall',
+               T.VENT_PIPE: 'VentPipe', T.EXHAUST_FAN: 'ExhaustFan', T.WATER_TANK: 'WaterTank', T.DUCT: 'Duct',
+               T.SKYLIGHT: 'Skylight'}
+VIS_BY_LABEL = [('_bulkhead_tank2', 'TankBody'), ('_bulkhead_tank3', 'TankRoof'), ('_bulkhead_tank4', 'TankRoof'),
+                ('_tank_stand1', 'TankRoof'), ('_tank_stand2', 'TankRoof'), ('_hvac_unit0', 'HVAC'),
+                ('_duct_run3', 'DuctTube'), ('_cooling_tower1', 'FanStack'), ('_cooling_tower2', 'FanStack'),
+                ('_chimney_breast1', 'Flue'), ('_chimney_breast2', 'Flue')]
+
+
+def _device_visual_key(actor, label):
+    """Crossing devices (folder .../Devices): key by label, rails by which axis is long. None = not a device visual."""
+    if 'Devices' not in str(actor.get_folder_path()) or actor.get_editor_property('prop_type') != T.CUSTOM:
+        return None
+    size = actor.get_editor_property('custom_size')
+    if '_Rail' in label:
+        return 'RailX' if size.x > size.y else 'RailY'
+    if label.endswith(('_plank', '_scaffold', '_Plank', '_Bridge')):
+        return 'Plank'
+    if label.endswith('_gantry_Sign'):
+        return 'SignAdY'
+    return {'D3_Beam': 'IBeamX', 'D3_Skybridge': 'Skybridge', 'D3_Crane_Cab': 'CraneCab'}.get(label)
+
+
+def build_prop_visual_set():
+    """Create or refill DA_PropVisuals from VIS_TABLE."""
+    da = unreal.load_asset(VIS_ASSET)
+    if da is None:
+        f = unreal.DataAssetFactory()
+        f.set_editor_property('data_asset_class', unreal.FRPropVisualSet)
+        da = unreal.AssetToolsHelpers.get_asset_tools().create_asset('DA_PropVisuals', '/Game/FreeRunner/Data', unreal.FRPropVisualSet, f)
+    entries = {}
+    for key, variants in VIS_TABLE.items():
+        vs = []
+        for pieces in variants:
+            ps = []
+            for p in pieces:
+                piece = unreal.FRPropVisualPiece()
+                piece.set_editor_property('mesh', unreal.load_asset(p['mesh']))
+                piece.set_editor_property('box_min', unreal.Vector(*p['lo']))
+                piece.set_editor_property('box_max', unreal.Vector(*p['hi']))
+                piece.set_editor_property('fit', unreal.FRPropVisualFit.UNIFORM if p['fit'] == 'Uniform' else unreal.FRPropVisualFit.STRETCH)
+                piece.set_editor_property('tile_along_x', p['tile'])
+                # keywords: positional Rotator args are (roll, pitch, yaw)
+                piece.set_editor_property('rotation', unreal.Rotator(roll=p['roll'], pitch=p['pitch'], yaw=p['yaw']))
+                if p['mat']:
+                    piece.set_editor_property('material_override', unreal.load_asset(p['mat']))
+                ps.append(piece)
+            v = unreal.FRPropVisualVariant(); v.set_editor_property('pieces', ps); vs.append(v)
+        e = unreal.FRPropVisualEntry(); e.set_editor_property('variants', vs)
+        entries[key] = e
+    da.set_editor_property('entries', entries)
+    unreal.EditorAssetLibrary.save_asset(VIS_ASSET, False)
+    return len(entries)
+
+
+def apply_prop_visuals(part=0, parts=MAT_PARTS):
+    """Set VisualKey on custom structure parts and rebuild every `parts`-th course prop so its mesh is placed."""
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    props = sorted([a for a in sub.get_all_level_actors()
+                    if isinstance(a, unreal.FRRooftopProp) and str(a.get_folder_path()).startswith('Course01/')],
+                   key=lambda a: a.get_actor_label())
+    n = 0
+    for idx, a in enumerate(props):
+        if idx % parts != part:
+            continue
+        label = a.get_actor_label()
+        key = (_device_visual_key(a, label) or next((k for s, k in VIS_BY_LABEL if s in label), None)
+               or VIS_BY_TYPE.get(a.get_editor_property('prop_type'), 'Off'))
+        # Editing the key reruns construction. Go through 'Off' first: a rebuild by moving the actor restores the old
+        # instance transforms when the mesh is unchanged (editor component instance data), so DA edits would not show.
+        a.set_editor_property('visual_key', 'Off')
+        a.set_editor_property('visual_key', key)
+        n += 1
+    return n, len(props)
+
+
+# =================================================================================================
+# Street floor (2026-12-02: map art step 5)
+# =================================================================================================
+# Visual only: Street_Floor (LevelBlock) keeps the collision; an asphalt slab 1cm above it and 15cm sidewalk slabs sit on
+# top without collision (the runner never stands on the street: the fall volume covers 1-5m). Sidewalks: each Harlem
+# block whole (fills the backyards, which are paved yards), every other course footprint and every background footprint
+# grown by STREET_SIDEWALK. Overlapping slabs share the world-aligned material, so the overlap does not show.
+# M_FR_Paving: world-aligned top projection of a City Sample texture (virtual texture sampler) x Tint, with joint lines
+# every JointSpacing cm (JointWidth 0 = none). There is no asphalt texture in the installed packs: asphalt is the dirty
+# concrete texture, dark and rough.
+STREET_FOLDER = 'Course01/Street'
+STREET_SIDEWALK = 1.8       # m of sidewalk around footprints (7m streets keep ~3.4m of asphalt)
+STREET_CURB = 15.0          # cm sidewalk height
+PAVING_MAT = MAT_DIR + 'M_FR_Paving'
+PAVING_MIS = {
+    # name: (texture, cm per texture tile, tint, roughness, joint spacing, joint width, joint darkness)
+    'MI_FR_Asphalt': ('/Game/CitySampleBuildings/Textures/ConcreteDirty/T_ConcreteDirty_C', 700.0, (0.16, 0.16, 0.17), 0.9, 100.0, 0.0, 1.0),
+    'MI_FR_Sidewalk': ('/Game/CitySampleBuildings/Textures/ConcreteDirty/T_ConcreteDirty_C', 300.0, (0.5, 0.48, 0.45), 0.85, 150.0, 1.5, 0.5),
+}
+_JOINT_HLSL = ('if (Width <= 0) return 1;\n'
+               'float2 f = frac(WP.xy / Spacing);\n'
+               'float2 d = min(f, 1 - f) * Spacing;\n'
+               'return lerp(Dark, 1, saturate(min(d.x, d.y) / Width));')
+
+
+def build_street_materials():
+    """Create M_FR_Paving (if missing) and the MI_FR_Asphalt / MI_FR_Sidewalk instances."""
+    MEL = unreal.MaterialEditingLibrary
+    AT = unreal.AssetToolsHelpers.get_asset_tools()
+    EAL = unreal.EditorAssetLibrary
+    if not EAL.does_asset_exist(PAVING_MAT):
+        mat = AT.create_asset('M_FR_Paving', MAT_DIR.rstrip('/'), unreal.Material, unreal.MaterialFactoryNew())
+
+        def node(cls, x, y):
+            return MEL.create_material_expression(mat, cls, x, y)
+
+        def scalar(name, value, x, y):
+            n = node(unreal.MaterialExpressionScalarParameter, x, y)
+            n.set_editor_property('parameter_name', name); n.set_editor_property('default_value', value)
+            return n
+        wp = node(unreal.MaterialExpressionWorldPosition, -1400, 0)
+        mask = node(unreal.MaterialExpressionComponentMask, -1200, 0)
+        mask.set_editor_property('r', True); mask.set_editor_property('g', True)
+        MEL.connect_material_expressions(wp, '', mask, '')
+        div = node(unreal.MaterialExpressionDivide, -1000, 0)
+        MEL.connect_material_expressions(mask, '', div, 'A')
+        MEL.connect_material_expressions(scalar('TexScale', 500.0, -1200, 150), '', div, 'B')
+        tex = node(unreal.MaterialExpressionTextureSampleParameter2D, -800, 0)
+        tex.set_editor_property('parameter_name', 'Tex')
+        tex.set_editor_property('texture', unreal.load_asset(PAVING_MIS['MI_FR_Asphalt'][0]))
+        tex.set_editor_property('sampler_type', unreal.MaterialSamplerType.SAMPLERTYPE_VIRTUAL_COLOR)
+        MEL.connect_material_expressions(div, '', tex, 'UVs')
+        tint = node(unreal.MaterialExpressionVectorParameter, -800, 250)
+        tint.set_editor_property('parameter_name', 'Tint'); tint.set_editor_property('default_value', unreal.LinearColor(0.5, 0.5, 0.5, 1))
+        mul = node(unreal.MaterialExpressionMultiply, -500, 0)
+        MEL.connect_material_expressions(tex, 'RGB', mul, 'A')
+        MEL.connect_material_expressions(tint, '', mul, 'B')
+        joint = node(unreal.MaterialExpressionCustom, -800, 400)
+        joint.set_editor_property('code', _JOINT_HLSL)
+        joint.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+        ins = []
+        for n in ('WP', 'Spacing', 'Width', 'Dark'):
+            ci = unreal.CustomInput(); ci.set_editor_property('input_name', n); ins.append(ci)
+        joint.set_editor_property('inputs', ins)
+        MEL.connect_material_expressions(wp, '', joint, 'WP')
+        MEL.connect_material_expressions(scalar('JointSpacing', 150.0, -1100, 450), '', joint, 'Spacing')
+        MEL.connect_material_expressions(scalar('JointWidth', 0.0, -1100, 550), '', joint, 'Width')
+        MEL.connect_material_expressions(scalar('JointDark', 0.5, -1100, 650), '', joint, 'Dark')
+        mul2 = node(unreal.MaterialExpressionMultiply, -300, 100)
+        MEL.connect_material_expressions(mul, '', mul2, 'A')
+        MEL.connect_material_expressions(joint, '', mul2, 'B')
+        MEL.connect_material_property(mul2, '', unreal.MaterialProperty.MP_BASE_COLOR)
+        MEL.connect_material_property(scalar('Roughness', 0.9, -300, 300), '', unreal.MaterialProperty.MP_ROUGHNESS)
+        MEL.recompile_material(mat)
+        EAL.save_asset(PAVING_MAT, False)
+    parent = unreal.load_asset(PAVING_MAT)
+    for name, (texp, scale, tint, rough, spacing, width, dark) in PAVING_MIS.items():
+        path = MAT_DIR + name
+        mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else AT.create_asset(
+            name, MAT_DIR.rstrip('/'), unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        MEL.set_material_instance_parent(mi, parent)
+        MEL.set_material_instance_texture_parameter_value(mi, 'Tex', unreal.load_asset(texp))
+        MEL.set_material_instance_vector_parameter_value(mi, 'Tint', unreal.LinearColor(*tint, 1))
+        for k, v in (('TexScale', scale), ('Roughness', rough), ('JointSpacing', spacing), ('JointWidth', width), ('JointDark', dark)):
+            MEL.set_material_instance_scalar_parameter_value(mi, k, v)
+        MEL.update_material_instance(mi)
+        EAL.save_asset(path, False)
+    return list(PAVING_MIS)
+
+
+def street_rects():
+    """Sidewalk rectangles (x0, x1, y0, y1) in metres."""
+    s = STREET_SIDEWALK
+    rects = [(H_COLS[c][0] - s, H_COLS[c][1] + s, H_ROWS[r][0] - s, H_ROWS[r][1] + s)
+             for c in range(len(H_COLS)) for r in range(len(H_ROWS)) if (c, r) not in H_EMPTY]
+    v, st = VIADUCT, STATION
+    skip = {(v['x0'], v['x1'], v['y0'], v['y1']), (st['x0'], st['x1'], st['y0'], st['y1'])}
+    hx0, hx1 = H_COLS[0][0], H_COLS[-1][1]
+    for x0, x1, y0, y1, _ in _bg_course_boxes():
+        if (x0, x1, y0, y1) in skip or (hx0 <= x0 and x1 <= hx1 and H_ROWS[0][0] <= y0 and y1 <= H_ROWS[-1][1]):
+            continue   # Harlem buildings are inside their (already paved) blocks
+        rects.append((x0 - s, x1 + s, y0 - s, y1 + s))
+    rects += [(fp[0] - s, fp[1] + s, fp[2] - s, fp[3] + s) for _, _, _, _, fp, _, _ in bg_layout()]
+    return rects
+
+
+def _slab(label, x0, x1, y0, y1, z0, z1, mat):
+    """No-collision cube actor covering the box (x, y in metres, z in cm)."""
+    a = _spawn(unreal.StaticMeshActor, ((x0 + x1) / 2 * M, (y0 + y1) / 2 * M, (z0 + z1) / 2))
+    a.set_actor_scale3d(unreal.Vector((x1 - x0), (y1 - y0), (z1 - z0) / 100.0))
+    c = a.static_mesh_component
+    c.set_static_mesh(unreal.load_asset('/Engine/BasicShapes/Cube.Cube'))
+    c.set_material(0, mat)
+    c.set_collision_profile_name('NoCollision')
+    c.set_editor_property('cast_shadow', False)
+    a.set_actor_label(label); a.set_folder_path(STREET_FOLDER)
+    return a
+
+
+def build_street():
+    """Asphalt over the whole street floor + sidewalk slabs (folder Course01/Street, rebuilt from scratch)."""
+    clear_folder(STREET_FOLDER)
+    asphalt = unreal.load_asset(MAT_DIR + 'MI_FR_Asphalt')
+    walk = unreal.load_asset(MAT_DIR + 'MI_FR_Sidewalk')
+    (wx0, wx1), (wy0, wy1) = WORLD_X, WORLD_Y
+    _slab('Street_Asphalt', wx0, wx1, wy0, wy1, -1.0, 1.0, asphalt)
+    rects = street_rects()
+    for i, (x0, x1, y0, y1) in enumerate(rects):
+        _slab('Sidewalk_%03d' % i, x0, x1, y0, y1, 0.0, STREET_CURB, walk)
+    return len(rects)
+
+
+# =================================================================================================
+# Lighting (2026-12-02: map art step 6, clear late afternoon)
+# =================================================================================================
+# The sample LevelVisuals (its construction script resets its own fog / sky light values, cube-map sky light, manual
+# exposure) left shadows black and washed the high-rise district out. build_lighting() replaces it with an own rig in
+# Course01/Lighting: sun from the south-west (behind and left of the runner, who heads east), sky atmosphere, a real-time
+# capture sky light, height fog that thins with height, and an unbound post-process volume (auto exposure in EV100
+# because r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange is on).
+LIGHT_FOLDER = 'Course01/Lighting'
+LIGHT = dict(
+    sun_pitch=-35.0, sun_yaw=35.0,      # light travels toward north-east = sun stands in the south-west, 35 deg high
+    sun_lux=10.0, sun_temp=5200.0,      # warm late-afternoon light
+    sky_intensity=1.0, sky_luminance=2.0,   # sky atmosphere x2: with a 10 lux sun the default sky read as dusk
+    fog_density=0.012, fog_falloff=0.03, fog_start=4000.0,
+    ev_min=0.5, ev_max=2.0, ev_bias=0.0,    # EV100; the 10 lux sun puts sunlit roofs around EV 1 (8~13 was night-dark)
+)
+
+
+def build_lighting(remove_sample=True):
+    """Own sun / sky / fog / post-process rig (folder Course01/Lighting, rebuilt from scratch)."""
+    clear_folder(LIGHT_FOLDER)
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if remove_sample:
+        for a in list(sub.get_all_level_actors()):
+            if a.get_actor_label() == 'LevelVisuals':
+                sub.destroy_actor(a)
+    L = LIGHT
+    sun = _spawn(unreal.DirectionalLight, (0, 0, 50000))
+    sun.set_actor_rotation(unreal.Rotator(roll=0, pitch=L['sun_pitch'], yaw=L['sun_yaw']), False)
+    sc = sun.get_component_by_class(unreal.DirectionalLightComponent)
+    sc.set_editor_property('intensity', L['sun_lux'])
+    sc.set_editor_property('use_temperature', True)
+    sc.set_editor_property('temperature', L['sun_temp'])
+    sc.set_editor_property('atmosphere_sun_light', True)
+    sc.set_editor_property('mobility', unreal.ComponentMobility.MOVABLE)
+    sun.set_actor_label('Sun')
+    atm = _spawn(unreal.SkyAtmosphere, (0, 0, 0)); atm.set_actor_label('SkyAtmosphere')
+    lum = L['sky_luminance']
+    atm.get_component_by_class(unreal.SkyAtmosphereComponent).set_editor_property('sky_luminance_factor', unreal.LinearColor(lum, lum, lum, 1))
+    sky = _spawn(unreal.SkyLight, (0, 0, 50000))
+    kc = sky.get_component_by_class(unreal.SkyLightComponent)
+    kc.set_editor_property('mobility', unreal.ComponentMobility.MOVABLE)
+    kc.set_editor_property('real_time_capture', True)
+    kc.set_editor_property('intensity', L['sky_intensity'])
+    kc.set_editor_property('lower_hemisphere_is_black', False)
+    sky.set_actor_label('SkyLight')
+    fog = _spawn(unreal.ExponentialHeightFog, (0, 0, 0))
+    fc = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
+    fc.set_editor_property('fog_density', L['fog_density'])
+    fc.set_editor_property('fog_height_falloff', L['fog_falloff'])
+    fc.set_editor_property('start_distance', L['fog_start'])
+    fog.set_actor_label('HeightFog')
+    ppv = _spawn(unreal.PostProcessVolume, (0, 0, 0))
+    ppv.set_editor_property('unbound', True)
+    s = ppv.get_editor_property('settings')
+    for k, v in (('auto_exposure_method', unreal.AutoExposureMethod.AEM_HISTOGRAM),
+                 ('auto_exposure_min_brightness', L['ev_min']), ('auto_exposure_max_brightness', L['ev_max']),
+                 ('auto_exposure_bias', L['ev_bias'])):
+        s.set_editor_property('override_' + k, True)
+        s.set_editor_property(k, v)
+    ppv.set_editor_property('settings', s)
+    ppv.set_actor_label('PostProcess')
+    for a in (sun, atm, sky, fog, ppv):
+        a.set_folder_path(LIGHT_FOLDER)
+    return [a.get_actor_label() for a in (sun, atm, sky, fog, ppv)]

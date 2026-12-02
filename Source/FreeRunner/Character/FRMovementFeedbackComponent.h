@@ -1,0 +1,162 @@
+﻿// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "FRMovementFeedbackComponent.generated.h"
+
+class AFRRunnerCharacter;
+class UAudioComponent;
+class UFRRunSubsystem;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class USoundBase;
+
+/**
+ * 이동 속도감 연출의 설정과 상태 (2026-12-01): 질주 시야각, 벽 달리기 카메라 기울임, 큰 낙하 착지 흔들림, 속도선, 바람 소리.
+ * 스스로 Tick하지 않는다. 플레이어 카메라 수정자(UFRCameraModifier)가 카메라를 갱신할 때마다 UpdateFeedback을 불러
+ * 매 프레임 계산을 한 곳에서만 한다. 모든 보간은 실제 시간 기준이라 낙하 슬로우 모션 중에도 느려지지 않는다.
+ */
+UCLASS(ClassGroup = (FreeRunner), meta = (BlueprintSpawnableComponent))
+class FREERUNNER_API UFRMovementFeedbackComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UFRMovementFeedbackComponent();
+
+	/** 상태를 실제 시간 RealDeltaSeconds만큼 갱신한다. 카메라 수정자가 카메라 갱신마다 부른다. */
+	void UpdateFeedback(float RealDeltaSeconds);
+
+	/** 리스폰·재시작·순간이동: 시야각·기울임·흔들림을 즉시 원래대로. */
+	void ResetFeedback();
+
+	float GetFOVBonus() const { return CurrentFOVBonus; }
+	float GetRoll() const { return CurrentRoll; }
+	/** 착지 흔들림: 카메라 위치(아래로)·피치 오프셋. */
+	float GetShakeDrop() const { return CurrentShakeDrop; }
+	float GetShakePitch() const { return CurrentShakePitch; }
+	/** 속도선 머티리얼과 세기 (0이면 그리지 않는다). */
+	UMaterialInstanceDynamic* GetSpeedLinesMaterial() const { return SpeedLinesMID; }
+	float GetSpeedLinesAlpha() const { return CurrentSpeedLines; }
+
+	// ---- 시야각 ----
+
+	/** 이 수평 속도부터 시야각이 넓어지기 시작한다 (cm/s, 달리기 600). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|FOV", meta = (ClampMin = "0"))
+	float SpeedFOVStartSpeed = 600.f;
+
+	/** 이 수평 속도에서 시야각이 가장 넓다 (cm/s, 질주 840). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|FOV", meta = (ClampMin = "0"))
+	float SpeedFOVMaxSpeed = 840.f;
+
+	/** 최대로 더해지는 시야각 (도). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|FOV", meta = (ClampMin = "0"))
+	float SpeedFOVBonus = 8.f;
+
+	/** 시야각이 목표로 따라가는 빠르기 (FInterpTo 속도). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|FOV", meta = (ClampMin = "0"))
+	float FOVInterpSpeed = 4.f;
+
+	// ---- 벽 달리기 기울임 ----
+
+	/** 벽 달리기 중 카메라가 벽 반대쪽으로 기우는 각도 (도). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Roll", meta = (ClampMin = "0"))
+	float WallRunRoll = 6.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Roll", meta = (ClampMin = "0"))
+	float RollInterpSpeed = 6.f;
+
+	// ---- 착지 흔들림 ----
+
+	/** 이 낙하 속도 이상으로 착지하면 흔든다 (cm/s, 아래 방향 크기). 기본 점프 착지는 약 500. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Landing", meta = (ClampMin = "0"))
+	float HardLandingSpeed = 900.f;
+
+	/** 이 낙하 속도에서 흔들림이 가장 크다 (cm/s). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Landing", meta = (ClampMin = "0"))
+	float MaxLandingSpeed = 1800.f;
+
+	/** 가장 클 때 카메라가 내려가는 거리 (cm)와 숙이는 각도 (도). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Landing", meta = (ClampMin = "0"))
+	float LandingShakeDrop = 25.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Landing", meta = (ClampMin = "0"))
+	float LandingShakePitch = 4.f;
+
+	/** 흔들림 지속 시간 (초, 실제 시간). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Landing", meta = (ClampMin = "0.01"))
+	float LandingShakeDuration = 0.35f;
+
+	// ---- 속도선 ----
+
+	/** 화면 가장자리 속도선 후처리 머티리얼 (Intensity 스칼라 파라미터). 비어 있으면 그리지 않는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|SpeedLines")
+	TObjectPtr<UMaterialInterface> SpeedLinesMaterial;
+
+	/** 이 수평 속도부터 속도선이 나타나 SpeedFOVMaxSpeed에서 가장 진하다 (cm/s). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|SpeedLines", meta = (ClampMin = "0"))
+	float SpeedLinesStartSpeed = 720.f;
+
+	/** 공중에서 이 낙하 속도 이상이면 속도선을 켠다 (cm/s). 높은 곳에서 떨어질 때 속도감. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|SpeedLines", meta = (ClampMin = "0"))
+	float SpeedLinesFallSpeed = 1200.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|SpeedLines", meta = (ClampMin = "0"))
+	float SpeedLinesInterpSpeed = 5.f;
+
+	// ---- 바람 소리 ----
+
+	/** 반복 재생할 바람 소리. 비어 있으면 소리를 내지 않는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Wind")
+	TObjectPtr<USoundBase> WindSound;
+
+	/** 속력(수평 속도와 낙하 속도를 합친 크기)이 이 범위일 때 볼륨이 최소 → 최대로 오른다 (cm/s). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Wind")
+	FFloatInterval WindSpeedRange = FFloatInterval(300.f, 1600.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Wind")
+	FFloatInterval WindVolumeRange = FFloatInterval(0.f, 0.8f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Wind")
+	FFloatInterval WindPitchRange = FFloatInterval(0.8f, 1.3f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Wind", meta = (ClampMin = "0"))
+	float WindInterpSpeed = 3.f;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+	UFUNCTION()
+	void HandleLanded(const FHitResult& Hit);
+
+	UFUNCTION()
+	void HandleWindFinished();
+
+	/** 낙하 연출(랙돌·슬로우 모션) 중인지. 연출 중에는 속도감 효과를 끈다. */
+	bool IsFallPresentationActive() const;
+
+	TWeakObjectPtr<AFRRunnerCharacter> Runner;
+	TWeakObjectPtr<UFRRunSubsystem> RunSubsystem;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> WindAudio;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> SpeedLinesMID;
+
+	float CurrentFOVBonus = 0.f;
+	float CurrentRoll = 0.f;
+	float CurrentSpeedLines = 0.f;
+	float CurrentWind = 0.f;
+	float CurrentShakeDrop = 0.f;
+	float CurrentShakePitch = 0.f;
+	/** 착지 흔들림 남은 시간과 세기 (0~1). */
+	float ShakeTimeLeft = 0.f;
+	float ShakeStrength = 0.f;
+	/** 속도선 세기를 값이 바뀔 때만 머티리얼에 넣는다. */
+	float AppliedSpeedLines = -1.f;
+};

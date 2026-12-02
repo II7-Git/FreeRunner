@@ -3,7 +3,9 @@
 #include "Gameplay/FRPlayerController.h"
 #include "Gameplay/FRDebugTeleportSubsystem.h"
 #include "Gameplay/FRRunSubsystem.h"
+#include "Character/FRCameraModifier.h"
 #include "Core/FRLogChannels.h"
+#include "Camera/PlayerCameraManager.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -29,6 +31,11 @@ void AFRPlayerController::BeginPlay()
 	if (!IsLocalController())
 	{
 		return;
+	}
+	// 속도감 연출: 샘플 카메라 리그 결과 위에 덧입힌다.
+	if (IsValid(PlayerCameraManager) && !PlayerCameraManager->FindCameraModifierByClass(UFRCameraModifier::StaticClass()))
+	{
+		PlayerCameraManager->AddNewCameraModifier(UFRCameraModifier::StaticClass());
 	}
 	// 작은 입력 에셋이라 시작 시점에 동기 로드한다.
 	if (UInputMappingContext* Context = RunMappingContext.LoadSynchronous())

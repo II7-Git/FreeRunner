@@ -34,6 +34,12 @@ namespace FRWallAction
 	constexpr float SameWallMaxPlaneDistance = 30.f;
 }
 
+namespace FRAirSteer
+{
+	/** 이보다 느린 수평 속도는 방향이 의미 없으므로 틀지 않고 가속만 한다 (cm/s). */
+	constexpr float MinSteerSpeed = 50.f;
+}
+
 namespace FRWallRun
 {
 	/** 머리·발 높이 확인 트레이스를 캡슐 끝에서 안쪽으로 들이는 거리 (cm). */
@@ -475,6 +481,8 @@ void UFRCharacterMovementComponent::HandleImpact(const FHitResult& Hit, float Ti
 
 void UFRCharacterMovementComponent::PhysFalling(float DeltaTime, int32 Iterations)
 {
+	// 엔진이 CalcVelocity 동안 Acceleration을 AirControl로 줄여 두므로, 원래 입력은 여기서 기억해 둔다.
+	AirInputAcceleration = Acceleration;
 	Super::PhysFalling(DeltaTime, Iterations);
 	if (MovementMode == MOVE_Falling)
 	{
@@ -575,6 +583,7 @@ bool UFRCharacterMovementComponent::TryWallJump()
 	const float MaxAlongSpeed = FMath::Sqrt(FMath::Max(FMath::Square(WallJumpMaxHorizontalSpeed) - FMath::Square(AwaySpeed), 0.f));
 	const float AlongSpeed = FMath::Min(WallRunSpeed, MaxAlongSpeed);
 	Velocity = WallRunDirection * AlongSpeed + WallRunNormal * AwaySpeed + FVector(0.f, 0.f, WallJumpUpSpeed);
+	bAirSteerBlockedUntilLanded = true;
 	UE_LOG(LogFRMovement, Verbose, TEXT("벽 차고 점프: 수평 %.0f"), FVector(Velocity.X, Velocity.Y, 0.f).Size());
 	return true;
 }
@@ -616,6 +625,7 @@ bool UFRCharacterMovementComponent::TryLedgeMountFallback()
 	const float Rise = FMath::Max(LastLedgeTop.Z + LedgeMountClearance - GetFeetZ(), 0.f);
 	const float UpSpeed = FMath::Sqrt(2.f * FMath::Abs(GetGravityZ()) * Rise);
 	Velocity = -LastLedgeWallNormal * LedgeMountForwardSpeed + FVector(0.f, 0.f, UpSpeed);
+	SuppressAirSteering();
 	UE_LOG(LogFRMovement, Verbose, TEXT("벽 타고 오르기: 샘플 올라서기 실패 -> 보조 올라서기 (위 %.0f)"), UpSpeed);
 	return true;
 }
@@ -630,6 +640,7 @@ bool UFRCharacterMovementComponent::LaunchParapetJump(const FVector& Direction)
 	const float Forward = FMath::Clamp(PreTraversalGroundSpeed, ParapetJumpMinForwardSpeed, ParapetJumpMaxForwardSpeed);
 	SetMovementMode(MOVE_Falling);
 	Velocity = Dir * Forward + FVector(0.f, 0.f, ParapetJumpUpSpeed);
+	SuppressAirSteering();
 	UE_LOG(LogFRMovement, Verbose, TEXT("난간 박차기 점프: 앞 %.0f, 위 %.0f (Traversal 직전 속도 %.0f)"), Forward, ParapetJumpUpSpeed, PreTraversalGroundSpeed);
 	return true;
 }
@@ -687,8 +698,124 @@ float UFRCharacterMovementComponent::GetMaxSpeed() const
 	return Super::GetMaxSpeed();
 }
 
+bool UFRCharacterMovementComponent::ShouldUseAirSteering() const
+{
+	return bUseAirSteering && MovementMode == MOVE_Falling && !HasAnimRootMotion();
+}
+
+void UFRCharacterMovementComponent::SuppressAirSteering()
+{
+	if (const UWorld* World = GetWorld())
+	{
+		AirSteerResumeTime = World->GetTimeSeconds() + AirSteerDelayAfterLaunch;
+	}
+	// 발사형 점프는 모드를 Falling으로 바꾼 뒤 속도를 넣으므로, 기준 방향을 발사 속도로 다시 잡는다.
+	RememberAirLaunchDirection();
+}
+
+void UFRCharacterMovementComponent::RememberAirLaunchDirection()
+{
+	const FVector Horizontal(Velocity.X, Velocity.Y, 0.f);
+	bHasAirLaunchDirection = Horizontal.Size() > FRAirSteer::MinSteerSpeed;
+	AirLaunchDirection = bHasAirLaunchDirection ? Horizontal.GetSafeNormal() : FVector::ZeroVector;
+}
+
+FVector UFRCharacterMovementComponent::ClampToAirTurnLimit(const FVector& Dir) const
+{
+	if (!bHasAirLaunchDirection)
+	{
+		return Dir;
+	}
+	const float MaxRad = FMath::DegreesToRadians(AirMaxTurnAngle);
+	const float Angle = FMath::Acos(FMath::Clamp(FVector::DotProduct(Dir, AirLaunchDirection), -1.f, 1.f));
+	if (Angle <= MaxRad)
+	{
+		return Dir;
+	}
+	// 기준 방향에서 같은 쪽(좌/우)으로 최대 각도만큼만 돈 방향.
+	const float Side = FVector::CrossProduct(AirLaunchDirection, Dir).Z >= 0.f ? 1.f : -1.f;
+	return AirLaunchDirection.RotateAngleAxis(Side * AirMaxTurnAngle, FVector::UpVector);
+}
+
+void UFRCharacterMovementComponent::ApplyAirSteering(float DeltaTime)
+{
+	const FVector Input(AirInputAcceleration.X, AirInputAcceleration.Y, 0.f);
+	const float MaxAccel = GetMaxAcceleration();
+	const float InputAmount = MaxAccel > KINDA_SMALL_NUMBER ? FMath::Clamp(Input.Size() / MaxAccel, 0.f, 1.f) : 0.f;
+	if (InputAmount <= KINDA_SMALL_NUMBER)
+	{
+		// 입력이 없으면 공중 속도를 그대로 둔다 (엔진과 같이 공중 마찰 없음).
+		return;
+	}
+	const FVector InputDir = Input.GetSafeNormal();
+
+	FVector Horizontal(Velocity.X, Velocity.Y, 0.f);
+	float Speed = Horizontal.Size();
+	bool bBraking = false;
+	if (Speed > FRAirSteer::MinSteerSpeed)
+	{
+		FVector Dir = Horizontal / Speed;
+		if (FVector::DotProduct(Dir, InputDir) <= AirBrakeInputDot)
+		{
+			// 뒤로 꺾으면 돌아서 날아가지 않고 멈추는 쪽으로만 쓴다.
+			bBraking = true;
+			Speed = FMath::Max(Speed - AirBrakeDecel * InputAmount * DeltaTime, 0.f);
+		}
+		else
+		{
+			Dir = ClampToAirTurnLimit(FMath::VInterpNormalRotationTo(Dir, InputDir, DeltaTime, AirSteerRate * InputAmount));
+		}
+		Horizontal = Dir * Speed;
+	}
+	else
+	{
+		// 거의 멈췄으면(제자리 점프, 뒤로 꺾어 멈춤) 기준 방향을 비워 새로 움직이는 방향을 기준으로 삼는다.
+		bHasAirLaunchDirection = false;
+	}
+
+	// 느린 점프만 진행 속도까지 조금 가속한다. 빠르게 뛴 점프의 비거리는 늘리지 않는다.
+	if (!bBraking && Speed < AirAccelSpeedLimit)
+	{
+		Horizontal += InputDir * (AirAccel * InputAmount * DeltaTime);
+		Horizontal = Horizontal.GetClampedToMaxSize(AirAccelSpeedLimit);
+		const float NewSpeed = Horizontal.Size();
+		if (NewSpeed > FRAirSteer::MinSteerSpeed)
+		{
+			if (!bHasAirLaunchDirection)
+			{
+				AirLaunchDirection = Horizontal / NewSpeed;
+				bHasAirLaunchDirection = true;
+			}
+			Horizontal = ClampToAirTurnLimit(Horizontal / NewSpeed) * NewSpeed;
+		}
+	}
+
+	Velocity.X = Horizontal.X;
+	Velocity.Y = Horizontal.Y;
+}
+
+FRotator UFRCharacterMovementComponent::GetDeltaRotation(float DeltaTime) const
+{
+	if (ShouldUseAirSteering())
+	{
+		return FRotator(0.f, AirRotationRate * DeltaTime, 0.f);
+	}
+	return Super::GetDeltaRotation(DeltaTime);
+}
+
 void UFRCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration)
 {
+	if (ShouldUseAirSteering())
+	{
+		// 엔진 AirControl 대신 공중 조향. 발사형 점프 직후에는 아무것도 하지 않아 발사 속도를 지킨다.
+		const UWorld* World = GetWorld();
+		if (!bAirSteerBlockedUntilLanded && (!World || World->GetTimeSeconds() >= AirSteerResumeTime))
+		{
+			ApplyAirSteering(DeltaTime);
+		}
+		return;
+	}
+
 	if (!bIsSliding || !IsMovingOnGround() || HasAnimRootMotion())
 	{
 		Super::CalcVelocity(DeltaTime, Friction, bFluid, BrakingDeceleration);
@@ -748,6 +875,17 @@ void UFRCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction
 void UFRCharacterMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode)
 {
 	Super::OnMovementModeChanged(PreviousMovementMode, PreviousCustomMode);
+
+	// 착지·벽 동작·Traversal 등 공중을 벗어나면 벽 차고 점프의 조향 금지를 푼다.
+	if (MovementMode != MOVE_Falling)
+	{
+		bAirSteerBlockedUntilLanded = false;
+	}
+	else if (PreviousMovementMode != MOVE_Falling)
+	{
+		// 공중에 뜬 순간의 진행 방향이 방향 전환 한계(AirMaxTurnAngle)의 기준이다.
+		RememberAirLaunchDirection();
+	}
 
 	// 샘플 Traversal은 몽타주를 시작하며 Flying으로 바꾼다. 그 순간의 속도는 아직 달리던 속도다 (난간 박차기 점프에 쓴다).
 	if (MovementMode == MOVE_Flying && PreviousMovementMode != MOVE_Flying)
