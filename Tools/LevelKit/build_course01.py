@@ -2140,6 +2140,15 @@ VIS_TABLE = {
     'StairhouseBody': _capped(_mi('MI_FR_BrickRed')),        # bulkhead_tank part 0 (3.8 x 3.4 x 3.0)
     'MachineRoomBody': _capped(_mi('MI_FR_BrickBeige')),     # machine_room part 0 (6 x 4.2 x 4)
     'ChimneyBody': _capped(_mi('MI_FR_BrickRed'), 0.08),     # chimney_breast part 0 (2.4 x 0.9 x 1.6)
+    # church steeple (H_ChurchSpire, 3 x 3 x 16m box; was a plain copper box, 2026-12-03 feedback "unknown green pillar"):
+    # limestone tower -> cornice -> belfry (dark louvred openings between stone corners) -> cornice -> copper spire
+    'ChurchSpire': [[_vp(_CUBE, (0, 0, 0), (1, 1, 0.71), mat=_mi('MI_FR_Limestone')),
+                     _vp(_CUBE, (-0.04, -0.04, 0.55), (1.04, 1.04, 0.575), mat=_mi('MI_FR_StoneCap')),
+                     # belfry openings: two dark slabs crossing the tower, 2cm proud of each face, leaving stone corners
+                     _vp(_CUBE, (-0.01, 0.26, 0.6), (1.01, 0.74, 0.69), mat=_mi('MI_FR_DarkMetal')),
+                     _vp(_CUBE, (0.26, -0.01, 0.6), (0.74, 1.01, 0.69), mat=_mi('MI_FR_DarkMetal')),
+                     _vp(_CUBE, (-0.04, -0.04, 0.71), (1.04, 1.04, 0.735), mat=_mi('MI_FR_StoneCap')),
+                     _vp(_CONE, (0.06, 0.06, 0.735), (0.94, 0.94, 1), mat=_mi('MI_FR_CopperGreen'))]],  # 6 = MaxVisualPieces
     'LowWall': _capped(_mi('MI_FR_BrickGrey'), 0.12),        # LowWall prop (300 x 20 x 100)
     # steel door on the bulkhead (box 100 x 6 x 210 in front of the wall): galvanized frame, painted panel, handle.
     # (City Sample's door meshes render as flat black slabs outside their building kit, so the door is built here.)
@@ -2189,7 +2198,7 @@ VIS_BY_TYPE = {T.BILLBOARD_FRAME: 'BillboardFrame', T.AC_UNIT: 'ACUnit', T.MATER
                T.VENT_PIPE: 'VentPipe', T.EXHAUST_FAN: 'ExhaustFan', T.WATER_TANK: 'WaterTank', T.DUCT: 'Duct',
                T.SKYLIGHT: 'Skylight', T.ROOF_HATCH: 'RoofHatch', T.LOW_WALL: 'LowWall', T.ROOF_BENCH: 'RoofBench',
                T.PLANTER: 'Planter', T.PLANTER_BOX: 'PlanterBox'}
-VIS_BY_LABEL = [('_bulkhead_tank2', 'TankBody'), ('_bulkhead_tank3', 'TankRoof'), ('_bulkhead_tank4', 'TankRoof'),
+VIS_BY_LABEL = [('H_ChurchSpire', 'ChurchSpire'), ('_bulkhead_tank2', 'TankBody'), ('_bulkhead_tank3', 'TankRoof'), ('_bulkhead_tank4', 'TankRoof'),
                 ('_tank_stand1', 'TankRoof'), ('_tank_stand2', 'TankRoof'), ('_hvac_unit0', 'HVAC'),
                 ('_duct_run3', 'DuctTube'), ('_cooling_tower1', 'FanStack'), ('_cooling_tower2', 'FanStack'),
                 ('_chimney_breast1', 'Flue'), ('_chimney_breast2', 'Flue'),
@@ -2433,7 +2442,7 @@ def _slab(label, x0, x1, y0, y1, z0, z1, mat):
 def build_street():
     """Asphalt over the whole street floor + sidewalk slabs (folder Course01/Street, rebuilt from scratch)."""
     clear_folder(STREET_FOLDER)
-    asphalt = unreal.load_asset(MAT_DIR + 'MI_FR_Asphalt')
+    asphalt = unreal.load_asset(MAT_DIR + 'MI_FR_AsphaltRoad') or unreal.load_asset(MAT_DIR + 'MI_FR_Asphalt')
     walk = unreal.load_asset(MAT_DIR + 'MI_FR_Sidewalk')
     (wx0, wx1), (wy0, wy1) = WORLD_X, WORLD_Y
     _slab('Street_Asphalt', wx0, wx1, wy0, wy1, -1.0, 1.0, asphalt)
@@ -2441,6 +2450,445 @@ def build_street():
     for i, (x0, x1, y0, y1) in enumerate(rects):
         _slab('Sidewalk_%03d' % i, x0, x1, y0, y1, 0.0, STREET_CURB, walk)
     return len(rects)
+
+
+# =================================================================================================
+# Street and park dressing (2026-12-03, PCG): street trees, park, lamps, benches, crosswalks
+# =================================================================================================
+# The streets are a fall zone, so everything here is collision-free looks. street_dress_rows() places instances from
+# the course layout and writes them to DT_StreetDress (FFRStreetDressRow: Transform, Mesh, bCastShadow, EndCullDistance;
+# the last two come from SD_GROUPS). The PCG graph PCG_FR_StreetDress (volume StreetDress_PCG in Course01/Street) loads
+# the table and one Static Mesh Spawner (mesh by attribute, the two values override the instance descriptor) spawns
+# instanced static meshes: trees and lamps cast shadows, small props and paint do not and are culled closer. The park ground (paving + grass
+# slabs) is ordinary actors from build_park_ground(). Meshes: DZ Sample Trees, Mega Street Props Pack (CC-BY,
+# MeikWModels), grass from Grass Material Pack (CC-BY, Stone Material) - all outside Content/FreeRunner, install from Fab.
+# Run: build_street_dress_assets() -> build_grass_material() -> build_road_material() -> build_park_ground() -> build_street_dress_table() ->
+# await build_street_dress_pcg() (first time; later await regenerate_street_dress()) -> save_current_level().
+SD_TABLE = BG_PCG_DIR + '/DT_StreetDress'
+SD_GRAPH = BG_PCG_DIR + '/PCG_FR_StreetDress'
+SD_ROW_STRUCT = '/Script/FreeRunner.FRStreetDressRow'
+SD_MESH_DIR = '/Game/FreeRunner/Meshes'
+_DZ = '/Game/DZ_Assets/DZ_Trees/Meshes/'
+_MSP1 = '/Game/Mega_Street_Props_Pack/Street_Props_Pack_V1/Mesh/'
+_MSP2 = '/Game/Mega_Street_Props_Pack/Street_Props_pack_V2/Meshes/'
+SD_MESH = dict(
+    aspen=_DZ + 'Aspen/SM_Columnar_Aspen_1', oak=_DZ + 'Cork_Oak/SM_Cork_Oak_1', pine=_DZ + 'Pine/SM_Pine_1',
+    lamp=_MSP2 + 'SM_Lamp_1',          # cobra-head street light, arm along local -Y
+    lantern=_MSP1 + 'SM_Lantern_1',    # park lantern
+    bench=_MSP1 + 'SM_Bench',          # seat faces local -Y
+    bin=_MSP1 + 'SM_Trash',
+    paint=SD_MESH_DIR + '/SM_FR_RoadPaint', paint_yellow=SD_MESH_DIR + '/SM_FR_RoadPaintYellow',
+)
+SD_PAINT_MIS = {'MI_FR_RoadPaint': (1.7, 1.7, 1.65), 'MI_FR_RoadPaintYellow': (1.8, 1.3, 0.25)}  # tint x concrete texture (~0.5)
+SD = dict(
+    street_tree_spacing=10.0, street_tree_inset=0.6, street_tree_corner=4.0, street_tree_scale=(0.48, 0.58),
+    tree_clear=1.0,             # m: tree trunk at least this far outside every footprint
+    lamp_spacing=26.0, lamp_inset=0.35, lamp_scale=2.0, lamp_tree_gap=3.0,
+    park=(74.0, 138.0, 72.0, 137.0), park_walk=2.0, park_path=4.0, park_path_x=106.0, park_path_y=104.5,
+    park_tree_gap=7.5, park_tree_margin=3.0,
+    park_trees=[('oak', 6, (0.8, 1.05)), ('aspen', 2, (0.55, 0.7)), ('pine', 1, (0.48, 0.56))],
+    bench_spacing=9.0, lantern_spacing=13.0, lantern_scale=1.3,
+    xwalk_depth=3.0, xwalk_stripe=0.45, xwalk_gap=0.55, xwalk_back=0.6,
+    dash=3.0, dash_gap=6.0, line_w=0.12,
+    paint_z=(1.5, 2.5),        # cm: paint just above the asphalt slab (top at 1cm), clear of z-fighting
+)
+# group: (casts shadow, end cull distance cm, 0 = never). Small props and paint are invisible from rooftops far away.
+SD_GROUPS = {'Tree': (True, 0), 'Prop': (True, 30000), 'Small': (False, 12000), 'Marking': (False, 15000)}
+SD_GRASS_MI = MAT_DIR + 'MI_FR_Grass'
+SD_GRASS_PARENT = '/Game/GrassMat/Materials/IM_GrassMat_Inst3'  # even lawn (Inst1 has a stone path, 2 and 5 bare soil)
+SD_GRASS_PARAMS = {'Tile U': 1.0, 'Tile V': 1.0, 'Tile UV': 4.0, 'Saturation': 0.75}   # only 'Tile UV' tiles (Tile U/V do nothing visible); 4 = lawn-length blades; the pack's green is loud
+SD_ROAD_PARENT = '/Game/AsphaltMat/Materials/MI_AsphaltMat_Inst1'
+SD_ROAD_TILE_M = 4.0
+SD_ROAD_TEX_SRC = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + 'Import/Road/T_AsphaltRoad_BaseColor.png'  # not in Git
+SD_ROAD_TEX_DIR = '/Game/FreeRunner/Textures/Road'
+SD_ROAD_TINT = (0.42, 0.42, 0.43)  # M_FR_Paving multiplies Tex by Tint; darkens the light grey aggregate to asphalt
+SD_WIND_RANGE_CM = 4000
+_sd_bounds_cache = {}
+
+
+def _sd_bounds(key):
+    if key not in _sd_bounds_cache:
+        b = unreal.load_asset(SD_MESH[key]).get_bounding_box()
+        _sd_bounds_cache[key] = (b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z)
+    return _sd_bounds_cache[key]
+
+
+def _sd_yaw_facing(nx, ny):
+    """Yaw that turns local -Y toward (nx, ny)."""
+    return math.degrees(math.atan2(nx, -ny))
+
+
+def _sd_row(rows, key, group, x, y, z, yaw=0.0, scale=(1.0, 1.0, 1.0), centre=True):
+    """One table row; x, y in metres, z in cm. centre=True puts the mesh bounds centre (xy) on the point and its base on z."""
+    px, py, pz = x * M, y * M, z
+    if centre:
+        x0, x1, y0, y1, z0, _ = _sd_bounds(key)
+        ox, oy = (x0 + x1) / 2 * scale[0], (y0 + y1) / 2 * scale[1]
+        c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        px -= ox * c - oy * s
+        py -= ox * s + oy * c
+        pz -= z0 * scale[2]
+    half = math.radians(yaw) / 2
+    rows.append({'Name': 'D%05d' % len(rows),
+                 'Transform': {'Rotation': {'X': 0, 'Y': 0, 'Z': math.sin(half), 'W': math.cos(half)},
+                               'Translation': {'X': px, 'Y': py, 'Z': pz},
+                               'Scale3D': {'X': scale[0], 'Y': scale[1], 'Z': scale[2]}},
+                 'Mesh': SD_MESH[key] + '.' + SD_MESH[key].rsplit('/', 1)[1], 'bCastShadow': SD_GROUPS[group][0], 'EndCullDistance': SD_GROUPS[group][1]})
+
+
+def _sd_footprints():
+    v = VIADUCT
+    out = [(x0, x1, y0, y1) for x0, x1, y0, y1, _ in _bg_course_boxes()]
+    out += [fp for _, _, _, _, fp, _, _ in bg_layout()]
+    out += [(H_COLS[c][0], H_COLS[c][1], H_ROWS[r][0], H_ROWS[r][1]) for c in range(len(H_COLS)) for r in range(len(H_ROWS))
+            if (c, r) not in H_EMPTY]
+    out.append((v['x0'] - 3, v['x1'] + 3, v['y0'], v['y1']))   # viaduct piers
+    return out
+
+
+def _sd_clear(x, y, boxes, margin):
+    for x0, x1, y0, y1 in boxes:
+        if x0 - margin < x < x1 + margin and y0 - margin < y < y1 + margin:
+            return False
+    return True
+
+
+def _sd_in_rect(x, y, r, margin=0.0):
+    return r[0] - margin <= x <= r[1] + margin and r[2] - margin <= y <= r[3] + margin
+
+
+def _sd_edges(r):
+    """Sides of a sidewalk rect as (start, end, outward normal)."""
+    x0, x1, y0, y1 = r
+    return [((x0, y0), (x1, y0), (0, -1)), ((x1, y1), (x0, y1), (0, 1)), ((x0, y1), (x0, y0), (-1, 0)), ((x1, y0), (x1, y1), (1, 0))]
+
+
+def _sd_along(r, inset, spacing, corner, phase=0.5):
+    """Points along every side of r, inset metres in from the outer edge: (x, y, outward normal)."""
+    out = []
+    for (ax, ay), (bx, by), (nx, ny) in _sd_edges(r):
+        L = math.hypot(bx - ax, by - ay)
+        usable = L - 2 * corner
+        if usable < 0:
+            continue
+        n = int(usable // spacing) + 1
+        start = corner + (usable - (n - 1) * spacing) * phase
+        for i in range(n):
+            t = (start + i * spacing) / L
+            out.append((ax + (bx - ax) * t - nx * inset, ay + (by - ay) * t - ny * inset, nx, ny))
+    return out
+
+
+def _sd_far(x, y, pts, gap):
+    return all((x - px) ** 2 + (y - py) ** 2 >= gap * gap for px, py in pts)
+
+
+def _sd_street(rows):
+    """Street trees and lamps along every sidewalk (not inside the park)."""
+    P = SD['park']
+    boxes = _sd_footprints()
+    trees, lamps = [], []
+    for k, r in enumerate(street_rects()):
+        for x, y, nx, ny in _sd_along(r, SD['street_tree_inset'], SD['street_tree_spacing'], SD['street_tree_corner']):
+            if _sd_in_rect(x, y, P, -0.5) or not _sd_clear(x, y, boxes, SD['tree_clear']) or not _sd_far(x, y, trees, 6.0):
+                continue
+            trees.append((x, y))
+            rng = _rng('sdtree', round(x, 1), round(y, 1))
+            s = rng.uniform(*SD['street_tree_scale'])
+            _sd_row(rows, 'aspen', 'Tree', x, y, STREET_CURB, rng.uniform(0, 360), (s, s, s), centre=False)
+        for x, y, nx, ny in _sd_along(r, SD['lamp_inset'], SD['lamp_spacing'], 6.0, phase=0.3):
+            if (_sd_in_rect(x, y, P, -0.5) or not _sd_clear(x, y, boxes, 0.2) or not _sd_far(x, y, trees, SD['lamp_tree_gap'])
+                    or not _sd_far(x, y, lamps, 12.0)):
+                continue
+            lamps.append((x, y))
+            s = SD['lamp_scale']
+            _sd_row(rows, 'lamp', 'Prop', x, y, STREET_CURB, _sd_yaw_facing(nx, ny), (s, s, s))
+    return len(trees), len(lamps)
+
+
+def _sd_park_quads():
+    x0, x1, y0, y1 = SD['park']
+    w, h = SD['park_walk'], SD['park_path'] / 2
+    px, py = SD['park_path_x'], SD['park_path_y']
+    return [(x0 + w, px - h, y0 + w, py - h), (px + h, x1 - w, y0 + w, py - h),
+            (x0 + w, px - h, py + h, y1 - w), (px + h, x1 - w, py + h, y1 - w)]
+
+
+def _sd_park(rows):
+    """Park trees (Poisson-ish), benches and lanterns along the cross paths, bins next to some benches."""
+    trees, n_b = [], 0
+    names, weights = [t[0] for t in SD['park_trees']], [t[1] for t in SD['park_trees']]
+    scales = {t[0]: t[2] for t in SD['park_trees']}
+    m, gap = SD['park_tree_margin'], SD['park_tree_gap']
+    for qi, (x0, x1, y0, y1) in enumerate(_sd_park_quads()):
+        rng = _rng('sdpark', qi)
+        for _ in range(400):
+            x, y = rng.uniform(x0 + m, x1 - m), rng.uniform(y0 + m, y1 - m)
+            if not _sd_far(x, y, trees, gap):
+                continue
+            trees.append((x, y))
+            key = rng.choices(names, weights)[0]
+            s = rng.uniform(*scales[key])
+            _sd_row(rows, key, 'Tree', x, y, STREET_CURB + 2, rng.uniform(0, 360), (s, s, s), centre=False)
+    x0, x1, y0, y1 = SD['park']
+    px, py, h = SD['park_path_x'], SD['park_path_y'], SD['park_path'] / 2
+    # benches on the grass edge facing the path, alternating sides; lanterns between them
+    for axis, lo, hi, c in (('x', x0 + 4, x1 - 4, py), ('y', y0 + 4, y1 - 4, px)):
+        t, i = lo, 0
+        while t <= hi:
+            if abs(t - (px if axis == 'x' else py)) > h + 3:
+                side = 1 if i % 2 == 0 else -1
+                off = c + side * (h + 0.5)
+                bx, by = (t, off) if axis == 'x' else (off, t)
+                nx, ny = (0, -side) if axis == 'x' else (-side, 0)
+                _sd_row(rows, 'bench', 'Small', bx, by, STREET_CURB, _sd_yaw_facing(nx, ny)); n_b += 1
+                if i % 3 == 0:
+                    ax, ay = (bx + 1.8, by) if axis == 'x' else (bx, by + 1.8)
+                    _sd_row(rows, 'bin', 'Small', ax, ay, STREET_CURB, _sd_yaw_facing(nx, ny))
+            t += SD['bench_spacing']; i += 1
+        t = lo + SD['lantern_spacing'] / 2
+        while t <= hi:
+            if abs(t - (px if axis == 'x' else py)) > h + 2:
+                lx, ly = (t, c - h - 0.3) if axis == 'x' else (c - h - 0.3, t)
+                s = SD['lantern_scale']
+                _sd_row(rows, 'lantern', 'Prop', lx, ly, STREET_CURB, 0.0, (s, s, s))
+            t += SD['lantern_spacing']
+    return len(trees), n_b
+
+
+def _sd_paint_box(rows, key, x0, x1, y0, y1):
+    z0, z1 = SD['paint_z']
+    # engine cube pivot is its centre: place the centre between z0 and z1 so the paint sits on the asphalt (top 1cm)
+    _sd_row(rows, key, 'Marking', (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 0.0, ((x1 - x0), (y1 - y0), (z1 - z0) / 100.0))
+
+
+def _sd_markings(rows):
+    """Crosswalks at the Harlem and shop-grid intersections, dashed centre lines on the 10m avenues."""
+    s = STREET_SIDEWALK
+    P = SD['park']
+    (bx0, by0), (bx1, by1), bw = S_BROADWAY
+    n = 0
+
+    def near_broadway(x, y):
+        dx, dy = bx1 - bx0, by1 - by0
+        t = max(0.0, min(1.0, ((x - bx0) * dx + (y - by0) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(x - (bx0 + t * dx), y - (by0 + t * dy)) < bw / 2 + 4
+
+    def gaps(spans):
+        return [(spans[i][1], spans[i + 1][0]) for i in range(len(spans) - 1)]
+
+    st, sg, d, back = SD['xwalk_stripe'], SD['xwalk_gap'], SD['xwalk_depth'], SD['xwalk_back']
+    for cols, rws in ((H_COLS, H_ROWS), (S_COLS, S_ROWS)):
+        for vx0, vx1 in gaps(cols):
+            for hy0, hy1 in gaps(rws):
+                walks = [('v', vx0 + s, vx1 - s, hy1 + s + back, hy1 + s + back + d), ('v', vx0 + s, vx1 - s, hy0 - s - back - d, hy0 - s - back),
+                         ('h', vx1 + s + back, vx1 + s + back + d, hy0 + s, hy1 - s), ('h', vx0 - s - back - d, vx0 - s - back, hy0 + s, hy1 - s)]
+                for kind, x0, x1, y0, y1 in walks:
+                    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+                    if _sd_in_rect(cx, cy, P) or near_broadway(cx, cy):
+                        continue
+                    span = (x1 - x0) if kind == 'v' else (y1 - y0)
+                    k = int((span + sg) // (st + sg))
+                    start = (span - (k * st + (k - 1) * sg)) / 2
+                    for i in range(k):
+                        a = start + i * (st + sg)
+                        if kind == 'v':
+                            _sd_paint_box(rows, 'paint', x0 + a, x0 + a + st, y0, y1)
+                        else:
+                            _sd_paint_box(rows, 'paint', x0, x1, y0 + a, y0 + a + st)
+                        n += 1
+    # dashed centre lines on 10m avenues (not the railway avenue under the viaduct)
+    for cols, rws in ((H_COLS, H_ROWS), (S_COLS, S_ROWS)):
+        for vx0, vx1 in gaps(cols):
+            if abs((vx1 - vx0) - 10.0) > 0.5:
+                continue
+            cx = (vx0 + vx1) / 2
+            for ry0, ry1 in rws:
+                y = ry0 + s + d + 2
+                while y + SD['dash'] <= ry1 - s - d - 2:
+                    if not near_broadway(cx, y):
+                        _sd_paint_box(rows, 'paint_yellow', cx - SD['line_w'] / 2, cx + SD['line_w'] / 2, y, y + SD['dash']); n += 1
+                    y += SD['dash'] + SD['dash_gap']
+    return n
+
+
+def street_dress_rows():
+    rows = []
+    t, l = _sd_street(rows)
+    pt, b = _sd_park(rows)
+    m = _sd_markings(rows)
+    stats = dict(street_trees=t, lamps=l, park_trees=pt, benches=b, paint=m, rows=len(rows))
+    return rows, stats
+
+
+def build_street_dress_assets():
+    """Road paint MIs (M_FR_Paving, no joints) and the two paint meshes (engine cube copies with the MI)."""
+    MEL = unreal.MaterialEditingLibrary
+    EAL = unreal.EditorAssetLibrary
+    AT = unreal.AssetToolsHelpers.get_asset_tools()
+    parent = unreal.load_asset(PAVING_MAT)
+    tex = unreal.load_asset(PAVING_MIS['MI_FR_Sidewalk'][0])
+    for name, tint in SD_PAINT_MIS.items():
+        path = MAT_DIR + name
+        mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else AT.create_asset(
+            name, MAT_DIR.rstrip('/'), unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        MEL.set_material_instance_parent(mi, parent)
+        MEL.set_material_instance_texture_parameter_value(mi, 'Tex', tex)
+        MEL.set_material_instance_vector_parameter_value(mi, 'Tint', unreal.LinearColor(*tint, 1))
+        for k, v in (('TexScale', 200.0), ('Roughness', 0.7), ('JointWidth', 0.0)):
+            MEL.set_material_instance_scalar_parameter_value(mi, k, v)
+        MEL.update_material_instance(mi)
+        EAL.save_asset(path, False)
+    for key, mi in (('paint', 'MI_FR_RoadPaint'), ('paint_yellow', 'MI_FR_RoadPaintYellow')):
+        path = SD_MESH[key]
+        if not EAL.does_asset_exist(path):
+            EAL.duplicate_asset('/Engine/BasicShapes/Cube', path)
+        mesh = unreal.load_asset(path)
+        mesh.set_material(0, unreal.load_asset(MAT_DIR + mi))
+        EAL.save_asset(path, False)
+    return list(SD_PAINT_MIS)
+
+
+def build_road_material():
+    """MI_FR_AsphaltRoad: M_FR_Paving (world projection from above, like the sidewalks) with the Asphalt Material Pack
+    base colour, then put on Street_Asphalt. build_street() uses it when it exists (else the old MI_FR_Asphalt).
+    The pack's own material instance on the 1km slab showed metre-size grey blobs instead of fine asphalt (its master
+    shader did not tile the base colour as Tile U/V suggested), so only its texture is used: M_FR_Paving samples a
+    virtual texture, so T_AsphaltMat1_basecolor was shrunk to 1024 (the 4096 copy was 63MB in LFS) into
+    Import/Road/T_AsphaltRoad_BaseColor.png and imported once as a virtual texture (the asset is in Git)."""
+    MEL = unreal.MaterialEditingLibrary
+    EAL = unreal.EditorAssetLibrary
+    AT = unreal.AssetToolsHelpers.get_asset_tools()
+    dst = SD_ROAD_TEX_DIR + '/T_AsphaltRoad_BaseColor'
+    if not EAL.does_asset_exist(dst):
+        task = unreal.AssetImportTask()
+        task.filename = SD_ROAD_TEX_SRC; task.destination_path = SD_ROAD_TEX_DIR
+        task.automated = True; task.replace_existing = True; task.save = False
+        AT.import_asset_tasks([task])
+    tex = unreal.load_asset(dst)
+    tex.set_editor_property('virtual_texture_streaming', True)
+    EAL.save_asset(dst, False)
+    path = MAT_DIR + 'MI_FR_AsphaltRoad'
+    mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else AT.create_asset(
+        'MI_FR_AsphaltRoad', MAT_DIR.rstrip('/'), unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    MEL.set_material_instance_parent(mi, unreal.load_asset(PAVING_MAT))
+    MEL.set_material_instance_texture_parameter_value(mi, 'Tex', tex)
+    MEL.set_material_instance_vector_parameter_value(mi, 'Tint', unreal.LinearColor(*SD_ROAD_TINT, 1))
+    for k, v in (('TexScale', SD_ROAD_TILE_M * 100.0), ('Roughness', 0.9), ('JointWidth', 0.0)):
+        MEL.set_material_instance_scalar_parameter_value(mi, k, v)
+    MEL.update_material_instance(mi)
+    EAL.save_asset(path, False)
+    for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        if a.get_actor_label() == 'Street_Asphalt':
+            a.static_mesh_component.set_material(0, mi)
+    return path
+
+
+def build_park_ground():
+    """Paving over the whole park (covers the street that ran through it) and four grass slabs between the paths."""
+    for a in list(unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()):
+        if a.get_actor_label().startswith('Park_'):
+            unreal.get_editor_subsystem(unreal.EditorActorSubsystem).destroy_actor(a)
+    walk = unreal.load_asset(MAT_DIR + 'MI_FR_Sidewalk')
+    grass = unreal.load_asset(SD_GRASS_MI)
+    x0, x1, y0, y1 = SD['park']
+    _slab('Park_Paving', x0, x1, y0, y1, 0.0, STREET_CURB, walk)
+    for i, (a, b, c, d) in enumerate(_sd_park_quads()):
+        _slab('Park_Grass_%d' % i, a, b, c, d, STREET_CURB, STREET_CURB + 2, grass)
+    return 5
+
+
+def build_grass_material():
+    """MI_FR_Grass: child of the Grass Material Pack instance, tiled for the park lawns (UV-mapped cube slabs) with Tile UV."""
+    MEL = unreal.MaterialEditingLibrary
+    EAL = unreal.EditorAssetLibrary
+    AT = unreal.AssetToolsHelpers.get_asset_tools()
+    mi = unreal.load_asset(SD_GRASS_MI) if EAL.does_asset_exist(SD_GRASS_MI) else AT.create_asset(
+        'MI_FR_Grass', MAT_DIR.rstrip('/'), unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    MEL.set_material_instance_parent(mi, unreal.load_asset(SD_GRASS_PARENT))
+    for k, v in SD_GRASS_PARAMS.items():
+        MEL.set_material_instance_scalar_parameter_value(mi, k, v)
+    MEL.update_material_instance(mi)
+    EAL.save_asset(SD_GRASS_MI, False)
+    return SD_GRASS_MI
+
+
+async def build_street_dress_pcg():
+    """Graph PCG_FR_StreetDress (Load Data Table -> Static Mesh Spawner by attribute) and its volume over the whole map."""
+    import json
+    EAL = unreal.EditorAssetLibrary
+    if not EAL.does_asset_exist(SD_GRAPH):
+        await call_tool('PCGToolset.PCGToolset.CreateGraph', name=SD_GRAPH.split('/')[-1], path=BG_PCG_DIR)
+    gref = {'refPath': SD_GRAPH + '.' + SD_GRAPH.split('/')[-1]}
+    graph = unreal.load_asset(SD_GRAPH)
+    for n in list(graph.nodes):
+        if n.get_name() in ('LoadDress', 'WindRange', 'SpawnDress'):
+            graph.remove_node(n)
+    load = await call_tool('PCGToolset.PCGToolset.AddNode', graph=gref, nativeNodeType='Load Data Table', nodeName='LoadDress',
+                           nodeTitle='Load Street Dress', xPositionIdx=1,
+                           nodeComment='Tools/LevelKit/build_course01.py build_street_dress_table()',
+                           jsonParams=json.dumps({'dataTable': {'refPath': SD_TABLE + '.' + SD_TABLE.split('/')[-1]},
+                                                  'bSynchronousLoad': True, 'attributeMapping': {'Transform': '$Transform'}}))
+    # Wind (WPO) only near the camera: 2000 swaying Nanite trees cost about 3ms, within 40m it is ~0.4ms (2026-12-03 PIE).
+    wind = await call_tool('PCGToolset.PCGToolset.AddNode', graph=gref, nativeNodeType='Add Attribute', nodeName='WindRange',
+                           nodeTitle='Wind Range', xPositionIdx=2, nodeComment='WPO disable distance (cm) for every instance',
+                           jsonParams=json.dumps({'outputTarget': 'WPODisableDistance',
+                                                  'attributeTypes': {'type': 'Integer32', 'int32Value': SD_WIND_RANGE_CM}}))
+    spawn = await call_tool('PCGToolset.PCGToolset.AddNode', graph=gref, nativeNodeType='Static Mesh Spawner', nodeName='SpawnDress',
+                            nodeTitle='Spawn Street Dress', xPositionIdx=3,
+                            nodeComment='mesh = Mesh attribute; bCastShadow / EndCullDistance override the ISM descriptor',
+                            jsonParams=json.dumps({'meshSelectorType': {'refPath': '/Script/PCG.PCGMeshSelectorByAttribute'},
+                                                   'bSynchronousLoad': True}))
+    lref = load['refPath'] if isinstance(load, dict) else json.loads(load)['refPath']
+    sref = spawn['refPath'] if isinstance(spawn, dict) else json.loads(spawn)['refPath']
+    settings = unreal.load_object(None, sref).get_settings()
+    settings.get_editor_property('mesh_selector_parameters').set_editor_property('attribute_name', 'Mesh')
+    # the descriptor overrides are only editable once the by-attribute selector is set
+    await call_tool('PCGToolset.PCGToolset.UpdateNode', node={'refPath': sref}, jsonParams=json.dumps({
+        'staticMeshComponentPropertyOverrides': [{'inputSource': 'bCastShadow', 'propertyTarget': 'bCastShadow'},
+                                                 {'inputSource': 'EndCullDistance', 'propertyTarget': 'InstanceEndCullDistance'},
+                                                 {'inputSource': 'WPODisableDistance', 'propertyTarget': 'WorldPositionOffsetDisableDistance'}]}))
+    wref = wind['refPath'] if isinstance(wind, dict) else json.loads(wind)['refPath']
+    await call_tool('PCGToolset.PCGToolset.ConnectNodePins', fromNode={'refPath': lref}, fromPinLabel='Out', toNode={'refPath': wref}, toPinLabel='In')
+    await call_tool('PCGToolset.PCGToolset.ConnectNodePins', fromNode={'refPath': wref}, fromPinLabel='Out', toNode={'refPath': sref}, toPinLabel='In')
+    out = graph.get_output_node()
+    graph.add_edge(unreal.load_object(None, sref), 'Out', out, 'Out')
+    EAL.save_asset(SD_GRAPH, False)
+    # volume over the whole map (street floor footprint)
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    for a in list(sub.get_all_level_actors()):
+        if a.get_actor_label() == 'StreetDress_PCG':
+            sub.destroy_actor(a)
+    (wx0, wx1), (wy0, wy1) = WORLD_X, WORLD_Y
+    vol = _spawn(unreal.PCGVolume, ((wx0 + wx1) / 2 * M, (wy0 + wy1) / 2 * M, 1000))
+    vol.set_actor_scale3d(unreal.Vector((wx1 - wx0) * M / 200, (wy1 - wy0) * M / 200, 30))
+    vol.set_actor_label('StreetDress_PCG'); vol.set_folder_path(STREET_FOLDER)
+    comp = vol.get_component_by_class(unreal.PCGComponent)
+    comp.set_graph(graph)
+    return await regenerate_street_dress()
+
+
+async def regenerate_street_dress():
+    """Clean and regenerate the StreetDress_PCG volume (after refilling DT_StreetDress). Returns node messages."""
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    vol = next(a for a in sub.get_all_level_actors() if a.get_actor_label() == 'StreetDress_PCG')
+    comp = vol.get_component_by_class(unreal.PCGComponent)
+    comp.cleanup_local(True)
+    return await call_tool('PCGToolset.PCGToolset.ExecuteGraphInstance', executionSource={'refPath': comp.get_path_name()})
+
+
+def build_street_dress_table():
+    """Create or refill DT_StreetDress from street_dress_rows()."""
+    import json
+    dt = unreal.load_asset(SD_TABLE)
+    if dt is None:
+        factory = unreal.DataTableFactory()
+        factory.set_editor_property('struct', unreal.load_object(None, SD_ROW_STRUCT))
+        dt = unreal.AssetToolsHelpers.get_asset_tools().create_asset('DT_StreetDress', BG_PCG_DIR, unreal.DataTable, factory)
+    rows, stats = street_dress_rows()
+    unreal.DataTableFunctionLibrary.fill_data_table_from_json_string(dt, json.dumps(rows))
+    unreal.EditorAssetLibrary.save_asset(SD_TABLE, False)
+    return stats
 
 
 # =================================================================================================
