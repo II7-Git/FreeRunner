@@ -73,7 +73,8 @@ GASP 샘플 원본(약 5.5GB)은 Git에 올리지 않고, **소스 코드와 이
 - **PR 절차 (`gh` CLI):**
   1. feature 브랜치에서 원자적 커밋 → 빌드 검증(10장)·포맷(7장)·필요한 PIE 확인 → `git push -u origin <브랜치>`
   2. `gh pr create --base dev` — 본문: 요약 / 바뀐 코드·에셋 / 확인한 것 / 확인 못 한 것. PR 화면에서 에셋(LFS) 내용은 보이지 않으므로 바뀐 에셋 경로와 확인 결과(빌드, PIE, 캡처)를 꼭 적는다.
-  3. `gh pr merge --merge --delete-branch` (병합 커밋 = 지금까지의 `--no-ff`와 같다) → `git switch dev && git pull`
+  3. `gh pr merge <번호> --merge` (병합 커밋 = 지금까지의 `--no-ff`와 같다) → `git fetch origin dev:dev`(feature 브랜치에 머문 채 로컬 dev를 병합 결과로 맞춤) → `git switch dev`(내용이 feature와 같아 파일이 바뀌지 않음) → `git branch -d <브랜치>` → `git push origin --delete <브랜치>`.
+     **`--delete-branch`는 쓰지 않는다:** 병합 직후 로컬 브랜치를 옛 dev로 바꿔(fast-forward 전에 체크아웃) 에디터가 켜져 있으면 맵·에셋이 옛 버전으로 되돌아가고 새 에셋 파일이 지워진다. 에디터가 잠근 파일 때문에 fast-forward까지 실패해 디스크와 에디터 메모리가 어긋났다(2026-12-02, PR #3 — 에디터를 닫고 `git restore` + `git pull --ff-only`로 복구).
   4. `dev` → `main`도 같은 방식(`--base main`, 병합 커밋)이되 사용자 지시가 있을 때만. 브랜치는 지우지 않는다.
 - **에디터와 브랜치 전환:** 브랜치를 바꾸면 `.umap`/`.uasset`과 C++가 바뀐다. 에디터가 켜진 채 내용이 다른 브랜치로 바꾸면 파일 잠금으로 전환이 실패하거나 에디터가 옛 에셋을 다시 저장할 수 있으므로, **내용이 달라지는 전환 전에는 저장 후 에디터 종료를 요청**하고 전환 뒤 빌드한다. `dev`에서 새 브랜치를 따거나, 병합 직후 `dev`로 돌아와 `pull`하는 경우는 파일이 바뀌지 않아 에디터를 켜 둬도 된다.
 - **에셋 동시 작업 금지:** `.umap`/`.uasset`은 병합할 수 없다. 에셋을 고치는 브랜치는 한 번에 하나만 열어 둔다(맵은 `build_course01.py`로 다시 만들 수 있지만 수동 수정은 잃는다).
