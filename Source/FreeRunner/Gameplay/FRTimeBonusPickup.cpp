@@ -6,6 +6,7 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -14,6 +15,8 @@ namespace FRTimeBonusPickup
 	constexpr float TriggerRadius = 90.f;
 	constexpr float VisualScale = 0.6f;
 	const TCHAR* VisualMeshPath = TEXT("/Engine/BasicShapes/Sphere.Sphere");
+	/** 빛나는 초록 구 (build_course01.py build_bonus_orb_material: Unlit 발광, 가장자리가 더 밝다). */
+	const TCHAR* VisualMaterialPath = TEXT("/Game/FreeRunner/Materials/M_FR_BonusOrb.M_FR_BonusOrb");
 }
 
 AFRTimeBonusPickup::AFRTimeBonusPickup()
@@ -34,11 +37,18 @@ AFRTimeBonusPickup::AFRTimeBonusPickup()
 	Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Visual->SetRelativeScale3D(FVector(FRTimeBonusPickup::VisualScale));
 	Visual->SetRelativeLocation(FVector(0.f, 0.f, -50.f * FRTimeBonusPickup::VisualScale));
+	// 스스로 빛나는 구라 그림자를 드리우면 어색하다.
+	Visual->SetCastShadow(false);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(FRTimeBonusPickup::VisualMeshPath);
 	if (SphereMesh.Succeeded())
 	{
 		Visual->SetStaticMesh(SphereMesh.Object);
+	}
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> OrbMaterial(FRTimeBonusPickup::VisualMaterialPath);
+	if (OrbMaterial.Succeeded())
+	{
+		Visual->SetMaterial(0, OrbMaterial.Object);
 	}
 }
 
