@@ -1515,7 +1515,7 @@ SURFACE_MIS = {
     'MI_FR_MetalGrating': (_CS_TEX + 'Material/MaterialLayer/Textures/T_Metal_Grating_01_C', 120.0, (0.7, 0.7, 0.72), 0.5, 0.6),
     'MI_FR_Galvanized': (_CS_TEX + 'Material/MaterialLayer/Textures/T_Metal_Galvanized_01_C', 200.0, (0.8, 0.82, 0.85), 0.45, 0.7),
     'MI_FR_RustSteel': (_CS_TEX + 'Material/MaterialLayer/Textures/T_Corrosion_Rust_01_C', 300.0, (0.9, 0.72, 0.62), 0.8, 0.3),
-    'MI_FR_Cedar': (_CS_TEX + 'Textures/Wood/T_Wood_Cedar_C', 150.0, (0.62, 0.5, 0.4), 0.7, 0.0),
+    'MI_FR_Cedar': (_CS_TEX + 'Textures/Wood/T_Wood_Cedar_C', 150.0, (0.36, 0.34, 0.32), 0.75, 0.0),   # weathered grey timber (warm sun already tints it)
     'MI_FR_CopperGreen': (_CS_TEX + 'Textures/MetalCopperOxidized/T_MetalCopperOxidized_C', 300.0, (1.0, 1.0, 1.0), 0.6, 0.3),
     'MI_FR_StoneCap': (_CS_TEX + 'Textures/Limestone/T_Limestone_Grey_C', 200.0, (0.85, 0.84, 0.8), 0.75, 0.0),
     'MI_FR_Soil': (_CS_TEX + 'Textures/ConcreteDirty/T_ConcreteDirty_C', 200.0, (0.28, 0.19, 0.12), 0.95, 0.0),
@@ -1592,12 +1592,76 @@ def _recessed_buildings(refresh=False):
     return out
 
 
-# Window pattern HLSL of M_FR_Facade (Custom node with inputs P N RoofZ Seed FloorH Spacing WinW WinH Sill GroundZ
-# TopMargin Frame LitRatio; returns window mask, frame mask, lit mask, cell hash). 2026-12-02 (feedback: windows kept
-# glittering): the hard step() edges aliased and the per-cell lit hash flickered once a window was a few pixels wide.
-# Edges now blend over one pixel (fwidth of the continuous coordinate, not the wrapped one), and once a window cell
-# is too small to resolve every mask fades to its area average.
-FACADE_WINDOW_HLSL = """float u = abs(N.x) > abs(N.y) ? P.y : P.x;
+# =================================================================================================
+# World-aligned course materials, generated (2026-12-02, art finish stage 1: "less realistic than the background")
+# =================================================================================================
+# M_FR_Surface (props, kit pieces) and M_FR_Facade (buildings) are rebuilt from scratch by build_world_materials(); the
+# parameter names stay the same so every MI_FR_* keeps working. Both sample City Sample virtual textures projected in
+# world space: walls on the X or Y plane (whichever the face looks along), roofs (normal Z > 0.7) from above.
+#   - normal maps (WallNormal / RoofNormal, VT normal) turned into a world normal (TangentSpaceNormal off), so they also
+#     work on sloped and round pieces (the tangent frame is projected onto the surface)
+#   - AORMD masks (WallMasks / RoofMasks, VT linear): R = ambient occlusion, G = roughness variation
+#   - large-scale colour variation (MacroStrength) so the tiling does not read as one flat colour
+# M_FR_Facade adds, on walls only:
+#   - windows (FACADE_WINDOW_PART: anti-aliased, fade to the area average when too small, see the earlier note)
+#   - glass that reflects (GlassRoughness) and shows a fake room behind it (interior mapping: a box RoomDepth deep per
+#     window cell; back wall, side walls, floor and ceiling shaded differently, brightness random per room, lit rooms
+#     use LitColor), a darker reveal band inside the opening (RevealWidth)
+#   - grime: darker near the street (GroundGrime below GrimeGroundHeight), drip streaks below the roof line and under
+#     each window sill (Drip mask, DripStrength)
+#   - static switch Recessed (pixel depth offset RecessDepth) for stacked district-3 tiers, see _recessed_buildings()
+_CS_T = '/Game/CitySampleBuildings/Textures/'
+WM_DEFAULTS = {
+    'WallTex': _CS_T + 'ConcreteDirty/T_ConcreteDirty_C', 'RoofTex': _CS_T + 'ConcreteDirty/T_ConcreteDirty_C',
+    'WallNormal': _CS_T + 'ConcreteDirty/T_ConcreteDirty_N', 'RoofNormal': _CS_T + 'ConcreteDirty/T_ConcreteDirty_N',
+    'WallMasks': _CS_T + 'ConcreteDirty/T_ConcreteDirty_AORMD', 'RoofMasks': _CS_T + 'ConcreteDirty/T_ConcreteDirty_AORMD',
+    'Drip': _CS_T + 'SurfaceFeature/T_GrimeDrip_Detail_Mask',
+}
+WM_SAMPLER = {'WallTex': 'SAMPLERTYPE_VIRTUAL_COLOR', 'RoofTex': 'SAMPLERTYPE_VIRTUAL_COLOR',
+              'WallNormal': 'SAMPLERTYPE_VIRTUAL_NORMAL', 'RoofNormal': 'SAMPLERTYPE_VIRTUAL_NORMAL',
+              'WallMasks': 'SAMPLERTYPE_VIRTUAL_LINEAR_COLOR', 'RoofMasks': 'SAMPLERTYPE_VIRTUAL_LINEAR_COLOR',
+              'Drip': 'SAMPLERTYPE_VIRTUAL_ALPHA'}
+WM_SCALARS_COMMON = {'WallScale': 250.0, 'RoofScale': 400.0, 'Roughness': 0.85, 'Specular': 0.4, 'Metallic': 0.0,
+                     'NormalStrength': 1.0, 'AOStrength': 0.8, 'MaskRoughness': 1.0, 'MacroStrength': 0.12}
+WM_VECTORS_COMMON = {'WallTint': (1, 1, 1), 'RoofTint': (0.45, 0.45, 0.45)}
+WM_SCALARS_FACADE = {'RoofZ': 100000.0, 'FacadeSeed': 0.0, 'FloorHeight': 330.0, 'WindowSpacing': 170.0,
+                     'WindowWidth': 85.0, 'WindowHeight': 150.0, 'SillHeight': 90.0, 'GroundFloorZ': 380.0,
+                     'TopMargin': 160.0, 'FrameWidth': 8.0, 'LitRatio': 0.25, 'GlassRoughness': 0.06,
+                     'LitIntensity': 1.2, 'RecessDepth': 4.0, 'GroundGrime': 0.3, 'GrimeGroundHeight': 600.0,
+                     'DripStrength': 0.5, 'DripScale': 300.0, 'RoomDepth': 350.0, 'GlassInterior': 0.85,
+                     'RevealWidth': 12.0}
+WM_VECTORS_FACADE = {'FrameColor': (0.25, 0.24, 0.22), 'GlassColor': (0.05, 0.06, 0.07), 'LitColor': (1.0, 0.8, 0.55),
+                     'RoomColor': (0.16, 0.145, 0.13)}
+
+_WM_UV_HLSL = """float xf = abs(N.x) > abs(N.y) ? 1.0 : 0.0;
+float2 w = xf > 0.5 ? float2(P.y, -P.z) : float2(P.x, -P.z);
+DripUV = w / float2(DripScale, DripScale * 1.6);
+return float4(w / WallScale, P.xy / RoofScale);"""
+
+_WM_CORE_HLSL = """float roofW = saturate((N.z - 0.7) * 10.0);
+float xf = abs(N.x) > abs(N.y) ? 1.0 : 0.0;
+float3 du = xf > 0.5 ? float3(0, 1, 0) : float3(1, 0, 0);
+float3 duW = normalize(du - N * dot(du, N) + 1e-5);
+float3 upW = normalize(float3(0, 0, 1) - N * N.z + 1e-5);
+float3 tw = normalize(WallNrm * float3(NormalStrength, NormalStrength, 1.0));
+float3 nW = normalize(tw.x * duW + tw.y * upW + tw.z * N);
+float3 rx = normalize(float3(1, 0, 0) - N * N.x + 1e-5);
+float3 ry = normalize(float3(0, -1, 0) + N * N.y + 1e-5);
+float3 tr = normalize(RoofNrm * float3(NormalStrength, NormalStrength, 1.0));
+float3 nR = normalize(tr.x * rx + tr.y * ry + tr.z * N);
+float3 nrm = normalize(lerp(nW, nR, roofW));
+float4 msk = lerp(WallM, RoofM, roofW);
+float ao = lerp(1.0, msk.r, AOStrength);
+float rough = saturate(Roughness * lerp(1.0, 0.55 + 0.9 * msk.g, MaskRoughness));
+float macro = 0.5 + 0.25 * sin(P.x / 730.0 + 1.3 * sin(P.y / 910.0)) + 0.25 * sin(P.y / 570.0 + 1.7 * sin(P.z / 830.0) + P.x / 1300.0);
+float3 base = lerp(WallC * WallTint, RoofC * RoofTint, roofW) * (1.0 + MacroStrength * (macro - 0.5) * 2.0);
+"""
+
+_WM_SURFACE_TAIL = """NormalWS = nrm;
+MSA = float3(Metallic, Specular, ao);
+return float4(base, rough);"""
+
+FACADE_WINDOW_PART = """float u = abs(N.x) > abs(N.y) ? P.y : P.x;
 float side = step(abs(N.z), 0.5);
 float zl = P.z - floor(P.z / FloorH) * FloorH;
 float ul = u - floor(u / Spacing) * Spacing;
@@ -1616,34 +1680,235 @@ float lit = step(h, LitRatio);
 float avgW = (WinW * WinH) / (Spacing * FloorH);
 float avgF = ((WinW + 2.0 * fr) * (WinH + 3.0 * fr)) / (Spacing * FloorH);
 float fade = saturate((max(wu / Spacing, wz / FloorH) - 0.12) / 0.18);
-float frameM = lerp(saturate(inF - inW), saturate(avgF - avgW), fade);
-float litM = lerp(lit * inW, LitRatio * avgW, fade);
-inW = lerp(inW, avgW, fade);
 float valid = side * step(GroundZ, P.z) * step(P.z, RoofZ - TopMargin);
-return float4(inW * valid, frameM * valid, litM * valid, h);"""
+float frameM = lerp(saturate(inF - inW), saturate(avgF - avgW), fade) * valid;
+float litM = lerp(lit * inW, LitRatio * avgW, fade) * valid;
+inW = lerp(inW, avgW, fade) * valid;
+"""
+
+_WM_FACADE_TAIL = """float wallW = (1.0 - roofW) * side;
+float ground = saturate(1.0 - P.z / GrimeGroundHeight);
+float nearTop = saturate(1.0 - (RoofZ - P.z) / 900.0) * step(P.z, RoofZ);
+float colW = saturate((ul - x0 + 15.0) / wu + 0.5) * saturate((x0 + WinW + 15.0 - ul) / wu + 0.5);
+float underW = colW * step(zl, Sill) * saturate(zl / max(Sill, 1.0)) * valid * (1.0 - fade);
+float grime = saturate(GroundGrime * ground + Drip * DripStrength * (0.6 * nearTop + underW)) * wallW;
+base *= (1.0 - grime);
+float3 V = -CamV;
+float3 nface = xf > 0.5 ? float3(sign(N.x), 0, 0) : float3(0, sign(N.y), 0);
+float dx = dot(V, du);
+float dy = V.z;
+float dz = max(dot(V, -nface), 0.05);
+float tx = dx > 0 ? (Spacing - ul) / dx : ul / max(-dx, 1e-4);
+float ty = dy > 0 ? (FloorH - zl) / dy : zl / max(-dy, 1e-4);
+float tz = RoomDepth / dz;
+float shade = (tz <= tx && tz <= ty) ? 0.75 : ((ty <= tx) ? (dy > 0 ? 1.0 : 0.22) : 0.45);
+float roomB = 0.35 + 0.65 * frac(h * 7.31);
+float3 roomCol = lerp(RoomColor * roomB, LitColor * 0.45, lit) * shade;   // daylight: a lit room is only brighter, not a white panel
+float3 interior = lerp(roomCol, GlassColor * 1.5, fade);
+float edge = min(min(ul - x0, x0 + WinW - ul), min(zl - Sill, Sill + WinH - zl));
+float reveal = lerp(lerp(0.45, 1.0, saturate(edge / RevealWidth)), 1.0, fade);
+float3 glass = lerp(GlassColor, interior, GlassInterior) * reveal;
+base = lerp(base, FrameColor, frameM);
+base = lerp(base, glass, inW);
+rough = lerp(rough, GlassRoughness, inW);
+nrm = normalize(lerp(nrm, N, saturate(inW + frameM)));
+ao = lerp(ao, 1.0, inW);
+Emissive = LitColor * LitIntensity * litM * lerp(shade, 0.7, fade) * 0.35;
+NormalWS = nrm;
+MSA = float3(0.0, lerp(Specular, 0.9, inW), ao);
+return float4(base, rough);"""
 
 
-def update_facade_window_code():
-    """Write FACADE_WINDOW_HLSL into M_FR_Facade's window Custom node (the one with a LitRatio input)."""
+def build_world_materials():
+    """Rebuild M_FR_Surface and M_FR_Facade from scratch (same parameter names, plus the new ones)."""
     MEL = unreal.MaterialEditingLibrary
-    mat = unreal.load_asset(MAT_DIR + 'M_FR_Facade')
-    stack, seen, hit = [MEL.get_material_property_input_node(mat, unreal.MaterialProperty.MP_BASE_COLOR)], set(), None
-    while stack:
-        x = stack.pop()
-        if x is None or x.get_name() in seen:
+    EAL = unreal.EditorAssetLibrary
+    made = []
+    for name, facade in (('M_FR_Surface', False), ('M_FR_Facade', True)):
+        path = MAT_DIR + name
+        mat = unreal.load_asset(path)
+        MEL.delete_all_material_expressions(mat)
+        mat.set_editor_property('tangent_space_normal', False)
+        y = [0]
+
+        def node(cls, x=-1600):
+            y[0] += 110
+            return MEL.create_material_expression(mat, cls, x, y[0])
+
+        def scalar(n, v):
+            e = node(unreal.MaterialExpressionScalarParameter)
+            e.set_editor_property('parameter_name', n); e.set_editor_property('default_value', v)
+            return e
+
+        def vector(n, v):
+            e = node(unreal.MaterialExpressionVectorParameter)
+            e.set_editor_property('parameter_name', n); e.set_editor_property('default_value', unreal.LinearColor(*v, 1))
+            return e
+
+        def custom(code, inputs, out_type, extra_outputs, x):
+            e = node(unreal.MaterialExpressionCustom, x)
+            e.set_editor_property('code', code)
+            e.set_editor_property('output_type', out_type)
+            ins = []
+            for n in inputs:
+                ci = unreal.CustomInput(); ci.set_editor_property('input_name', n); ins.append(ci)
+            e.set_editor_property('inputs', ins)
+            outs = []
+            for n, t in extra_outputs:
+                co = unreal.CustomOutput(); co.set_editor_property('output_name', n); co.set_editor_property('output_type', t); outs.append(co)
+            e.set_editor_property('additional_outputs', outs)
+            return e
+
+        def mask(src, out, chans, x=-500):
+            e = node(unreal.MaterialExpressionComponentMask, x)
+            for c in 'rgba':
+                e.set_editor_property(c, c in chans)
+            MEL.connect_material_expressions(src, out, e, '')
+            return e
+
+        F3, F4 = unreal.CustomMaterialOutputType.CMOT_FLOAT3, unreal.CustomMaterialOutputType.CMOT_FLOAT4
+        P = node(unreal.MaterialExpressionWorldPosition)
+        N = node(unreal.MaterialExpressionVertexNormalWS)
+        cam = node(unreal.MaterialExpressionCameraVectorWS)
+        sc = dict(WM_SCALARS_COMMON, **(WM_SCALARS_FACADE if facade else {}))
+        vc = dict(WM_VECTORS_COMMON, **(WM_VECTORS_FACADE if facade else {}))
+        S = {k: scalar(k, v) for k, v in sc.items()}
+        Vv = {k: vector(k, v) for k, v in vc.items()}
+        # UVs
+        uv = custom(_WM_UV_HLSL, ['P', 'N', 'WallScale', 'RoofScale', 'DripScale'], F4,
+                    [('DripUV', unreal.CustomMaterialOutputType.CMOT_FLOAT2)], -1300)
+        MEL.connect_material_expressions(P, '', uv, 'P'); MEL.connect_material_expressions(N, '', uv, 'N')
+        MEL.connect_material_expressions(S['WallScale'], '', uv, 'WallScale')
+        MEL.connect_material_expressions(S['RoofScale'], '', uv, 'RoofScale')
+        if facade:
+            MEL.connect_material_expressions(S['DripScale'], '', uv, 'DripScale')
+        else:
+            MEL.connect_material_expressions(scalar('DripScale', 300.0), '', uv, 'DripScale')
+        wall_uv, roof_uv = mask(uv, '', 'rg', -1100), mask(uv, '', 'ba', -1100)
+        tex = {}
+        for k in ('WallTex', 'RoofTex', 'WallNormal', 'RoofNormal', 'WallMasks', 'RoofMasks') + (('Drip',) if facade else ()):
+            e = node(unreal.MaterialExpressionTextureSampleParameter2D, -900)
+            e.set_editor_property('parameter_name', k)
+            e.set_editor_property('texture', unreal.load_asset(WM_DEFAULTS[k]))
+            e.set_editor_property('sampler_type', getattr(unreal.MaterialSamplerType, WM_SAMPLER[k]))
+            if k == 'Drip':
+                MEL.connect_material_expressions(uv, 'DripUV', e, 'UVs')
+            else:
+                MEL.connect_material_expressions(roof_uv if k.startswith('Roof') else wall_uv, '', e, 'UVs')
+            tex[k] = e
+        inputs = ['P', 'N', 'WallC', 'RoofC', 'WallNrm', 'RoofNrm', 'WallM', 'RoofM'] + list(sc) + list(vc)
+        extra = [('NormalWS', F3), ('MSA', F3)]
+        code = _WM_CORE_HLSL + _WM_SURFACE_TAIL
+        if facade:
+            inputs = inputs + ['CamV', 'Drip', 'Seed', 'FloorH', 'Spacing', 'WinW', 'WinH', 'Sill', 'GroundZ', 'Frame']
+            extra.append(('Emissive', F3))
+            code = _WM_CORE_HLSL + FACADE_WINDOW_PART + _WM_FACADE_TAIL
+        sh = custom(code, inputs, F4, extra, -400)
+        for k, src, out in (('P', P, ''), ('N', N, ''), ('WallC', tex['WallTex'], 'RGB'), ('RoofC', tex['RoofTex'], 'RGB'),
+                            ('WallNrm', tex['WallNormal'], 'RGB'), ('RoofNrm', tex['RoofNormal'], 'RGB'),
+                            ('WallM', tex['WallMasks'], 'RGBA'), ('RoofM', tex['RoofMasks'], 'RGBA')):
+            MEL.connect_material_expressions(src, out, sh, k)
+        for k in sc:
+            MEL.connect_material_expressions(S[k], '', sh, k)
+        for k in vc:
+            MEL.connect_material_expressions(Vv[k], '', sh, k)
+        if facade:
+            MEL.connect_material_expressions(cam, '', sh, 'CamV')
+            MEL.connect_material_expressions(tex['Drip'], 'A', sh, 'Drip')
+            for alias, k in (('Seed', 'FacadeSeed'), ('FloorH', 'FloorHeight'), ('Spacing', 'WindowSpacing'),
+                             ('WinW', 'WindowWidth'), ('WinH', 'WindowHeight'), ('Sill', 'SillHeight'),
+                             ('GroundZ', 'GroundFloorZ'), ('Frame', 'FrameWidth')):
+                MEL.connect_material_expressions(S[k], '', sh, alias)
+        MEL.connect_material_property(mask(sh, '', 'rgb'), '', unreal.MaterialProperty.MP_BASE_COLOR)
+        MEL.connect_material_property(mask(sh, '', 'a'), '', unreal.MaterialProperty.MP_ROUGHNESS)
+        MEL.connect_material_property(sh, 'NormalWS', unreal.MaterialProperty.MP_NORMAL)
+        msa = sh
+        MEL.connect_material_property(mask(msa, 'MSA', 'r'), '', unreal.MaterialProperty.MP_METALLIC)
+        MEL.connect_material_property(mask(msa, 'MSA', 'g'), '', unreal.MaterialProperty.MP_SPECULAR)
+        MEL.connect_material_property(mask(msa, 'MSA', 'b'), '', unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+        if facade:
+            MEL.connect_material_property(sh, 'Emissive', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+            sw = node(unreal.MaterialExpressionStaticSwitchParameter, -300)
+            sw.set_editor_property('parameter_name', 'Recessed'); sw.set_editor_property('default_value', False)
+            zero = node(unreal.MaterialExpressionConstant, -500)
+            MEL.connect_material_expressions(S['RecessDepth'], '', sw, 'True')
+            MEL.connect_material_expressions(zero, '', sw, 'False')
+            MEL.connect_material_property(sw, '', unreal.MaterialProperty.MP_PIXEL_DEPTH_OFFSET)
+        MEL.recompile_material(mat)
+        EAL.save_asset(path, False)
+        made.append((name, MEL.get_num_material_expressions(mat)))
+    return made
+
+
+# Which normal / AORMD maps go with a wall texture (first prefix that matches the MI's WallTex asset name). Textures
+# without a normal map of their own borrow a close one at a lower NormalStrength; glass gets none.
+WM_MAPS = [
+    ('T_BrickOffset_YellowWorn', 'T_BrickOffset_YellowWorn_N', 'T_BrickOffset_YellowWorn_AORMD', 1.0),
+    ('T_BrickOffsetAlt', 'T_BrickOffsetAlt_N', 'T_BrickOffsetAlt_AORMD', 1.0),
+    ('T_BrickOffset', 'T_BrickOffset_N', 'T_BrickOffset_AORMD', 1.0),
+    ('T_BrickStacked', 'T_BrickStacked_N', 'T_BrickStacked_AORMD', 1.0),
+    ('T_Limestone', 'T_Limestone_N', 'T_Limestone_AORMD', 1.0),
+    ('T_Granite_Black', 'T_Granite_Black_N', 'T_Granite_Black_AORMD', 1.0),
+    ('T_Granite', 'T_Granite_N', 'T_Granite_AORMD', 1.0),
+    ('T_ConcreteDirty', 'T_ConcreteDirty_N', 'T_ConcreteDirty_AORMD', 1.0),
+    ('T_PaintedMetal', 'T_PaintedMetal_N', 'T_PaintedMetal_AORMD', 1.0),
+    ('T_Wood', 'T_Wood_N', 'T_Wood_AORMD', 1.0),
+    ('T_MetalCopperOxidized', 'T_MetalCopperOxidized_N', 'T_MetalCopperOxidized_AORMD', 1.0),
+    ('T_Corrosion_Rust', 'T_Corrosion_Rust_03_N', 'T_Corrosion_Rust_01_AORM', 1.0),
+    ('T_Metal_Grating', 'T_Metal_Grating_01_N', 'T_Metal_Grating_01_AORM', 1.0),
+    ('T_Metal_Galvanized', 'T_PaintedMetal_N', 'T_Metal_Galvanized_01_AORM', 0.5),
+    ('T_MetalBrushed', 'T_MetalBrushed_N', 'T_MetalBrushed_AORMD', 1.0),
+    ('T_PaintedStone', 'T_PaintedStone_N', 'T_ConcreteDirty_AORMD', 0.7),
+]
+WM_FLAT = {'MI_FR_Glass': 0.0}      # MI name -> NormalStrength override (and AOStrength 0)
+_TEX_PATHS = None
+
+
+def _tex_path(name):
+    global _TEX_PATHS
+    if _TEX_PATHS is None:
+        ar = unreal.AssetRegistryHelpers.get_asset_registry()
+        f = unreal.ARFilter(package_paths=['/Game/CitySampleBuildings'], recursive_paths=True,
+                            class_paths=[unreal.TopLevelAssetPath('/Script/Engine', 'Texture2D')])
+        _TEX_PATHS = {str(a.asset_name): str(a.package_name) for a in ar.get_assets(f)}
+    return _TEX_PATHS.get(name)
+
+
+def apply_material_maps():
+    """Give every MI of M_FR_Surface / M_FR_Facade the normal + AORMD maps that match its WallTex (see WM_MAPS)."""
+    MEL = unreal.MaterialEditingLibrary
+    EAL = unreal.EditorAssetLibrary
+    ar = unreal.AssetRegistryHelpers.get_asset_registry()
+    f = unreal.ARFilter(package_paths=[MAT_DIR.rstrip('/')], class_paths=[unreal.TopLevelAssetPath('/Script/Engine', 'MaterialInstanceConstant')])
+    done, skipped = [], []
+    for a in ar.get_assets(f):
+        mi = unreal.load_asset(str(a.package_name))
+        root = mi.get_editor_property('parent')
+        while isinstance(root, unreal.MaterialInstanceConstant):
+            root = root.get_editor_property('parent')
+        if root is None or root.get_name() not in ('M_FR_Surface', 'M_FR_Facade'):
             continue
-        seen.add(x.get_name())
-        if isinstance(x, unreal.MaterialExpressionCustom) and \
-                'LitRatio' in [str(i.get_editor_property('input_name')) for i in x.get_editor_property('inputs')]:
-            hit = x
-            break
-        stack += list(MEL.get_inputs_for_material_expression(mat, x))
-    if hit is None:
-        raise RuntimeError('window Custom node not found in M_FR_Facade')
-    hit.set_editor_property('code', FACADE_WINDOW_HLSL)
-    MEL.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_asset(MAT_DIR + 'M_FR_Facade', False)
-    return hit.get_name()
+        if isinstance(mi.get_editor_property('parent'), unreal.MaterialInstanceConstant):
+            continue        # _Recessed<N> children inherit from their facade MI
+        wall = MEL.get_material_instance_texture_parameter_value(mi, 'WallTex')
+        wname = wall.get_name() if wall else ''
+        hit = next((m for m in WM_MAPS if wname.startswith(m[0])), None)
+        name = str(a.asset_name)
+        if name in WM_FLAT:
+            MEL.set_material_instance_scalar_parameter_value(mi, 'NormalStrength', WM_FLAT[name])
+            MEL.set_material_instance_scalar_parameter_value(mi, 'AOStrength', 0.0)
+        elif hit:
+            n, m = unreal.load_asset(_tex_path(hit[1])), unreal.load_asset(_tex_path(hit[2]))
+            MEL.set_material_instance_texture_parameter_value(mi, 'WallNormal', n)
+            MEL.set_material_instance_texture_parameter_value(mi, 'WallMasks', m)
+            MEL.set_material_instance_scalar_parameter_value(mi, 'NormalStrength', hit[3])
+        else:
+            skipped.append((name, wname))
+            continue
+        MEL.update_material_instance(mi)
+        EAL.save_asset(str(a.package_name), False)
+        done.append((name, hit[0] if hit else 'flat'))
+    return done, skipped
 
 
 def build_recessed_facades():
