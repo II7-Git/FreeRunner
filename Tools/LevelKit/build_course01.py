@@ -2140,6 +2140,15 @@ VIS_TABLE = {
     'StairhouseBody': _capped(_mi('MI_FR_BrickRed')),        # bulkhead_tank part 0 (3.8 x 3.4 x 3.0)
     'MachineRoomBody': _capped(_mi('MI_FR_BrickBeige')),     # machine_room part 0 (6 x 4.2 x 4)
     'ChimneyBody': _capped(_mi('MI_FR_BrickRed'), 0.08),     # chimney_breast part 0 (2.4 x 0.9 x 1.6)
+    # church steeple (H_ChurchSpire, 3 x 3 x 16m box; was a plain copper box, 2026-12-03 feedback "unknown green pillar"):
+    # limestone tower -> cornice -> belfry (dark louvred openings between stone corners) -> cornice -> copper spire
+    'ChurchSpire': [[_vp(_CUBE, (0, 0, 0), (1, 1, 0.71), mat=_mi('MI_FR_Limestone')),
+                     _vp(_CUBE, (-0.04, -0.04, 0.55), (1.04, 1.04, 0.575), mat=_mi('MI_FR_StoneCap')),
+                     # belfry openings: two dark slabs crossing the tower, 2cm proud of each face, leaving stone corners
+                     _vp(_CUBE, (-0.01, 0.26, 0.6), (1.01, 0.74, 0.69), mat=_mi('MI_FR_DarkMetal')),
+                     _vp(_CUBE, (0.26, -0.01, 0.6), (0.74, 1.01, 0.69), mat=_mi('MI_FR_DarkMetal')),
+                     _vp(_CUBE, (-0.04, -0.04, 0.71), (1.04, 1.04, 0.735), mat=_mi('MI_FR_StoneCap')),
+                     _vp(_CONE, (0.06, 0.06, 0.735), (0.94, 0.94, 1), mat=_mi('MI_FR_CopperGreen'))]],  # 6 = MaxVisualPieces
     'LowWall': _capped(_mi('MI_FR_BrickGrey'), 0.12),        # LowWall prop (300 x 20 x 100)
     # steel door on the bulkhead (box 100 x 6 x 210 in front of the wall): galvanized frame, painted panel, handle.
     # (City Sample's door meshes render as flat black slabs outside their building kit, so the door is built here.)
@@ -2189,7 +2198,7 @@ VIS_BY_TYPE = {T.BILLBOARD_FRAME: 'BillboardFrame', T.AC_UNIT: 'ACUnit', T.MATER
                T.VENT_PIPE: 'VentPipe', T.EXHAUST_FAN: 'ExhaustFan', T.WATER_TANK: 'WaterTank', T.DUCT: 'Duct',
                T.SKYLIGHT: 'Skylight', T.ROOF_HATCH: 'RoofHatch', T.LOW_WALL: 'LowWall', T.ROOF_BENCH: 'RoofBench',
                T.PLANTER: 'Planter', T.PLANTER_BOX: 'PlanterBox'}
-VIS_BY_LABEL = [('_bulkhead_tank2', 'TankBody'), ('_bulkhead_tank3', 'TankRoof'), ('_bulkhead_tank4', 'TankRoof'),
+VIS_BY_LABEL = [('H_ChurchSpire', 'ChurchSpire'), ('_bulkhead_tank2', 'TankBody'), ('_bulkhead_tank3', 'TankRoof'), ('_bulkhead_tank4', 'TankRoof'),
                 ('_tank_stand1', 'TankRoof'), ('_tank_stand2', 'TankRoof'), ('_hvac_unit0', 'HVAC'),
                 ('_duct_run3', 'DuctTube'), ('_cooling_tower1', 'FanStack'), ('_cooling_tower2', 'FanStack'),
                 ('_chimney_breast1', 'Flue'), ('_chimney_breast2', 'Flue'),
@@ -2487,7 +2496,7 @@ SD = dict(
 SD_GROUPS = {'Tree': (True, 0), 'Prop': (True, 30000), 'Small': (False, 12000), 'Marking': (False, 15000)}
 SD_GRASS_MI = MAT_DIR + 'MI_FR_Grass'
 SD_GRASS_PARENT = '/Game/GrassMat/Materials/IM_GrassMat_Inst3'  # even lawn (Inst1 has a stone path, 2 and 5 bare soil)
-SD_GRASS_PARAMS = {'Tile U': 12.0, 'Tile V': 12.0, 'Saturation': 0.75}   # ~2.4m per tile on a 28m lawn; the pack's green is loud
+SD_GRASS_PARAMS = {'Tile U': 1.0, 'Tile V': 1.0, 'Tile UV': 4.0, 'Saturation': 0.75}   # only 'Tile UV' tiles (Tile U/V do nothing visible); 4 = lawn-length blades; the pack's green is loud
 SD_ROAD_PARENT = '/Game/AsphaltMat/Materials/MI_AsphaltMat_Inst1'
 SD_ROAD_TILE_M = 4.0
 SD_ROAD_TEX_SRC = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + 'Import/Road/T_AsphaltRoad_BaseColor.png'  # not in Git
@@ -2790,7 +2799,7 @@ def build_park_ground():
 
 
 def build_grass_material():
-    """MI_FR_Grass: child of the Grass Material Pack instance, tiled for the ~28m park lawns (UV-mapped cube slabs)."""
+    """MI_FR_Grass: child of the Grass Material Pack instance, tiled for the park lawns (UV-mapped cube slabs) with Tile UV."""
     MEL = unreal.MaterialEditingLibrary
     EAL = unreal.EditorAssetLibrary
     AT = unreal.AssetToolsHelpers.get_asset_tools()
