@@ -8,6 +8,9 @@
 #include "FRBuilding.generated.h"
 
 class UChildActorComponent;
+class UFRFacadeTrimSet;
+class UInstancedStaticMeshComponent;
+class UStaticMesh;
 
 /** 옥상 한 면의 난간 설정. */
 USTRUCT(BlueprintType)
@@ -25,6 +28,28 @@ struct FFRParapetSide
 	/** 난간 두께 (cm). 59 미만이어야 허들·Vault가 나온다. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building", meta = (ClampMin = "10"))
 	float Thickness = 20.f;
+};
+
+/**
+ * 외벽 장식을 붙일 면. 이웃 건물에 가려지는 면, 3구역에서 위층과 같은 면을 공유하는 면은 build_course01.py가 끈다
+ * (끄지 않으면 아래층 코니스가 위층 벽 앞에 가로줄로 튀어나온다).
+ */
+USTRUCT(BlueprintType)
+struct FFRTrimFaces
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building")
+	bool bPosX = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building")
+	bool bNegX = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building")
+	bool bPosY = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building")
+	bool bNegY = true;
 };
 
 /**
@@ -107,6 +132,18 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Building")
 	TSoftClassPtr<AActor> TraversableBlockClass;
 
+	/** 외벽 장식(코니스·띠·창턱·인방)을 붙일 면. 충돌 없는 겉모습만이라 동선에는 영향이 없다. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building")
+	FFRTrimFaces TrimFaces;
+
+	/** 컨셉별 장식 스타일 표. 비어 있거나 컨셉이 표에 없으면 장식을 만들지 않는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Building")
+	TSoftObjectPtr<UFRFacadeTrimSet> TrimSet;
+
+	/** 장식 조각에 쓰는 메시 (엔진 큐브: 한 변 100cm, 원점 가운데). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Building")
+	TSoftObjectPtr<UStaticMesh> TrimMesh;
+
 private:
 	/** 자식 액터 하나를 클래스·상대 위치·크기(cm)로 맞춘다. Size는 블록 한 칸(100cm) 기준으로 스케일이 된다. */
 	void SetupBlock(
@@ -118,6 +155,12 @@ private:
 	void ApplyRooftopZoneSettings(AActor* ZoneActor) const;
 	/** 본체·캡·난간에 SurfaceMaterial을 씌운다. */
 	void ApplySurfaceMaterial();
+
+	/**
+	 * TrimSet의 컨셉 스타일대로 외벽 장식 인스턴스를 다시 만든다 (OnConstruction에서만, 인스턴스는 레벨에 저장된다).
+	 * 띠·창턱·인방 위치는 SurfaceMaterial의 창 격자 파라미터(FloorHeight·WindowSpacing 등)를 읽어 재질과 같은 월드 격자로 계산한다.
+	 */
+	void BuildFacadeTrim();
 
 	/**
 	 * 건물별 외벽 재질 인스턴스. 외벽 재질(M_FR_Facade)은 지붕 높이(RoofZ)와 창 배치 씨앗(FacadeSeed)을 받아
@@ -149,4 +192,14 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Building")
 	TObjectPtr<UChildActorComponent> Zone;
+
+	/** 외벽 장식. 재질이 다른 묶음마다 하나씩: 코니스 / 띠·인방 / 창턱(작아서 그림자 없음). 모두 충돌 없음. */
+	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Building")
+	TObjectPtr<UInstancedStaticMeshComponent> TrimCornice;
+
+	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Building")
+	TObjectPtr<UInstancedStaticMeshComponent> TrimBand;
+
+	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Building")
+	TObjectPtr<UInstancedStaticMeshComponent> TrimSill;
 };

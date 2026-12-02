@@ -2504,3 +2504,118 @@ def build_lighting(remove_sample=True):
     for a in (sun, atm, sky, fog, ppv):
         a.set_folder_path(LIGHT_FOLDER)
     return [a.get_actor_label() for a in (sun, atm, sky, fog, ppv)]
+
+
+# =================================================================================================
+# Facade trim (2026-12-02, art finish stage 2: cornices, floor bands, sills and lintels)
+# =================================================================================================
+# AFRBuilding builds collision-free cube instances (TrimCornice / TrimBand / TrimSill) from DA_FacadeTrim
+# (UFRFacadeTrimSet: style per concept, cm); bands, sills and lintels follow the window grid of the building's facade MI.
+# apply_facade_trim() decides per building which faces get trim (TrimFaces): a face hidden by a touching neighbour at
+# least as tall, or sharing its plane with a taller overlapping building (district-3 tiers), gets none.
+TRIM_ASSET = '/Game/FreeRunner/Data/DA_FacadeTrim'
+TRIM_STYLES = {
+    # brownstones: dark sheet-metal cornice, stone sills and lintels, a band above the ground floor
+    BS: dict(cornice=True, cornice_height=55, cornice_crown_height=14, cornice_projection=35, cornice_material='MI_FR_DarkMetal',
+             ground_floor_band=True, band_every_floors=0, band_height=18, band_projection=6,
+             sills=True, sill_height=8, sill_projection=6, sill_extra_width=12, lintels=True, lintel_height=14, lintel_projection=3,
+             trim_material='MI_FR_StoneCap'),
+    # pre-war apartments: heavy stone cornice, a band every third floor, sills
+    PW: dict(cornice=True, cornice_height=70, cornice_crown_height=15, cornice_projection=40, cornice_material='MI_FR_StoneCap',
+             ground_floor_band=True, band_every_floors=3, band_height=20, band_projection=6,
+             sills=True, sill_height=8, sill_projection=6, sill_extra_width=10, lintels=False, trim_material='MI_FR_StoneCap'),
+    # offices: thin coping and a ground-floor band, flush windows (no sills)
+    CONCEPT.OFFICE: dict(cornice=True, cornice_height=35, cornice_crown_height=10, cornice_projection=15, cornice_material='MI_FR_StoneCap',
+                         ground_floor_band=True, band_every_floors=0, band_height=24, band_projection=5, sills=False, lintels=False,
+                         trim_material='MI_FR_StoneCap'),
+    # towers: granite coping, a band every sixth floor
+    CONCEPT.TOWER: dict(cornice=True, cornice_height=50, cornice_crown_height=12, cornice_projection=20, cornice_material='MI_FR_Granite',
+                        ground_floor_band=True, band_every_floors=6, band_height=22, band_projection=5, sills=False, lintels=False,
+                        trim_material='MI_FR_Granite'),
+    CONCEPT.FACTORY: dict(cornice=True, cornice_height=30, cornice_crown_height=10, cornice_projection=10, cornice_material='MI_FR_Concrete',
+                          ground_floor_band=False, band_every_floors=0, sills=False, lintels=False, trim_material='MI_FR_Concrete'),
+    # construction sites: bare concrete frame, no trim
+}
+TRIM_NEIGHBOR_GAP = 60.0        # cm: a building this close to a face counts as touching it
+TRIM_NEIGHBOR_COVER = 0.9       # fraction of the face length a touching neighbour must cover to hide it
+
+
+def build_facade_trim_set():
+    """Create or refill DA_FacadeTrim from TRIM_STYLES."""
+    da = unreal.load_asset(TRIM_ASSET)
+    if da is None:
+        f = unreal.DataAssetFactory()
+        f.set_editor_property('data_asset_class', unreal.FRFacadeTrimSet)
+        da = unreal.AssetToolsHelpers.get_asset_tools().create_asset('DA_FacadeTrim', '/Game/FreeRunner/Data', unreal.FRFacadeTrimSet, f)
+    styles = {}
+    for concept, d in TRIM_STYLES.items():
+        st = unreal.FRFacadeTrimStyle()
+        for k, v in d.items():
+            if k.endswith('_material'):
+                v = unreal.load_asset(MAT_DIR + v)
+            st.set_editor_property(k, v)
+        styles[concept] = st
+    da.set_editor_property('styles', styles)
+    unreal.EditorAssetLibrary.save_asset(TRIM_ASSET, False)
+    return len(styles)
+
+
+def _trim_faces_for(boxes, recessed_pairs):
+    """{label: (pos_x, neg_x, pos_y, neg_y)} — False where the face is hidden."""
+    out = {}
+    eps, gap = 1.0, TRIM_NEIGHBOR_GAP
+    for a in boxes:
+        lab, x0, x1, y0, y1, z0, z1 = a
+        face = {'pos_x': True, 'neg_x': True, 'pos_y': True, 'neg_y': True}
+        for b in boxes:
+            if b is a:
+                continue
+            _, bx0, bx1, by0, by1, bz0, bz1 = b
+            if bz1 < z1 - 50.0:
+                continue        # a lower neighbour leaves the face (and its cornice) visible above it
+            oy = (min(y1, by1) - max(y0, by0)) / max(y1 - y0, 1.0)
+            ox = (min(x1, bx1) - max(x0, bx0)) / max(x1 - x0, 1.0)
+            if oy >= TRIM_NEIGHBOR_COVER and abs(bx0 - x1) < gap:
+                face['pos_x'] = False
+            if oy >= TRIM_NEIGHBOR_COVER and abs(bx1 - x0) < gap:
+                face['neg_x'] = False
+            if ox >= TRIM_NEIGHBOR_COVER and abs(by0 - y1) < gap:
+                face['pos_y'] = False
+            if ox >= TRIM_NEIGHBOR_COVER and abs(by1 - y0) < gap:
+                face['neg_y'] = False
+            # overlapping taller building sharing a face plane (district-3 tiers)
+            if min(x1, bx1) - max(x0, bx0) > eps and min(y1, by1) - max(y0, by0) > eps and bz1 > z1:
+                for k, (pa, pb) in zip(('neg_x', 'pos_x', 'neg_y', 'pos_y'), ((x0, bx0), (x1, bx1), (y0, by0), (y1, by1))):
+                    if abs(pa - pb) < eps:
+                        face[k] = False
+        out[lab] = (face['pos_x'], face['neg_x'], face['pos_y'], face['neg_y'])
+    return out
+
+
+def apply_facade_trim(part=0, parts=MAT_PARTS):
+    """Set TrimFaces on every `parts`-th course building; changing the property rebuilds its trim instances."""
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    blds = [a for a in sub.get_all_level_actors() if isinstance(a, unreal.FRBuilding) and str(a.get_folder_path()).startswith('Course01/')]
+    boxes = []
+    for a in blds:
+        l, fp = a.get_actor_location(), a.get_editor_property('footprint')
+        boxes.append((a.get_actor_label(), l.x, l.x + fp.x, l.y, l.y + fp.y, l.z, l.z + a.get_editor_property('roof_height')))
+    faces = _trim_faces_for(boxes, None)
+    blds.sort(key=lambda a: a.get_actor_label())
+    n = hidden = 0
+    for idx, a in enumerate(blds):
+        if idx % parts != part:
+            continue
+        px, nx, py, ny = faces[a.get_actor_label()]
+        hidden += 4 - (px + nx + py + ny)
+        # go through an all-off value first: the property change reruns construction, and an unchanged value would not
+        tf = unreal.FRTrimFaces()
+        for k in ('pos_x', 'neg_x', 'pos_y', 'neg_y'):
+            tf.set_editor_property(k, False)
+        a.set_editor_property('trim_faces', tf)
+        tf = unreal.FRTrimFaces()
+        for k, v in zip(('pos_x', 'neg_x', 'pos_y', 'neg_y'), (px, nx, py, ny)):
+            tf.set_editor_property(k, v)
+        a.set_editor_property('trim_faces', tf)
+        n += 1
+    return n, hidden
