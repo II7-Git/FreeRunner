@@ -1489,7 +1489,7 @@ MAT_BY_CONCEPT = {
     CONCEPT.TOWER: ['MI_FR_Facade_Granite', 'MI_FR_Facade_TowerLimestone'],
     CONCEPT.FACTORY: ['MI_FR_Facade_BrickGrey'],
 }
-MAT_BY_LABEL = [('H_Railway', 'MI_FR_PaintedMetal'), ('H_Church', 'MI_FR_Limestone'), ('S_Station', 'MI_FR_Facade_Limestone')]
+MAT_BY_LABEL = [('H_Railway', 'MI_FR_PaintedMetal'), ('H_ChurchSpire', 'MI_FR_CopperGreen'), ('H_Church', 'MI_FR_Limestone'), ('S_Station', 'MI_FR_Facade_Limestone')]
 MAT_METAL_TYPES = {T.AC_UNIT, T.DUCT, T.WATER_TANK, T.BILLBOARD_FRAME, T.SCAFFOLD_TIER, T.EXHAUST_FAN, T.VENT_PIPE,
                    T.SKYLIGHT, T.ROOF_HATCH, T.CLOTHESLINE_POSTS}
 MAT_WOOD_TYPES = {T.PLYWOOD_WALL, T.ROOF_BENCH, T.PLANTER_BOX, T.PLANTER}
@@ -1498,13 +1498,58 @@ MAT_BRICK_TYPES = {T.STAIRHOUSE, T.MACHINE_ROOM, T.CHIMNEY, T.LOW_WALL}
 MAT_BY_STRUCT = [('bulkhead_tank0', 'MI_FR_BrickRed'), ('bulkhead_tank1', 'MI_FR_PaintedMetal'), ('bulkhead_tank', 'MI_FR_WoodTank'),
                  ('tank_stand', 'MI_FR_WoodTank'), ('machine_room0', 'MI_FR_BrickBeige'), ('machine_room', 'MI_FR_PaintedMetal'),
                  ('cooling_tower', 'MI_FR_PaintedMetal'), ('hvac_unit', 'MI_FR_PaintedMetal'), ('chimney_breast', 'MI_FR_BrickRed'),
-                 ('skylight_gable0', 'MI_FR_PaintedMetal'), ('skylight_gable', 'MI_FR_Glass'), ('roof_deck', 'MI_FR_WoodTank'),
+                 ('skylight_gable0', 'MI_FR_PaintedMetal'), ('skylight_gable', 'MI_FR_Glass'), ('roof_deck', 'MI_FR_Cedar'),
                  ('greenhouse', 'MI_FR_Glass'),
-                 ('duct_run', 'MI_FR_PaintedMetal'), ('Crane_Counterweight', 'MI_FR_Concrete'), ('Crane', 'MI_FR_CraneYellow'), ('Beam', 'MI_FR_PaintedMetal'),
-                 ('HoistMast', 'MI_FR_PaintedMetal'), ('Skybridge', 'MI_FR_Granite'), ('Bridge', 'MI_FR_PaintedMetal'),
-                 ('_Rail', 'MI_FR_PaintedMetal'), ('scaffold', 'MI_FR_PaintedMetal'), ('gantry', 'MI_FR_PaintedMetal'),
+                 ('duct_run', 'MI_FR_PaintedMetal'), ('Crane_Counterweight', 'MI_FR_Concrete'), ('Crane_Cab', 'MI_FR_CraneYellow'),
+                 ('Crane', 'MI_FR_CraneLattice'), ('BeamSupport', 'MI_FR_RustSteel'), ('Beam', 'MI_FR_PaintedMetal'),
+                 ('HoistMast', 'MI_FR_CraneLattice'), ('Skybridge', 'MI_FR_Granite'), ('Bridge', 'MI_FR_PaintedMetal'),
+                 ('_Rail', 'MI_FR_PaintedMetal'), ('scaffold', 'MI_FR_PaintedMetal'), ('gantry', 'MI_FR_MetalGrating'),
                  ('_Sign', 'MI_FR_PaintedMetal'), ('plank', 'MI_FR_WoodTank'), ('Plank', 'MI_FR_WoodTank'), ('_Tank', 'MI_FR_WoodTank'),
-                 ('_Deck', 'MI_FR_Concrete'), ('wallrun', 'MI_FR_Concrete'), ('WallRun', 'MI_FR_Concrete'), ('FireEscape', 'MI_FR_PaintedMetal')]
+                 ('_Deck', 'MI_FR_MetalGrating'), ('wallrun', 'MI_FR_Concrete'), ('WallRun', 'MI_FR_Concrete'), ('FireEscape', 'MI_FR_PaintedMetal')]
+
+
+# 2026-12-02 (art finish): extra M_FR_Surface instances. City Sample ships these as virtual textures, which is what
+# M_FR_Surface samples. name: (texture, cm per tile, tint, roughness, metallic)
+_CS_TEX = '/Game/CitySampleBuildings/'
+SURFACE_MIS = {
+    'MI_FR_MetalGrating': (_CS_TEX + 'Material/MaterialLayer/Textures/T_Metal_Grating_01_C', 120.0, (0.7, 0.7, 0.72), 0.5, 0.6),
+    'MI_FR_Galvanized': (_CS_TEX + 'Material/MaterialLayer/Textures/T_Metal_Galvanized_01_C', 200.0, (0.8, 0.82, 0.85), 0.45, 0.7),
+    'MI_FR_RustSteel': (_CS_TEX + 'Material/MaterialLayer/Textures/T_Corrosion_Rust_01_C', 300.0, (0.9, 0.72, 0.62), 0.8, 0.3),
+    'MI_FR_Cedar': (_CS_TEX + 'Textures/Wood/T_Wood_Cedar_C', 150.0, (0.62, 0.5, 0.4), 0.7, 0.0),
+    'MI_FR_CopperGreen': (_CS_TEX + 'Textures/MetalCopperOxidized/T_MetalCopperOxidized_C', 300.0, (1.0, 1.0, 1.0), 0.6, 0.3),
+    'MI_FR_StoneCap': (_CS_TEX + 'Textures/Limestone/T_Limestone_Grey_C', 200.0, (0.85, 0.84, 0.8), 0.75, 0.0),
+    'MI_FR_Soil': (_CS_TEX + 'Textures/ConcreteDirty/T_ConcreteDirty_C', 200.0, (0.28, 0.19, 0.12), 0.95, 0.0),
+    'MI_FR_CraneLattice': (_CS_TEX + 'Material/MaterialLayer/Textures/T_Metal_Grating_01_C', 150.0, (0.9, 0.6, 0.06), 0.55, 0.3),
+    'MI_FR_DarkMetal': (_CS_TEX + 'Textures/PaintedMetal/T_PaintedMetal_C', 200.0, (0.12, 0.12, 0.13), 0.6, 0.5),
+}
+
+
+def build_surface_materials():
+    """Create / refresh the SURFACE_MIS instances of M_FR_Surface (wall and roof use the same texture)."""
+    MEL = unreal.MaterialEditingLibrary
+    EAL = unreal.EditorAssetLibrary
+    AT = unreal.AssetToolsHelpers.get_asset_tools()
+    parent = unreal.load_asset(MAT_DIR + 'M_FR_Surface')
+    done = []
+    for name, (texp, scale, tint, rough, metal) in SURFACE_MIS.items():
+        path = MAT_DIR + name
+        tex = unreal.load_asset(texp)
+        if tex is None:
+            unreal.log_warning('build_surface_materials: missing texture %s' % texp)
+            continue
+        mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else AT.create_asset(
+            name, MAT_DIR.rstrip('/'), unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        MEL.set_material_instance_parent(mi, parent)
+        for k in ('WallTex', 'RoofTex'):
+            MEL.set_material_instance_texture_parameter_value(mi, k, tex)
+        for k in ('WallTint', 'RoofTint'):
+            MEL.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*tint, 1))
+        for k, v in (('WallScale', scale), ('Roughness', rough), ('Metallic', metal)):
+            MEL.set_material_instance_scalar_parameter_value(mi, k, v)
+        MEL.update_material_instance(mi)
+        EAL.save_asset(path, False)
+        done.append(name)
+    return done
 
 
 def _mat_pick(options, key):
@@ -1526,6 +1571,8 @@ def course_material_for(actor):
         return 'MI_FR_WoodTank'
     if ptype in MAT_BRICK_TYPES:
         return 'MI_FR_BrickGrey'
+    if ptype == T.RAMP:
+        return 'MI_FR_Cedar'      # rooftop ramps read as timber ramps
     if ptype == T.CUSTOM:
         for key, name in MAT_BY_STRUCT:
             if key in label:
@@ -1572,6 +1619,24 @@ _GLASS, _BRICK = MAT_DIR + 'MI_FR_Glass.MI_FR_Glass', MAT_DIR + 'MI_FR_BrickRed.
 _CUBE = '/Engine/BasicShapes/Cube.Cube'
 _GRANITE, _YELLOW = MAT_DIR + 'MI_FR_Granite.MI_FR_Granite', MAT_DIR + 'MI_FR_CraneYellow.MI_FR_CraneYellow'
 _ADS = ['/Game/Deko_MatrixDemo/City/Materials/MI_StandingSignAd_%s.MI_StandingSignAd_%s' % (n, n) for n in ('A02', 'A03', 'B02', 'B03')]
+
+
+def _mi(name):
+    return MAT_DIR + name + '.' + name
+
+
+def _capped(body_mat, cap=0.05):
+    """Brick body + stone coping (top `cap` of the height, 2% wider on every side)."""
+    return [[_vp(_CUBE, (0, 0, 0), (1, 1, 1 - cap), mat=body_mat),
+             _vp(_CUBE, (-0.02, -0.02, 1 - cap), (1.02, 1.02, 1), mat=_mi('MI_FR_StoneCap'))]]
+
+
+def _planter(wx, wy):
+    """Cedar planter walls (thickness as a ratio of each side) and soil 10% below the rim."""
+    c, soil = _mi('MI_FR_Cedar'), _mi('MI_FR_Soil')
+    return [_vp(_CUBE, (0, 0, 0), (wx, 1, 1), mat=c), _vp(_CUBE, (1 - wx, 0, 0), (1, 1, 1), mat=c),
+            _vp(_CUBE, (wx, 0, 0), (1 - wx, wy, 1), mat=c), _vp(_CUBE, (wx, 1 - wy, 0), (1 - wx, 1, 1), mat=c),
+            _vp(_CUBE, (wx, wy, 0), (1 - wx, 1 - wy, 0.88), mat=soil)]
 
 
 def _vp(mesh, lo=(0, 0, 0), hi=(1, 1, 1), fit='Stretch', tile=False, yaw=0, mat=None, pitch=0, roll=0):
@@ -1651,16 +1716,62 @@ VIS_TABLE = {
     'SignAdY': _ad_panel((0, 0, 0), (1, 1, 1), 0, _ADS),
     'BillboardFrame': [[_vp(_CUBE, (0, 0, 0), (0.03, 1, 0.12), mat=_METAL), _vp(_CUBE, (0.97, 0, 0), (1, 1, 0.12), mat=_METAL)] + v
                        for v in _ad_panel((0, 0, 0.11), (1, 0.667, 1), 1, _ADS)],
+    # 2026-12-02 (art finish): the remaining painted boxes. Pieces only cover the block (collision stays the block).
+    # brick bodies with a stone coping that sticks out a little at the top
+    'StairhouseBody': _capped(_mi('MI_FR_BrickRed')),        # bulkhead_tank part 0 (3.8 x 3.4 x 3.0)
+    'MachineRoomBody': _capped(_mi('MI_FR_BrickBeige')),     # machine_room part 0 (6 x 4.2 x 4)
+    'ChimneyBody': _capped(_mi('MI_FR_BrickRed'), 0.08),     # chimney_breast part 0 (2.4 x 0.9 x 1.6)
+    'LowWall': _capped(_mi('MI_FR_BrickGrey'), 0.12),        # LowWall prop (300 x 20 x 100)
+    # steel door on the bulkhead (box 100 x 6 x 210 in front of the wall): galvanized frame, painted panel, handle.
+    # (City Sample's door meshes render as flat black slabs outside their building kit, so the door is built here.)
+    'DoorPanel': [[_vp(_CUBE, (0, 0.4, 0), (1, 1, 1), mat=_mi('MI_FR_Galvanized')),
+                   _vp(_CUBE, (0.08, 0, 0), (0.92, 0.6, 0.94), mat=_mi(m)),
+                   _vp(_CUBE, (0.76, -0.6, 0.45), (0.84, 0, 0.5), mat=_mi('MI_FR_Galvanized'))]
+                  for m in ('MI_FR_DarkMetal', 'MI_FR_PaintedMetal')],
+    # machine room louvre (250 x 6 x 100): dark back plate and four galvanized slats
+    'Louvre': [[_vp(_CUBE, (0, 0.5, 0), (1, 1, 1), mat=_mi('MI_FR_DarkMetal'))]
+               + [_vp(_CUBE, (0.02, 0, z), (0.98, 0.6, z + 0.1), mat=_mi('MI_FR_Galvanized')) for z in (0.1, 0.32, 0.54, 0.76)]],
+    # cooling tower body (4 x 4 x 3.2): galvanized casing, three dark louvre bands, top rim
+    'CoolingBody': [[_vp(_CUBE, (0.01, 0.01, 0), (0.99, 0.99, 1), mat=_mi('MI_FR_Galvanized'))]
+                    + [_vp(_CUBE, (0, 0, z), (1, 1, z + 0.12), mat=_mi('MI_FR_DarkMetal')) for z in (0.15, 0.4, 0.65)]
+                    + [_vp(_CUBE, (0, 0, 0.94), (1, 1, 1), mat=_mi('MI_FR_Galvanized'))]],
+    # duct stand (30 x 80 x 140): two legs, mid brace, top bar
+    'DuctStand': [[_vp(_CUBE, (0.2, 0, 0), (0.8, 0.12, 1), mat=_mi('MI_FR_Galvanized')),
+                   _vp(_CUBE, (0.2, 0.88, 0), (0.8, 1, 1), mat=_mi('MI_FR_Galvanized')),
+                   _vp(_CUBE, (0.3, 0, 0.45), (0.7, 1, 0.52), mat=_mi('MI_FR_Galvanized')),
+                   _vp(_CUBE, (0, 0, 0.9), (1, 1, 1), mat=_mi('MI_FR_Galvanized'))]],
+    # greenhouse body (4 x 3 x 2.2): glass, dark metal sill and corner posts
+    'GreenhouseBody': [[_vp(_CUBE, (0.01, 0.01, 0.08), (0.99, 0.99, 1), mat=_GLASS),
+                        _vp(_CUBE, (0, 0, 0), (1, 1, 0.08), mat=_mi('MI_FR_DarkMetal'))]
+                       + [_vp(_CUBE, (x, y, 0), (x + 0.025, y + 0.03, 1), mat=_mi('MI_FR_DarkMetal'))
+                          for x, y in ((0, 0), (0.975, 0), (0, 0.97), (0.975, 0.97))]],
+    # roof hatch (100 x 100 x 60): galvanized curb, dark lid slightly wider, handle
+    'RoofHatch': [[_vp(_CUBE, (0.06, 0.06, 0), (0.94, 0.94, 0.78), mat=_mi('MI_FR_Galvanized')),
+                   _vp(_CUBE, (0, 0, 0.78), (1, 1, 0.94), mat=_mi('MI_FR_DarkMetal')),
+                   _vp(_CUBE, (0.4, 0.05, 0.94), (0.6, 0.12, 1), mat=_mi('MI_FR_Galvanized'))]],
+    # roof bench (200 x 50 x 75): cedar slats across the seat, two leg frames
+    'RoofBench': [[_vp(_DK + 'SM_LumberBoard_A02_N1.SM_LumberBoard_A02_N1', (0, 0, 0.82), (1, 1, 1), tile=True,
+                       mat=_mi('MI_FR_Cedar')),
+                   _vp(_CUBE, (0.05, 0.08, 0), (0.12, 0.92, 0.82), mat=_mi('MI_FR_Cedar')),
+                   _vp(_CUBE, (0.88, 0.08, 0), (0.95, 0.92, 0.82), mat=_mi('MI_FR_Cedar'))]],
+    # planters: four cedar walls and soil a little below the rim
+    'Planter': [_planter(0.1, 0.1)],                         # 60 x 60 x 60
+    'PlanterBox': [_planter(0.03, 0.1)],                     # 200 x 50 x 75
 }
 # custom structure parts -> key (label contains the structure name and part index, see _place_parts)
 # prop types -> key (set explicitly; everything else gets 'Off' and stays a painted box)
 VIS_BY_TYPE = {T.BILLBOARD_FRAME: 'BillboardFrame', T.AC_UNIT: 'ACUnit', T.MATERIAL_PILE: 'MaterialPile', T.SCAFFOLD_TIER: 'ScaffoldTier', T.PLYWOOD_WALL: 'PlywoodWall',
                T.VENT_PIPE: 'VentPipe', T.EXHAUST_FAN: 'ExhaustFan', T.WATER_TANK: 'WaterTank', T.DUCT: 'Duct',
-               T.SKYLIGHT: 'Skylight'}
+               T.SKYLIGHT: 'Skylight', T.ROOF_HATCH: 'RoofHatch', T.LOW_WALL: 'LowWall', T.ROOF_BENCH: 'RoofBench',
+               T.PLANTER: 'Planter', T.PLANTER_BOX: 'PlanterBox'}
 VIS_BY_LABEL = [('_bulkhead_tank2', 'TankBody'), ('_bulkhead_tank3', 'TankRoof'), ('_bulkhead_tank4', 'TankRoof'),
                 ('_tank_stand1', 'TankRoof'), ('_tank_stand2', 'TankRoof'), ('_hvac_unit0', 'HVAC'),
                 ('_duct_run3', 'DuctTube'), ('_cooling_tower1', 'FanStack'), ('_cooling_tower2', 'FanStack'),
-                ('_chimney_breast1', 'Flue'), ('_chimney_breast2', 'Flue')]
+                ('_chimney_breast1', 'Flue'), ('_chimney_breast2', 'Flue'),
+                ('_bulkhead_tank0', 'StairhouseBody'), ('_bulkhead_tank1', 'DoorPanel'), ('_machine_room0', 'MachineRoomBody'),
+                ('_machine_room1', 'Louvre'), ('_chimney_breast0', 'ChimneyBody'), ('_cooling_tower0', 'CoolingBody'),
+                ('_duct_run0', 'DuctStand'), ('_duct_run1', 'DuctStand'), ('_duct_run2', 'DuctStand'),
+                ('_greenhouse0', 'GreenhouseBody'), ('_roof_deck0', 'Plank')]
 
 
 def _device_visual_key(actor, label):
@@ -1672,8 +1783,8 @@ def _device_visual_key(actor, label):
         return 'RailX' if size.x > size.y else 'RailY'
     if label.endswith(('_plank', '_scaffold', '_Plank', '_Bridge')):
         return 'Plank'
-    if label.endswith('_gantry_Sign'):
-        return 'SignAdY'
+    if label.endswith(('_gantry_Sign', '_wallrun', '_WallRun')):
+        return 'SignAdY'     # wall-run walls are billboards (30cm thick along X) so the target reads from afar
     return {'D3_Beam': 'IBeamX', 'D3_Skybridge': 'Skybridge', 'D3_Crane_Cab': 'CraneCab'}.get(label)
 
 
