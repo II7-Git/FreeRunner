@@ -177,7 +177,7 @@ UE 5.9의 최신 기능을 적극 활용하고, 실행 성능(CPU/메모리)을 
 ## 7. 주석 및 로그 규칙
 - **주석은 한글로 작성한다.** 헤더의 공개 API(클래스, `UFUNCTION`, `UPROPERTY`)에는 `/** */` 형식의 설명 주석을 단다. (에디터 툴팁으로 표시됨) 코드를 그대로 읽어 주는 주석은 쓰지 않고 "왜"를 설명한다.
 - **소스 파일 인코딩:** 한글 주석이 들어간 `.h/.cpp`는 **UTF-8(BOM 포함)**으로 저장한다. 한국어 Windows(CP949)의 MSVC에서 BOM 없는 UTF-8 한글 주석은 C4819 경고나 줄 깨짐에 따른 컴파일 에러를 일으킬 수 있다.
-- **코드 포맷 (2026-12-02):** C++ 포맷은 루트 `.clang-format`(Epic 스타일: 탭, Allman, 120열, 네임스페이스 안 들여쓰기, 한글 주석 줄바꿈 안 함)을 따른다. `.h/.cpp`를 고쳤으면 커밋 전에 `Tools\Lint\FormatCode.bat <고친 파일...>`로 포맷하고(인자 없으면 `Source/` 전체), `--check`로 확인한다(0 = 모두 맞음, 1 = 안 맞는 파일 있음, 2 = clang-format 없음). clang-format은 VS 구성 요소 "C++ Clang tools"(`.vsconfig`)에 들어 있다. 포맷은 공백만 바꾸므로 BOM·줄 끝은 유지된다. 설정을 바꾸면 전체를 다시 포맷해 기능 변경과 섞지 않고 `Chore:` 커밋으로 따로 올린다. clang-tidy는 MSVC 컴파일 DB와 호환되지 않아(UBT `GenerateClangDatabase`는 별도 Clang 설치 필요, MSVC 옵션 DB는 clang-tidy가 읽지 못함) 도입을 미뤘다.
+- **코드 포맷 (2026-12-02):** C++ 포맷은 루트 `.clang-format`(Epic 스타일: 탭, Allman, 120열, 네임스페이스 안 들여쓰기, 한글 주석 줄바꿈 안 함)을 따른다. `.h/.cpp`를 고쳤으면 커밋 전에 `Tools\Lint\FormatCode.bat <고친 파일...>`로 포맷하고(인자 없으면 `Source/` 전체), `--check`로 확인한다(0 = 모두 맞음, 1 = 안 맞는 파일 있음, 2 = clang-format 없음). clang-format은 VS 구성 요소 "C++ Clang tools"(`.vsconfig`)에 들어 있다. 포맷은 공백만 바꾸므로 BOM·줄 끝은 유지된다. 설정을 바꾸면 전체를 다시 포맷해 기능 변경과 섞지 않고 `Chore:` 커밋으로 따로 올린다. clang-tidy는 도입하지 않기로 했다(2026-12-02 사용자 결정): MSVC 컴파일 DB와 호환되지 않아(UBT `GenerateClangDatabase`는 별도 Clang 설치 필요, MSVC 옵션 DB는 clang-tidy가 읽지 못함) 설치·오탐 정리 비용에 비해 지금 코드 규모에서 얻는 게 적다.
 - **`.bat` 파일:** CRLF 줄바꿈, 메시지는 영어로 쓴다. (cmd.exe가 콘솔 코드 페이지로 읽어 비ASCII 문자가 깨질 수 있다)
 - **전용 로그 카테고리:** 게임플레이 로그에는 `LogTemp`를 쓰지 않고 다음 카테고리를 쓴다. 정의 위치는 `Core/FRLogChannels.h/.cpp`
   - `LogFR` : 일반 / 게임 흐름
