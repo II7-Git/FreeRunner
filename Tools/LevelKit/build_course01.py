@@ -2074,8 +2074,10 @@ def _ad_panel(lo_frame, hi_frame, ad_axis, ads):
     return [[_vp(_CUBE, tuple(lo_fr), tuple(hi_fr), mat=_METAL), _vp(_CUBE, tuple(lo_ad), tuple(hi_ad), mat=ad)] for ad in ads]
 
 
-def _legs(h, w=0.08):
-    return [_vp(_CYL, (x, y, 0), (x + w, y + w, h), mat=_METAL) for x, y in ((0, 0), (1 - w, 0), (0, 1 - w), (1 - w, 1 - w))]
+def _legs(h, w=0.1):
+    # under the round tank (inscribed in the box), matching the collision legs of FRRooftopProp WaterTank at 64 / 206 of 300
+    lo, hi = 64 / 300, 206 / 300
+    return [_vp(_CYL, (x, y, 0), (x + w, y + w, h), mat=_METAL) for x, y in ((lo, lo), (hi, lo), (lo, hi), (hi, hi))]
 
 
 # key -> [variant: [pieces]]
@@ -2623,3 +2625,61 @@ def apply_facade_trim(part=0, parts=MAT_PARTS):
         a.set_editor_property('trim_faces', tf)
         n += 1
     return n, hidden
+
+
+# =================================================================================================
+# Time bonus orb (2026-12-02: "a glowing green sphere is enough")
+# =================================================================================================
+# AFRTimeBonusPickup's sphere uses M_FR_BonusOrb by default (C++ constructor). Unlit emissive green, brighter at the rim
+# (Fresnel) so it reads as a glowing ball with bloom; no shadow.
+BONUS_ORB = dict(color=(0.06, 1.0, 0.22), intensity=2.5, rim=2.0, core=0.5)   # 6 read pale mint-white at the game exposure
+
+
+def build_bonus_orb_material():
+    MEL = unreal.MaterialEditingLibrary
+    EAL = unreal.EditorAssetLibrary
+    path = MAT_DIR + 'M_FR_BonusOrb'
+    B = BONUS_ORB
+    if EAL.does_asset_exist(path):
+        # The pickup's C++ constructor loads this material (rooted): DeleteAllMaterialExpressions on it trips
+        # "Assertion failed: !IsRooted()" and crashes the editor (2026-12-02). Only update the parameter defaults.
+        mat = unreal.load_asset(path)
+        # expressions are not exposed as a Python property here; find the ones owned by this material
+        for e in [x for x in unreal.ObjectIterator(unreal.MaterialExpression) if x.get_outer() == mat]:
+            if isinstance(e, unreal.MaterialExpressionVectorParameter) and str(e.get_editor_property('parameter_name')) == 'Color':
+                e.set_editor_property('default_value', unreal.LinearColor(*B['color'], 1))
+            elif isinstance(e, unreal.MaterialExpressionScalarParameter) and str(e.get_editor_property('parameter_name')) == 'Intensity':
+                e.set_editor_property('default_value', B['intensity'])
+            elif isinstance(e, unreal.MaterialExpressionMultiply) and e.get_editor_property('const_b') != 1.0:
+                e.set_editor_property('const_b', B['rim'])      # the Fresnel rim multiply (the colour ones use both pins)
+            elif isinstance(e, unreal.MaterialExpressionAdd):
+                e.set_editor_property('const_b', B['core'])
+        MEL.recompile_material(mat)
+        EAL.save_asset(path, False)
+        return path
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        'M_FR_BonusOrb', MAT_DIR.rstrip('/'), unreal.Material, unreal.MaterialFactoryNew())
+    mat.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+
+    def node(cls, x, y):
+        return MEL.create_material_expression(mat, cls, x, y)
+    color = node(unreal.MaterialExpressionVectorParameter, -900, 0)
+    color.set_editor_property('parameter_name', 'Color'); color.set_editor_property('default_value', unreal.LinearColor(*B['color'], 1))
+    inten = node(unreal.MaterialExpressionScalarParameter, -900, 200)
+    inten.set_editor_property('parameter_name', 'Intensity'); inten.set_editor_property('default_value', B['intensity'])
+    fres = node(unreal.MaterialExpressionFresnel, -900, 350)
+    fres.set_editor_property('exponent', 2.0)
+    rim = node(unreal.MaterialExpressionMultiply, -650, 350)
+    rim.set_editor_property('const_b', B['rim'])
+    MEL.connect_material_expressions(fres, '', rim, 'A')
+    glow = node(unreal.MaterialExpressionAdd, -450, 350)
+    glow.set_editor_property('const_b', B['core'])
+    MEL.connect_material_expressions(rim, '', glow, 'A')
+    m1 = node(unreal.MaterialExpressionMultiply, -450, 100)
+    MEL.connect_material_expressions(color, '', m1, 'A'); MEL.connect_material_expressions(inten, '', m1, 'B')
+    m2 = node(unreal.MaterialExpressionMultiply, -250, 200)
+    MEL.connect_material_expressions(m1, '', m2, 'A'); MEL.connect_material_expressions(glow, '', m2, 'B')
+    MEL.connect_material_property(m2, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.recompile_material(mat)
+    EAL.save_asset(path, False)
+    return path
