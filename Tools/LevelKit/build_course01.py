@@ -1567,3 +1567,102 @@ def apply_course_materials(part=0, parts=MAT_PARTS):
             _rebuild(a, (l.x, l.y, l.z))
             n += 1
     return n, len(actors)
+
+
+# =================================================================================================
+# Rooftop prop meshes (2026-12-02: art mood step 2)
+# =================================================================================================
+# DA_PropVisuals (UFRPropVisualSet) maps a key to mesh variants; AFRRooftopProp places the meshes over its block pieces and
+# hides the blocks (collision and traversal stay on the blocks). Keys: the prop type name (ACUnit, MaterialPile ...) or the
+# VisualKey set here for custom structure parts. Packs (not in Git, install from Fab): Old Air Conditioner (/Game/StaticMeshes),
+# Construction Site Vol.1, City Street Props (Deko_MatrixDemo); tanks and pipes use engine basic shapes with MI_FR_*.
+VIS_ASSET = '/Game/FreeRunner/Data/DA_PropVisuals'
+_CYL, _CONE = '/Engine/BasicShapes/Cylinder.Cylinder', '/Engine/BasicShapes/Cone.Cone'
+_AC = '/Game/StaticMeshes/SM_OldConditioner.SM_OldConditioner'
+_C1 = '/Game/Construction_VOL1/Meshes/'
+_DK = '/Game/Deko_MatrixDemo/City/Meshes/'
+_WOOD, _METAL = MAT_DIR + 'MI_FR_WoodTank.MI_FR_WoodTank', MAT_DIR + 'MI_FR_PaintedMetal.MI_FR_PaintedMetal'
+
+
+def _vp(mesh, lo=(0, 0, 0), hi=(1, 1, 1), fit='Stretch', tile=False, yaw=0, mat=None):
+    return dict(mesh=mesh, lo=lo, hi=hi, fit=fit, tile=tile, yaw=yaw, mat=mat)
+
+
+def _legs(h, w=0.08):
+    return [_vp(_CYL, (x, y, 0), (x + w, y + w, h), mat=_METAL) for x, y in ((0, 0), (1 - w, 0), (0, 1 - w), (1 - w, 1 - w))]
+
+
+# key -> [variant: [pieces]]
+VIS_TABLE = {
+    'ACUnit': [[_vp(_AC, (0, 0, 0), (0.5, 1, 1), 'Uniform'), _vp(_AC, (0.5, 0, 0), (1, 1, 1), 'Uniform')]],
+    'HVAC': [[_vp(_AC, (i / 4, 0, 0), ((i + 1) / 4, 1, 1), 'Uniform') for i in range(4)]],
+    'MaterialPile': [[_vp(_C1 + 'SM_BrickPaletteStack_01a.SM_BrickPaletteStack_01a')],
+                     [_vp(_C1 + 'SM_CinderStack_01a.SM_CinderStack_01a')],
+                     [_vp(_C1 + 'SM_ConcreteBag_03a.SM_ConcreteBag_03a')],
+                     [_vp(_DK + 'SM_LumberStack_A01_N1.SM_LumberStack_A01_N1', yaw=90)]],
+    'ScaffoldTier': [[_vp(_DK + 'SM_Scaffolding_%s01_N1.SM_Scaffolding_%s01_N1' % (c, c))] for c in 'ABC'],
+    'PlywoodWall': [[_vp(_DK + 'SM_PlywoodBoards_A01_N1.SM_PlywoodBoards_A01_N1', tile=True)],
+                    [_vp(_DK + 'SM_PlywoodBoards_B01_N1.SM_PlywoodBoards_B01_N1', tile=True)]],
+    'VentPipe': [[_vp(_CYL, mat=_METAL)]],
+    'ExhaustFan': [[_vp(_CYL, mat=_METAL)]],
+    # legs 140 of 540 -> 0.26 (FRRooftopProp WaterTank parts)
+    'WaterTank': [[_vp(_CYL, (0, 0, 0.26), (1, 1, 1), mat=_WOOD)] + _legs(0.26)],
+    'TankBody': [[_vp(_CYL, mat=_WOOD)]],
+    'TankRoof': [[_vp(_CONE, mat=_WOOD)]],
+}
+# custom structure parts -> key (label contains the structure name and part index, see _place_parts)
+# prop types -> key (set explicitly; everything else gets 'Off' and stays a painted box)
+VIS_BY_TYPE = {T.AC_UNIT: 'ACUnit', T.MATERIAL_PILE: 'MaterialPile', T.SCAFFOLD_TIER: 'ScaffoldTier', T.PLYWOOD_WALL: 'PlywoodWall',
+               T.VENT_PIPE: 'VentPipe', T.EXHAUST_FAN: 'ExhaustFan', T.WATER_TANK: 'WaterTank'}
+VIS_BY_LABEL = [('_bulkhead_tank2', 'TankBody'), ('_bulkhead_tank3', 'TankRoof'), ('_bulkhead_tank4', 'TankRoof'),
+                ('_tank_stand1', 'TankRoof'), ('_tank_stand2', 'TankRoof'), ('_hvac_unit0', 'HVAC')]
+
+
+def build_prop_visual_set():
+    """Create or refill DA_PropVisuals from VIS_TABLE."""
+    da = unreal.load_asset(VIS_ASSET)
+    if da is None:
+        f = unreal.DataAssetFactory()
+        f.set_editor_property('data_asset_class', unreal.FRPropVisualSet)
+        da = unreal.AssetToolsHelpers.get_asset_tools().create_asset('DA_PropVisuals', '/Game/FreeRunner/Data', unreal.FRPropVisualSet, f)
+    entries = {}
+    for key, variants in VIS_TABLE.items():
+        vs = []
+        for pieces in variants:
+            ps = []
+            for p in pieces:
+                piece = unreal.FRPropVisualPiece()
+                piece.set_editor_property('mesh', unreal.load_asset(p['mesh']))
+                piece.set_editor_property('box_min', unreal.Vector(*p['lo']))
+                piece.set_editor_property('box_max', unreal.Vector(*p['hi']))
+                piece.set_editor_property('fit', unreal.FRPropVisualFit.UNIFORM if p['fit'] == 'Uniform' else unreal.FRPropVisualFit.STRETCH)
+                piece.set_editor_property('tile_along_x', p['tile'])
+                piece.set_editor_property('rotation', unreal.Rotator(0, p['yaw'], 0))
+                if p['mat']:
+                    piece.set_editor_property('material_override', unreal.load_asset(p['mat']))
+                ps.append(piece)
+            v = unreal.FRPropVisualVariant(); v.set_editor_property('pieces', ps); vs.append(v)
+        e = unreal.FRPropVisualEntry(); e.set_editor_property('variants', vs)
+        entries[key] = e
+    da.set_editor_property('entries', entries)
+    unreal.EditorAssetLibrary.save_asset(VIS_ASSET, False)
+    return len(entries)
+
+
+def apply_prop_visuals(part=0, parts=MAT_PARTS):
+    """Set VisualKey on custom structure parts and rebuild every `parts`-th course prop so its mesh is placed."""
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    props = sorted([a for a in sub.get_all_level_actors()
+                    if isinstance(a, unreal.FRRooftopProp) and str(a.get_folder_path()).startswith('Course01/')],
+                   key=lambda a: a.get_actor_label())
+    n = 0
+    for idx, a in enumerate(props):
+        if idx % parts != part:
+            continue
+        label = a.get_actor_label()
+        key = next((k for s, k in VIS_BY_LABEL if s in label), None) or VIS_BY_TYPE.get(a.get_editor_property('prop_type'), 'Off')
+        a.set_editor_property('visual_key', key)
+        l = a.get_actor_location()
+        _rebuild(a, (l.x, l.y, l.z))
+        n += 1
+    return n, len(props)
