@@ -1556,6 +1556,140 @@ def _mat_pick(options, key):
     return options[_rng('mat', key).randrange(len(options))]
 
 
+# 2026-12-02: district 3 stacks each setback tier as its own building standing on the street, so a lower tier and the
+# tier above share a face where there is no setback -> two facades with different window patterns z-fight. A building
+# gets the `_Recessed<N>` facade (static switch `Recessed`: pixel depth pushed back by `RecessDepth` = N x step cm),
+# N = how many taller buildings overlap it with a shared face plane, so in an A < B < C stack A sits behind B behind C.
+# Only those MIs compile the depth-offset permutation.
+FACADE_RECESS_CM = 4.0
+FACADE_RECESS_LEVELS = 5
+_RECESSED = None
+
+
+def _recessed_buildings(refresh=False):
+    """{label: N} for course buildings overlapped by N taller buildings that share a face plane with them."""
+    global _RECESSED
+    if _RECESSED is not None and not refresh:
+        return _RECESSED
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    boxes = []
+    for a in sub.get_all_level_actors():
+        if isinstance(a, unreal.FRBuilding):
+            l, fp = a.get_actor_location(), a.get_editor_property('footprint')
+            boxes.append((a.get_actor_label(), l.x, l.x + fp.x, l.y, l.y + fp.y, l.z, l.z + a.get_editor_property('roof_height')))
+    out = {}
+    eps = 1.0
+    for i, a in enumerate(boxes):
+        for b in boxes[i + 1:]:
+            if min(a[2], b[2]) - max(a[1], b[1]) <= eps or min(a[4], b[4]) - max(a[3], b[3]) <= eps:
+                continue
+            if min(a[6], b[6]) - max(a[5], b[5]) <= eps:
+                continue
+            if any(abs(a[k] - b[k]) < eps for k in (1, 2, 3, 4)):
+                low = a[0] if a[6] < b[6] else b[0]
+                out[low] = min(out.get(low, 0) + 1, FACADE_RECESS_LEVELS)
+    _RECESSED = out
+    return out
+
+
+# Window pattern HLSL of M_FR_Facade (Custom node with inputs P N RoofZ Seed FloorH Spacing WinW WinH Sill GroundZ
+# TopMargin Frame LitRatio; returns window mask, frame mask, lit mask, cell hash). 2026-12-02 (feedback: windows kept
+# glittering): the hard step() edges aliased and the per-cell lit hash flickered once a window was a few pixels wide.
+# Edges now blend over one pixel (fwidth of the continuous coordinate, not the wrapped one), and once a window cell
+# is too small to resolve every mask fades to its area average.
+FACADE_WINDOW_HLSL = """float u = abs(N.x) > abs(N.y) ? P.y : P.x;
+float side = step(abs(N.z), 0.5);
+float zl = P.z - floor(P.z / FloorH) * FloorH;
+float ul = u - floor(u / Spacing) * Spacing;
+float wu = max(fwidth(u), 0.001);
+float wz = max(fwidth(P.z), 0.001);
+float x0 = (Spacing - WinW) * 0.5;
+float fr = Frame;
+float inW = saturate((ul - x0) / wu + 0.5) * saturate((x0 + WinW - ul) / wu + 0.5)
+          * saturate((zl - Sill) / wz + 0.5) * saturate((Sill + WinH - zl) / wz + 0.5);
+float inF = saturate((ul - x0 + fr) / wu + 0.5) * saturate((x0 + WinW + fr - ul) / wu + 0.5)
+          * saturate((zl - Sill + fr) / wz + 0.5) * saturate((Sill + WinH + fr * 2.0 - zl) / wz + 0.5);
+float cx = floor(u / Spacing);
+float cz = floor(P.z / FloorH);
+float h = frac(sin(dot(float3(cx, cz, Seed), float3(12.9898, 78.233, 37.719))) * 43758.5453);
+float lit = step(h, LitRatio);
+float avgW = (WinW * WinH) / (Spacing * FloorH);
+float avgF = ((WinW + 2.0 * fr) * (WinH + 3.0 * fr)) / (Spacing * FloorH);
+float fade = saturate((max(wu / Spacing, wz / FloorH) - 0.12) / 0.18);
+float frameM = lerp(saturate(inF - inW), saturate(avgF - avgW), fade);
+float litM = lerp(lit * inW, LitRatio * avgW, fade);
+inW = lerp(inW, avgW, fade);
+float valid = side * step(GroundZ, P.z) * step(P.z, RoofZ - TopMargin);
+return float4(inW * valid, frameM * valid, litM * valid, h);"""
+
+
+def update_facade_window_code():
+    """Write FACADE_WINDOW_HLSL into M_FR_Facade's window Custom node (the one with a LitRatio input)."""
+    MEL = unreal.MaterialEditingLibrary
+    mat = unreal.load_asset(MAT_DIR + 'M_FR_Facade')
+    stack, seen, hit = [MEL.get_material_property_input_node(mat, unreal.MaterialProperty.MP_BASE_COLOR)], set(), None
+    while stack:
+        x = stack.pop()
+        if x is None or x.get_name() in seen:
+            continue
+        seen.add(x.get_name())
+        if isinstance(x, unreal.MaterialExpressionCustom) and \
+                'LitRatio' in [str(i.get_editor_property('input_name')) for i in x.get_editor_property('inputs')]:
+            hit = x
+            break
+        stack += list(MEL.get_inputs_for_material_expression(mat, x))
+    if hit is None:
+        raise RuntimeError('window Custom node not found in M_FR_Facade')
+    hit.set_editor_property('code', FACADE_WINDOW_HLSL)
+    MEL.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_asset(MAT_DIR + 'M_FR_Facade', False)
+    return hit.get_name()
+
+
+def build_recessed_facades():
+    """Add the Recessed switch to M_FR_Facade (once) and make the <facade MI>_Recessed<N> children the course uses."""
+    MEL = unreal.MaterialEditingLibrary
+    EAL = unreal.EditorAssetLibrary
+    AT = unreal.AssetToolsHelpers.get_asset_tools()
+    mat = unreal.load_asset(MAT_DIR + 'M_FR_Facade')
+    if MEL.get_material_property_input_node(mat, unreal.MaterialProperty.MP_PIXEL_DEPTH_OFFSET) is None:
+        sw = MEL.create_material_expression(mat, unreal.MaterialExpressionStaticSwitchParameter, -400, 900)
+        sw.set_editor_property('parameter_name', 'Recessed')
+        sw.set_editor_property('default_value', False)
+        depth = MEL.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -700, 850)
+        depth.set_editor_property('parameter_name', 'RecessDepth')
+        depth.set_editor_property('default_value', FACADE_RECESS_CM)
+        zero = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant, -700, 950)
+        MEL.connect_material_expressions(depth, '', sw, 'True')
+        MEL.connect_material_expressions(zero, '', sw, 'False')
+        MEL.connect_material_property(sw, '', unreal.MaterialProperty.MP_PIXEL_DEPTH_OFFSET)
+        MEL.recompile_material(mat)
+        EAL.save_asset(MAT_DIR + 'M_FR_Facade', False)
+    done = []
+    # only the facade / level pairs the course actually uses
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    levels = _recessed_buildings(True)
+    needed = set()
+    for a in sub.get_all_level_actors():
+        if isinstance(a, unreal.FRBuilding) and a.get_actor_label() in levels:
+            rname = course_material_for(a)
+            if '_Recessed' in rname:
+                needed.add(rname)
+    for rname in sorted(needed):
+        name, level = rname.rsplit('_Recessed', 1)
+        level = int(level)
+        path = MAT_DIR + rname
+        mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else AT.create_asset(
+            rname, MAT_DIR.rstrip('/'), unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        MEL.set_material_instance_parent(mi, unreal.load_asset(MAT_DIR + name))
+        MEL.set_material_instance_static_switch_parameter_value(mi, 'Recessed', True)
+        MEL.set_material_instance_scalar_parameter_value(mi, 'RecessDepth', FACADE_RECESS_CM * level)
+        MEL.update_material_instance(mi)
+        EAL.save_asset(path, False)
+        done.append(rname)
+    return done
+
+
 def course_material_for(actor):
     """MI_FR_* name for a course building or rooftop prop, or None to leave it grey."""
     label = actor.get_actor_label()
@@ -1563,7 +1697,11 @@ def course_material_for(actor):
         if label.startswith(key):
             return name
     if isinstance(actor, unreal.FRBuilding):
-        return _mat_pick(MAT_BY_CONCEPT.get(actor.get_editor_property('concept'), ['MI_FR_Concrete']), label)
+        name = _mat_pick(MAT_BY_CONCEPT.get(actor.get_editor_property('concept'), ['MI_FR_Concrete']), label)
+        level = _recessed_buildings().get(label, 0)
+        if level and name.startswith('MI_FR_Facade_'):
+            name += '_Recessed%d' % level
+        return name
     ptype = actor.get_editor_property('prop_type')
     if ptype in MAT_METAL_TYPES:
         return 'MI_FR_PaintedMetal'
@@ -1617,6 +1755,8 @@ _DK = '/Game/Deko_MatrixDemo/City/Meshes/'
 _WOOD, _METAL = MAT_DIR + 'MI_FR_WoodTank.MI_FR_WoodTank', MAT_DIR + 'MI_FR_PaintedMetal.MI_FR_PaintedMetal'
 _GLASS, _BRICK = MAT_DIR + 'MI_FR_Glass.MI_FR_Glass', MAT_DIR + 'MI_FR_BrickRed.MI_FR_BrickRed'
 _CUBE = '/Engine/BasicShapes/Cube.Cube'
+_PRISM = '/Game/FreeRunner/Meshes/SM_FR_Prism.SM_FR_Prism'             # build_shape_meshes()
+_FLANGE = '/Game/FreeRunner/Meshes/SM_FR_DuctFlange.SM_FR_DuctFlange'
 _GRANITE, _YELLOW = MAT_DIR + 'MI_FR_Granite.MI_FR_Granite', MAT_DIR + 'MI_FR_CraneYellow.MI_FR_CraneYellow'
 _ADS = ['/Game/Deko_MatrixDemo/City/Materials/MI_StandingSignAd_%s.MI_StandingSignAd_%s' % (n, n) for n in ('A02', 'A03', 'B02', 'B03')]
 
@@ -1679,7 +1819,12 @@ VIS_TABLE = {
                      [_vp(_C1 + 'SM_CinderStack_01a.SM_CinderStack_01a')],
                      [_vp(_C1 + 'SM_ConcreteBag_03a.SM_ConcreteBag_03a')],
                      [_vp(_DK + 'SM_LumberStack_A01_N1.SM_LumberStack_A01_N1', yaw=90)]],
-    'ScaffoldTier': [[_vp(_DK + 'SM_Scaffolding_%s01_N1.SM_Scaffolding_%s01_N1' % (c, c))] for c in 'ABC'],
+    # 2026-12-02 (feedback: the 6m Deko scaffold towers squashed into a 2m tier looked doubled and broken): a scaffold
+    # tier is four galvanized tubes, a thin steel frame and a board deck on top; a 2-tier scaffold stacks two of them
+    'ScaffoldTier': [[_vp(_CYL, (x, y, 0), (x + 0.02, y + 0.03, 0.94), mat=_mi('MI_FR_Galvanized'))
+                      for x, y in ((0.01, 0.01), (0.97, 0.01), (0.01, 0.96), (0.97, 0.96))]
+                     + [_vp(_CUBE, (0, 0, 0.91), (1, 1, 0.94), mat=_mi('MI_FR_Galvanized')),
+                        _vp(_DK + 'SM_LumberBoard_B02_N1.SM_LumberBoard_B02_N1', (0, 0, 0.94), (1, 1, 1), tile=True)]],
     'PlywoodWall': [[_vp(_DK + 'SM_PlywoodBoards_A01_N1.SM_PlywoodBoards_A01_N1', tile=True)],
                     [_vp(_DK + 'SM_PlywoodBoards_B01_N1.SM_PlywoodBoards_B01_N1', tile=True)]],
     'VentPipe': [[_vp(_CYL, mat=_METAL)]],
@@ -1689,10 +1834,15 @@ VIS_TABLE = {
     'TankBody': [[_vp(_CYL, mat=_WOOD)]],
     'TankRoof': [[_vp(_CONE, mat=_WOOD)]],
     # 2026-12-02 (map art step 3): round ducts, fan stacks, flues, glass skylights
-    'DuctTube': [[_vp(_CYL, pitch=90, mat=_METAL)]],                     # duct_run part 3 (7m along X)
-    # Duct prop 400x80x200: supports 30 wide at both ends up to 140, duct 140..200
-    'Duct': [[_vp(_CUBE, (0, 0.1, 0), (0.075, 0.9, 0.7), mat=_METAL), _vp(_CUBE, (0.925, 0.1, 0), (1, 0.9, 0.7), mat=_METAL),
-              _vp(_CYL, (0, 0.125, 0.7), (1, 0.875, 1), pitch=90, mat=_METAL)]],
+    # 2026-12-02 (feedback: a 1m round grey tube read as a log, not a duct): rectangular galvanized sheet duct with
+    # flange joints every metre (SM_FR_DuctFlange tiled along X)
+    'DuctTube': [[_vp(_CUBE, (0, 0.04, 0.05), (1, 0.96, 0.95), mat=_mi('MI_FR_Galvanized')),   # duct_run part 3 (7m along X)
+                  _vp(_FLANGE, tile=True, mat=_mi('MI_FR_PaintedMetal'))]],
+    # Duct prop 400x80x200: supports 30 wide at both ends up to 140, duct 140..200; supports are a post and a cross bar
+    'Duct': [[_vp(_CUBE, (0, 0.06, 0.72), (1, 0.94, 0.98), mat=_mi('MI_FR_Galvanized')),
+              _vp(_FLANGE, (0, 0.03, 0.7), (1, 0.97, 1), tile=True, mat=_mi('MI_FR_PaintedMetal'))]
+             + [_vp(_CUBE, (x0, 0.45, 0), (x0 + 0.02, 0.55, 0.7), mat=_mi('MI_FR_DarkMetal')) for x0 in (0.03, 0.95)]
+             + [_vp(_CUBE, (x0, 0.08, 0.66), (x1, 0.92, 0.7), mat=_mi('MI_FR_DarkMetal')) for x0, x1 in ((0, 0.075), (0.925, 1))]],
     'FanStack': [[_vp(_CYL, mat=_METAL)]],
     'Flue': [[_vp(_CYL, mat=_BRICK)]],
     'Skylight': [[_vp(_CUBE, (0, 0, 0), (1, 1, 0.5), mat=_METAL), _vp(_CUBE, (0.06, 0.06, 0.5), (0.94, 0.94, 1), mat=_GLASS)]],
@@ -1736,10 +1886,16 @@ VIS_TABLE = {
                     + [_vp(_CUBE, (0, 0, z), (1, 1, z + 0.12), mat=_mi('MI_FR_DarkMetal')) for z in (0.15, 0.4, 0.65)]
                     + [_vp(_CUBE, (0, 0, 0.94), (1, 1, 1), mat=_mi('MI_FR_Galvanized'))]],
     # duct stand (30 x 80 x 140): two legs, mid brace, top bar
-    'DuctStand': [[_vp(_CUBE, (0.2, 0, 0), (0.8, 0.12, 1), mat=_mi('MI_FR_Galvanized')),
-                   _vp(_CUBE, (0.2, 0.88, 0), (0.8, 1, 1), mat=_mi('MI_FR_Galvanized')),
-                   _vp(_CUBE, (0.3, 0, 0.45), (0.7, 1, 0.52), mat=_mi('MI_FR_Galvanized')),
-                   _vp(_CUBE, (0, 0, 0.9), (1, 1, 1), mat=_mi('MI_FR_Galvanized'))]],
+    'DuctStand': [[_vp(_CUBE, (0.35, 0, 0), (0.65, 0.08, 1), mat=_mi('MI_FR_DarkMetal')),
+                   _vp(_CUBE, (0.35, 0.92, 0), (0.65, 1, 1), mat=_mi('MI_FR_DarkMetal')),
+                   _vp(_CUBE, (0.4, 0, 0.48), (0.6, 1, 0.52), mat=_mi('MI_FR_DarkMetal')),
+                   _vp(_CUBE, (0.25, 0, 0.94), (0.75, 1, 1), mat=_mi('MI_FR_DarkMetal'))]],
+    # gabled glass roofs (feedback: the stepped boxes read as black stairs). The lower step part becomes one glass prism
+    # reaching the ridge height (ratios outside 0..1 reach over the curb / body), the upper step part becomes the ridge bar.
+    'GableGlass': [[_vp(_PRISM, (0, -0.214, 0), (1, 1.214, 1.714), mat=_GLASS)]],       # skylight_gable part 1
+    'GableRidge': [[_vp(_CUBE, (0, 0.433, 0.88), (1, 0.567, 1.08), mat=_mi('MI_FR_DarkMetal'))]],   # skylight_gable part 2
+    'GreenhouseRoof': [[_vp(_PRISM, (0, -0.333, 0), (1, 1.333, 1.75), mat=_GLASS)]],    # greenhouse part 1
+    'GreenhouseRidge': [[_vp(_CUBE, (0, 0.45, 0.867), (1, 0.55, 1.067), mat=_mi('MI_FR_DarkMetal'))]],   # greenhouse part 2
     # greenhouse body (4 x 3 x 2.2): glass, dark metal sill and corner posts
     'GreenhouseBody': [[_vp(_CUBE, (0.01, 0.01, 0.08), (0.99, 0.99, 1), mat=_GLASS),
                         _vp(_CUBE, (0, 0, 0), (1, 1, 0.08), mat=_mi('MI_FR_DarkMetal'))]
@@ -1771,7 +1927,9 @@ VIS_BY_LABEL = [('_bulkhead_tank2', 'TankBody'), ('_bulkhead_tank3', 'TankRoof')
                 ('_bulkhead_tank0', 'StairhouseBody'), ('_bulkhead_tank1', 'DoorPanel'), ('_machine_room0', 'MachineRoomBody'),
                 ('_machine_room1', 'Louvre'), ('_chimney_breast0', 'ChimneyBody'), ('_cooling_tower0', 'CoolingBody'),
                 ('_duct_run0', 'DuctStand'), ('_duct_run1', 'DuctStand'), ('_duct_run2', 'DuctStand'),
-                ('_greenhouse0', 'GreenhouseBody'), ('_roof_deck0', 'Plank')]
+                ('_greenhouse0', 'GreenhouseBody'), ('_roof_deck0', 'Plank'),
+                ('_skylight_gable1', 'GableGlass'), ('_skylight_gable2', 'GableRidge'),
+                ('_greenhouse1', 'GreenhouseRoof'), ('_greenhouse2', 'GreenhouseRidge')]
 
 
 def _device_visual_key(actor, label):
@@ -1786,6 +1944,49 @@ def _device_visual_key(actor, label):
     if label.endswith(('_gantry_Sign', '_wallrun', '_WallRun')):
         return 'SignAdY'     # wall-run walls are billboards (30cm thick along X) so the target reads from afar
     return {'D3_Beam': 'IBeamX', 'D3_Skybridge': 'Skybridge', 'D3_Crane_Cab': 'CraneCab'}.get(label)
+
+
+# 2026-12-02 (art feedback): two helper meshes made with GeometryScripting (plugin enabled in the .uproject), 100cm units:
+#   SM_FR_Prism       triangle 100 wide (Y 0..100) x 100 high (Z, apex at Y 50) extruded 100 along X: gabled glass roofs
+#   SM_FR_DuctFlange  two 3cm bands at X 0..3 and 97..100 (Y, Z 0..100): tiled along a duct, the pairs read as joints
+MESH_DIR = '/Game/FreeRunner/Meshes/'
+
+
+def build_shape_meshes():
+    """Create (or refresh) SM_FR_Prism and SM_FR_DuctFlange."""
+    EAL = unreal.EditorAssetLibrary
+    P = unreal.GeometryScript_Primitives
+    opts = unreal.GeometryScriptPrimitiveOptions()
+    made = []
+
+    def write(name, build):
+        path = MESH_DIR + name
+        if not EAL.does_asset_exist(path):
+            EAL.duplicate_asset('/Engine/BasicShapes/Cube', path)
+        sm = unreal.load_asset(path)
+        mesh = unreal.DynamicMesh()
+        build(mesh)
+        unreal.GeometryScript_Normals.compute_split_normals(mesh, unreal.GeometryScriptSplitNormalsOptions(),
+                                                                unreal.GeometryScriptCalculateNormalsOptions())
+        unreal.GeometryScript_AssetUtils.copy_mesh_to_static_mesh(mesh, sm, unreal.GeometryScriptCopyMeshToAssetOptions(),
+                                                                  unreal.GeometryScriptMeshWriteLOD())
+        EAL.save_asset(path, False)
+        b = sm.get_bounding_box()
+        made.append((name, [round(v) for v in (b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z)]))
+
+    def prism(mesh):
+        # triangle in local XY (counter-clockwise), extruded along local Z; roll -90 + yaw 90 maps local (x, y, z) -> (Y, Z, X)
+        tri = [unreal.Vector2D(0, 0), unreal.Vector2D(100, 0), unreal.Vector2D(50, 100)]
+        xf = unreal.Transform(rotation=unreal.Rotator(roll=-90, pitch=0, yaw=90))
+        P.append_simple_extrude_polygon(mesh, opts, xf, tri, 100.0, 0, True)
+
+    def flange(mesh):
+        for x in (1.5, 98.5):
+            P.append_box(mesh, opts, unreal.Transform(location=unreal.Vector(x, 50, 0)), 3.0, 100.0, 100.0)
+
+    write('SM_FR_Prism', prism)
+    write('SM_FR_DuctFlange', flange)
+    return made
 
 
 def build_prop_visual_set():
