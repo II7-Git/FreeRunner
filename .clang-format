@@ -1,0 +1,76 @@
+---
+# FreeRunner C++ 포맷 (Epic 코딩 표준 기반). 실행: Tools/Lint/FormatCode.bat
+# VS 2026 내장 clang-format 22 기준으로 맞췄다. 바꾸면 전체 소스에 다시 돌려 차이를 확인한다.
+Language: Cpp
+BasedOnStyle: Microsoft
+
+# 들여쓰기 및 줄 길이 (에픽 표준: 탭, 너비 4). 줄바꿈된 이어지는 줄의 앞 공백도 탭으로 채운다 (탭·공백 섞임 방지).
+UseTab: ForContinuationAndIndentation
+IndentWidth: 4
+TabWidth: 4
+ColumnLimit: 120
+
+# 중괄호 스타일 (Allman: 여는 중괄호를 다음 줄에 배치)
+BreakBeforeBraces: Allman
+AllowShortFunctionsOnASingleLine: InlineOnly
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+
+# 포인터 및 참조 정렬 (에픽 표준: 타입 쪽에 붙임 - AActor* MyActor)
+PointerAlignment: Left
+ReferenceAlignment: Left
+
+# 클래스/구조체 접근 지정자 및 생성자 초기화 리스트
+AccessModifierOffset: -4
+BreakConstructorInitializers: BeforeColon
+PackConstructorInitializers: NextLine
+ConstructorInitializerIndentWidth: 4
+
+# 줄바꿈된 인자는 여는 괄호에 맞추지 않고 한 단계만 들여 쓴다. 함수 인자 안의 람다(CreateWeakLambda 등) 본문은
+# 바깥 문장 기준으로 들여 써서 오른쪽 끝으로 밀리지 않게 한다.
+AlignAfterOpenBracket: DontAlign
+AlignOperands: DontAlign
+LambdaBodyIndentation: OuterScope
+
+# 네임스페이스 안은 한 단계 들여 쓰고 (지금 코드 스타일), 닫는 괄호 뒤 주석은 자동으로 달지 않는다.
+NamespaceIndentation: All
+FixNamespaceComments: false
+
+# 한글 주석은 줄 길이를 넘어도 다시 줄바꿈하지 않는다 (/** */ 한 줄 주석의 */가 혼자 떨어지는 문제).
+ReflowComments: false
+
+# 언리얼 필수: 헤더 자동 정렬 끄기 (.generated.h가 항상 마지막에 와야 함)
+SortIncludes: Never
+
+# 언리얼 리플렉션·선언 매크로가 포맷팅을 깨뜨리지 않도록 문장으로 취급
+StatementMacros:
+  - UCLASS
+  - USTRUCT
+  - UENUM
+  - UINTERFACE
+  - UPROPERTY
+  - UFUNCTION
+  - GENERATED_BODY
+  - GENERATED_UCLASS_BODY
+  - GENERATED_USTRUCT_BODY
+  - UE_LOG
+  - DECLARE_LOG_CATEGORY_EXTERN
+  - DEFINE_LOG_CATEGORY
+  - DECLARE_DELEGATE
+  - DECLARE_DELEGATE_OneParam
+  - DECLARE_DELEGATE_TwoParams
+  - DECLARE_DELEGATE_ThreeParams
+  - DECLARE_MULTICAST_DELEGATE
+  - DECLARE_MULTICAST_DELEGATE_OneParam
+  - DECLARE_MULTICAST_DELEGATE_TwoParams
+  - DECLARE_MULTICAST_DELEGATE_ThreeParams
+  - DECLARE_DYNAMIC_DELEGATE
+  - DECLARE_DYNAMIC_DELEGATE_OneParam
+  - DECLARE_DYNAMIC_DELEGATE_TwoParams
+  - DECLARE_DYNAMIC_MULTICAST_DELEGATE
+  - DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam
+  - DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams
+  - DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams
+  - UE_DECLARE_GAMEPLAY_TAG_EXTERN
+  - UE_DEFINE_GAMEPLAY_TAG

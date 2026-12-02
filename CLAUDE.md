@@ -59,7 +59,7 @@
 ## 3. 버전 관리 규칙 (Source + 자체 에셋 LFS)
 GASP 샘플 원본(약 5.5GB)은 Git에 올리지 않고, **소스 코드와 이 프로젝트에서 만든 에셋(`Content/FreeRunner/`)만** 추적한다. 에이전트는 다음 사항을 반드시 준수한다.
 
-- **추적 대상:** `Source/`, `Config/`, `.uproject`, `.gitignore`, `.gitattributes`, `.mcp.json`, `.vsconfig`, `ValidateBuild.bat`, `CLAUDE.md`, `README.md`, `Docs/`(기획 문서), `Tools/`(빌드 스크립트, MCP 브리지 등 개발 도구), **`Content/FreeRunner/`(Git LFS)**
+- **추적 대상:** `Source/`, `Config/`, `.uproject`, `.gitignore`, `.gitattributes`, `.clang-format`, `.mcp.json`, `.vsconfig`, `ValidateBuild.bat`, `CLAUDE.md`, `README.md`, `Docs/`(기획 문서), `Tools/`(빌드 스크립트, MCP 브리지 등 개발 도구), **`Content/FreeRunner/`(Git LFS)**
 - **에셋 추적 범위:** `Content/` 중 `Content/FreeRunner/`만 추적하며, `.uasset`/`.umap`과 바이너리 원본은 `.gitattributes`에 따라 Git LFS로 저장된다. 그 밖의 `Content/` 폴더(GASP 샘플)는 절대 스테이징하지 않는다.
   - GitHub LFS 무료 한도는 저장 10GB·전송 월 10GB이고, 에셋을 고쳐 커밋할 때마다 파일 전체가 새로 저장된다. 큰 에셋(수십 MB 이상)을 처음 추가하거나 자주 다시 커밋할 때는 미리 사용자에게 알린다.
   - 외부에서 받은 원본(FBX, 텍스처 원본 등)은 `Import/`에 두며 Git으로 추적하지 않는다.
@@ -177,6 +177,7 @@ UE 5.9의 최신 기능을 적극 활용하고, 실행 성능(CPU/메모리)을 
 ## 7. 주석 및 로그 규칙
 - **주석은 한글로 작성한다.** 헤더의 공개 API(클래스, `UFUNCTION`, `UPROPERTY`)에는 `/** */` 형식의 설명 주석을 단다. (에디터 툴팁으로 표시됨) 코드를 그대로 읽어 주는 주석은 쓰지 않고 "왜"를 설명한다.
 - **소스 파일 인코딩:** 한글 주석이 들어간 `.h/.cpp`는 **UTF-8(BOM 포함)**으로 저장한다. 한국어 Windows(CP949)의 MSVC에서 BOM 없는 UTF-8 한글 주석은 C4819 경고나 줄 깨짐에 따른 컴파일 에러를 일으킬 수 있다.
+- **코드 포맷 (2026-12-02):** C++ 포맷은 루트 `.clang-format`(Epic 스타일: 탭, Allman, 120열, 네임스페이스 안 들여쓰기, 한글 주석 줄바꿈 안 함)을 따른다. `.h/.cpp`를 고쳤으면 커밋 전에 `Tools\Lint\FormatCode.bat <고친 파일...>`로 포맷하고(인자 없으면 `Source/` 전체), `--check`로 확인한다(0 = 모두 맞음, 1 = 안 맞는 파일 있음, 2 = clang-format 없음). clang-format은 VS 구성 요소 "C++ Clang tools"(`.vsconfig`)에 들어 있다. 포맷은 공백만 바꾸므로 BOM·줄 끝은 유지된다. 설정을 바꾸면 전체를 다시 포맷해 기능 변경과 섞지 않고 `Chore:` 커밋으로 따로 올린다. clang-tidy는 MSVC 컴파일 DB와 호환되지 않아(UBT `GenerateClangDatabase`는 별도 Clang 설치 필요, MSVC 옵션 DB는 clang-tidy가 읽지 못함) 도입을 미뤘다.
 - **`.bat` 파일:** CRLF 줄바꿈, 메시지는 영어로 쓴다. (cmd.exe가 콘솔 코드 페이지로 읽어 비ASCII 문자가 깨질 수 있다)
 - **전용 로그 카테고리:** 게임플레이 로그에는 `LogTemp`를 쓰지 않고 다음 카테고리를 쓴다. 정의 위치는 `Core/FRLogChannels.h/.cpp`
   - `LogFR` : 일반 / 게임 흐름
