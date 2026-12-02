@@ -81,10 +81,11 @@ namespace FRRooftopProp
 			Box(FVector(800.f, 20.f, 350.f));
 			break;
 		case EFRRooftopPropType::Duct:
-			// 받침 두 개 위에 덕트. 아래 틈 140cm로 슬라이딩해서 지나간다.
+			// 받침 두 개 위에 덕트. 아래 틈 140cm로 슬라이딩해서 지나가고, 옆면 앞에서 점프하면 샘플 높은 오르기로
+			// 윗면(200cm)에 올라선다 (2026-12-02, 덕트 줄과 같은 규칙: 몸통 Traversable + 벽 동작 허용).
 			Out.Add({FVector(0.f, 0.f, 0.f), FVector(30.f, 80.f, 140.f), false, false});
 			Out.Add({FVector(370.f, 0.f, 0.f), FVector(30.f, 80.f, 140.f), false, false});
-			Out.Add({FVector(0.f, 0.f, 140.f), FVector(400.f, 80.f, 60.f), false, false});
+			Out.Add({FVector(0.f, 0.f, 140.f), FVector(400.f, 80.f, 60.f), true, true});
 			break;
 		case EFRRooftopPropType::WaterTank:
 			// 다리 네 개 위에 탱크. 다리 사이 140cm로 슬라이딩해서 지나간다.
