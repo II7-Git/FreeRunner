@@ -89,10 +89,12 @@ namespace FRRooftopProp
 			break;
 		case EFRRooftopPropType::WaterTank:
 			// 다리 네 개 위에 탱크. 다리 사이 140cm로 슬라이딩해서 지나간다.
-			Out.Add({FVector(0.f, 0.f, 0.f), FVector(30.f, 30.f, 140.f), false, false});
-			Out.Add({FVector(270.f, 0.f, 0.f), FVector(30.f, 30.f, 140.f), false, false});
-			Out.Add({FVector(0.f, 270.f, 0.f), FVector(30.f, 30.f, 140.f), false, false});
-			Out.Add({FVector(270.f, 270.f, 0.f), FVector(30.f, 30.f, 140.f), false, false});
+			// 탱크 겉모습은 이 300cm 상자에 내접하는 원통이라, 다리를 모서리에 두면 탱크 밖 허공에 선다(2026-12-02 피드백).
+			// 다리 중심을 탱크 중심에서 45도 방향 약 100cm(반지름 150의 2/3)에 둔다.
+			Out.Add({FVector(64.f, 64.f, 0.f), FVector(30.f, 30.f, 140.f), false, false});
+			Out.Add({FVector(206.f, 64.f, 0.f), FVector(30.f, 30.f, 140.f), false, false});
+			Out.Add({FVector(64.f, 206.f, 0.f), FVector(30.f, 30.f, 140.f), false, false});
+			Out.Add({FVector(206.f, 206.f, 0.f), FVector(30.f, 30.f, 140.f), false, false});
 			Out.Add({FVector(0.f, 0.f, 140.f), FVector(300.f, 300.f, 400.f), true, true});
 			break;
 		case EFRRooftopPropType::BillboardFrame:
