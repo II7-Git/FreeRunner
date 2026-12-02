@@ -28,7 +28,6 @@ import unreal
 
 LEVEL = '/Game/FreeRunner/Maps/L_FR_Course01'
 GAME_MODE = '/Game/FreeRunner/Blueprints/GM_FR.GM_FR_C'
-LEVEL_VISUALS = '/Game/Levels/LevelPrototyping/LevelVisuals.LevelVisuals_C'
 BODY_BLOCK = '/Game/Levels/LevelPrototyping/LevelBlock.LevelBlock_C'
 
 T = unreal.FRRooftopPropType
@@ -730,28 +729,13 @@ def clear_folder(prefix):
             sub.destroy_actor(a)
 
 
-def tune_visuals(lv=None):
-    # The sample fog (density 0.2, no height falloff) hides buildings a few hundred metres away, which breaks the
-    # "goal tower visible from the start" rule. Thin it out and let it fall off with height.
-    if lv is None:
-        lv = [a for a in unreal.EditorLevelLibrary.get_all_level_actors() if a.get_actor_label() == 'LevelVisuals'][0]
-    for fog in lv.get_components_by_class(unreal.ExponentialHeightFogComponent):
-        fog.set_editor_property('fog_density', 0.02)
-        fog.set_editor_property('fog_height_falloff', 0.05)
-        fog.set_editor_property('start_distance', 3000.0)
-
-
 def build_base():
     clear_folder('Course01/Base')
     world = unreal.EditorLevelLibrary.get_editor_world()
     ws = world.get_world_settings()
     ws.set_editor_property('default_game_mode', unreal.load_class(None, GAME_MODE))
     ws.set_editor_property('kill_z', -1000.0)
-    lv = _spawn(unreal.load_class(None, LEVEL_VISUALS), (0, 0, 0)); lv.set_actor_label('LevelVisuals'); lv.set_folder_path('Course01/Base')
-    for sky in lv.get_components_by_class(unreal.SkyLightComponent):
-        sky.set_editor_property('lower_hemisphere_is_black', False)
-        sky.set_editor_property('intensity', 3.0)
-    tune_visuals(lv)
+    build_lighting()   # own sun / sky / fog rig (2026-12-02), replaces the sample LevelVisuals
     (wx0, wx1), (wy0, wy1) = WORLD_X, WORLD_Y
     floor = _spawn(unreal.load_class(None, BODY_BLOCK), (wx0 * M, wy0 * M, -100))
     floor.set_actor_scale3d(unreal.Vector(wx1 - wx0, wy1 - wy0, 1)); floor.set_actor_label('Street_Floor'); floor.set_folder_path('Course01/Base')
@@ -1876,3 +1860,70 @@ def build_street():
     for i, (x0, x1, y0, y1) in enumerate(rects):
         _slab('Sidewalk_%03d' % i, x0, x1, y0, y1, 0.0, STREET_CURB, walk)
     return len(rects)
+
+
+# =================================================================================================
+# Lighting (2026-12-02: map art step 6, clear late afternoon)
+# =================================================================================================
+# The sample LevelVisuals (its construction script resets its own fog / sky light values, cube-map sky light, manual
+# exposure) left shadows black and washed the high-rise district out. build_lighting() replaces it with an own rig in
+# Course01/Lighting: sun from the south-west (behind and left of the runner, who heads east), sky atmosphere, a real-time
+# capture sky light, height fog that thins with height, and an unbound post-process volume (auto exposure in EV100
+# because r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange is on).
+LIGHT_FOLDER = 'Course01/Lighting'
+LIGHT = dict(
+    sun_pitch=-35.0, sun_yaw=35.0,      # light travels toward north-east = sun stands in the south-west, 35 deg high
+    sun_lux=10.0, sun_temp=5200.0,      # warm late-afternoon light
+    sky_intensity=1.0, sky_luminance=2.0,   # sky atmosphere x2: with a 10 lux sun the default sky read as dusk
+    fog_density=0.012, fog_falloff=0.03, fog_start=4000.0,
+    ev_min=0.5, ev_max=2.0, ev_bias=0.0,    # EV100; the 10 lux sun puts sunlit roofs around EV 1 (8~13 was night-dark)
+)
+
+
+def build_lighting(remove_sample=True):
+    """Own sun / sky / fog / post-process rig (folder Course01/Lighting, rebuilt from scratch)."""
+    clear_folder(LIGHT_FOLDER)
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if remove_sample:
+        for a in list(sub.get_all_level_actors()):
+            if a.get_actor_label() == 'LevelVisuals':
+                sub.destroy_actor(a)
+    L = LIGHT
+    sun = _spawn(unreal.DirectionalLight, (0, 0, 50000))
+    sun.set_actor_rotation(unreal.Rotator(roll=0, pitch=L['sun_pitch'], yaw=L['sun_yaw']), False)
+    sc = sun.get_component_by_class(unreal.DirectionalLightComponent)
+    sc.set_editor_property('intensity', L['sun_lux'])
+    sc.set_editor_property('use_temperature', True)
+    sc.set_editor_property('temperature', L['sun_temp'])
+    sc.set_editor_property('atmosphere_sun_light', True)
+    sc.set_editor_property('mobility', unreal.ComponentMobility.MOVABLE)
+    sun.set_actor_label('Sun')
+    atm = _spawn(unreal.SkyAtmosphere, (0, 0, 0)); atm.set_actor_label('SkyAtmosphere')
+    lum = L['sky_luminance']
+    atm.get_component_by_class(unreal.SkyAtmosphereComponent).set_editor_property('sky_luminance_factor', unreal.LinearColor(lum, lum, lum, 1))
+    sky = _spawn(unreal.SkyLight, (0, 0, 50000))
+    kc = sky.get_component_by_class(unreal.SkyLightComponent)
+    kc.set_editor_property('mobility', unreal.ComponentMobility.MOVABLE)
+    kc.set_editor_property('real_time_capture', True)
+    kc.set_editor_property('intensity', L['sky_intensity'])
+    kc.set_editor_property('lower_hemisphere_is_black', False)
+    sky.set_actor_label('SkyLight')
+    fog = _spawn(unreal.ExponentialHeightFog, (0, 0, 0))
+    fc = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
+    fc.set_editor_property('fog_density', L['fog_density'])
+    fc.set_editor_property('fog_height_falloff', L['fog_falloff'])
+    fc.set_editor_property('start_distance', L['fog_start'])
+    fog.set_actor_label('HeightFog')
+    ppv = _spawn(unreal.PostProcessVolume, (0, 0, 0))
+    ppv.set_editor_property('unbound', True)
+    s = ppv.get_editor_property('settings')
+    for k, v in (('auto_exposure_method', unreal.AutoExposureMethod.AEM_HISTOGRAM),
+                 ('auto_exposure_min_brightness', L['ev_min']), ('auto_exposure_max_brightness', L['ev_max']),
+                 ('auto_exposure_bias', L['ev_bias'])):
+        s.set_editor_property('override_' + k, True)
+        s.set_editor_property(k, v)
+    ppv.set_editor_property('settings', s)
+    ppv.set_actor_label('PostProcess')
+    for a in (sun, atm, sky, fog, ppv):
+        a.set_folder_path(LIGHT_FOLDER)
+    return [a.get_actor_label() for a in (sun, atm, sky, fog, ppv)]
