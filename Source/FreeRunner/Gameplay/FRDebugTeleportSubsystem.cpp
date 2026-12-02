@@ -32,9 +32,7 @@ void UFRDebugTeleportSubsystem::RegisterPoint(AFRDebugTeleportPoint* Point)
 void UFRDebugTeleportSubsystem::UnregisterPoint(AFRDebugTeleportPoint* Point)
 {
 	Points.RemoveAll([Point](const TWeakObjectPtr<AFRDebugTeleportPoint>& Entry)
-	{
-		return !Entry.IsValid() || Entry.Get() == Point;
-	});
+	{ return !Entry.IsValid() || Entry.Get() == Point; });
 }
 
 AFRDebugTeleportPoint* UFRDebugTeleportSubsystem::FindPoint(int32 SlotIndex) const
@@ -74,7 +72,8 @@ bool UFRDebugTeleportSubsystem::TeleportToSlot(APlayerController* Controller, in
 	else
 	{
 		// FreeRunner 캐릭터가 아닌 폰(샘플 캐릭터 등)은 위치만 옮긴다.
-		Pawn->TeleportTo(Point->GetActorLocation() + FVector(0.f, 0.f, FRDebugTeleport::FallbackHeight), Rotation, false, true);
+		Pawn->TeleportTo(
+			Point->GetActorLocation() + FVector(0.f, 0.f, FRDebugTeleport::FallbackHeight), Rotation, false, true);
 		Controller->SetControlRotation(Rotation);
 	}
 

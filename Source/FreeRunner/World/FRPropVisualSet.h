@@ -14,9 +14,9 @@ UENUM(BlueprintType)
 enum class EFRPropVisualFit : uint8
 {
 	/** 상자 크기에 축마다 늘리거나 줄인다. */
-	Stretch		UMETA(DisplayName = "Stretch"),
+	Stretch UMETA(DisplayName = "Stretch"),
 	/** 비율을 유지한 채 상자 안에 들어가는 가장 큰 크기 (바닥에 놓고 수평 가운데). */
-	Uniform		UMETA(DisplayName = "Uniform"),
+	Uniform UMETA(DisplayName = "Uniform"),
 };
 
 /** 겉모습 한 조각: 메시 하나를 오브젝트 상자의 일부 영역에 맞춰 놓는다. */

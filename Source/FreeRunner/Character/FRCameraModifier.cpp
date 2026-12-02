@@ -18,7 +18,8 @@ UFRMovementFeedbackComponent* UFRCameraModifier::GetFeedback()
 	return CachedFeedback.Get();
 }
 
-void UFRCameraModifier::ModifyCamera(float DeltaTime, FVector ViewLocation, FRotator ViewRotation, float FOV, FVector& NewViewLocation, FRotator& NewViewRotation, float& NewFOV)
+void UFRCameraModifier::ModifyCamera(float DeltaTime, FVector ViewLocation, FRotator ViewRotation, float FOV,
+	FVector& NewViewLocation, FRotator& NewViewRotation, float& NewFOV)
 {
 	Super::ModifyCamera(DeltaTime, ViewLocation, ViewRotation, FOV, NewViewLocation, NewViewRotation, NewFOV);
 
@@ -36,7 +37,8 @@ void UFRCameraModifier::ModifyCamera(float DeltaTime, FVector ViewLocation, FRot
 	NewViewLocation.Z -= Feedback->GetShakeDrop();
 }
 
-void UFRCameraModifier::ModifyPostProcess(float DeltaTime, float& PostProcessBlendWeight, FPostProcessSettings& PostProcessSettings)
+void UFRCameraModifier::ModifyPostProcess(
+	float DeltaTime, float& PostProcessBlendWeight, FPostProcessSettings& PostProcessSettings)
 {
 	Super::ModifyPostProcess(DeltaTime, PostProcessBlendWeight, PostProcessSettings);
 

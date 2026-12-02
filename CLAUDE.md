@@ -59,21 +59,29 @@
 ## 3. 버전 관리 규칙 (Source + 자체 에셋 LFS)
 GASP 샘플 원본(약 5.5GB)은 Git에 올리지 않고, **소스 코드와 이 프로젝트에서 만든 에셋(`Content/FreeRunner/`)만** 추적한다. 에이전트는 다음 사항을 반드시 준수한다.
 
-- **추적 대상:** `Source/`, `Config/`, `.uproject`, `.gitignore`, `.gitattributes`, `.mcp.json`, `.vsconfig`, `ValidateBuild.bat`, `CLAUDE.md`, `README.md`, `Docs/`(기획 문서), `Tools/`(빌드 스크립트, MCP 브리지 등 개발 도구), **`Content/FreeRunner/`(Git LFS)**
+- **추적 대상:** `Source/`, `Config/`, `.uproject`, `.gitignore`, `.gitattributes`, `.clang-format`, `.mcp.json`, `.vsconfig`, `ValidateBuild.bat`, `CLAUDE.md`, `README.md`, `Docs/`(기획 문서), `Tools/`(빌드 스크립트, MCP 브리지 등 개발 도구), **`Content/FreeRunner/`(Git LFS)**
 - **에셋 추적 범위:** `Content/` 중 `Content/FreeRunner/`만 추적하며, `.uasset`/`.umap`과 바이너리 원본은 `.gitattributes`에 따라 Git LFS로 저장된다. 그 밖의 `Content/` 폴더(GASP 샘플)는 절대 스테이징하지 않는다.
   - GitHub LFS 무료 한도는 저장 10GB·전송 월 10GB이고, 에셋을 고쳐 커밋할 때마다 파일 전체가 새로 저장된다. 큰 에셋(수십 MB 이상)을 처음 추가하거나 자주 다시 커밋할 때는 미리 사용자에게 알린다.
   - 외부에서 받은 원본(FBX, 텍스처 원본 등)은 `Import/`에 두며 Git으로 추적하지 않는다.
 - **빌드/임시 폴더 추적 금지:** `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/`, `.vs/`와 IDE가 생성하는 `*.sln`/`*.slnx`는 커밋하지 않는다.
 - **`git add -A` / `git add .` 금지:** 변경한 파일만 경로를 지정해 스테이징하고, 커밋 전에 `git status`로 의도하지 않은 파일이 없는지 확인한다.
-- **브랜치 구조 (Main-Dev):**
-  - `dev`: 모든 개발과 테스트를 진행하는 기본 작업 브랜치. 커밋은 항상 `dev`에 한다.
-  - `main`: 안정판. `dev`에서 빌드(`ValidateBuild.bat`)와 플레이 테스트가 끝나 문제가 없을 때만, **사용자 지시가 있으면** `dev`를 `--no-ff`로 병합한다. `main`에 직접 커밋하지 않는다.
-  - 기능별 feature 브랜치는 만들지 않는다. 대신 커밋 단위와 접두사로 기능을 구분한다.
-  - 작업 시작 전 `git branch --show-current`로 `dev`인지 확인한다.
+- **브랜치 구조 (feature → dev → main, PR 병합, 2026-12-02 결정):**
+  - `main`: 안정판. **사용자 지시가 있을 때만** `dev` → `main` PR을 만들어 병합한다. `main`에 직접 커밋·푸시하지 않는다.
+  - `dev`: 통합 브랜치. 직접 커밋하지 않고 feature 브랜치 PR로만 받는다. feature → `dev` 병합은 확인받지 않고 진행한다(사용자 위임).
+  - feature 브랜치: `dev`에서 따고, 하나의 기능·수정만 담는다. 이름은 커밋 접두사에 맞춘다: `feat/`, `fix/`, `refactor/`, `chore/`, `docs/` + 짧은 영어 설명(예: `feat/wall-run-tuning`).
+  - 작업 시작 전 `git branch --show-current`로 feature 브랜치인지 확인한다. `dev`·`main`이면 먼저 브랜치를 딴다(`git switch dev && git pull` → `git switch -c <이름>`).
+- **PR 절차 (`gh` CLI):**
+  1. feature 브랜치에서 원자적 커밋 → 빌드 검증(10장)·포맷(7장)·필요한 PIE 확인 → `git push -u origin <브랜치>`
+  2. `gh pr create --base dev` — 본문: 요약 / 바뀐 코드·에셋 / 확인한 것 / 확인 못 한 것. PR 화면에서 에셋(LFS) 내용은 보이지 않으므로 바뀐 에셋 경로와 확인 결과(빌드, PIE, 캡처)를 꼭 적는다.
+  3. `gh pr merge --merge --delete-branch` (병합 커밋 = 지금까지의 `--no-ff`와 같다) → `git switch dev && git pull`
+  4. `dev` → `main`도 같은 방식(`--base main`, 병합 커밋)이되 사용자 지시가 있을 때만. 브랜치는 지우지 않는다.
+- **에디터와 브랜치 전환:** 브랜치를 바꾸면 `.umap`/`.uasset`과 C++가 바뀐다. 에디터가 켜진 채 내용이 다른 브랜치로 바꾸면 파일 잠금으로 전환이 실패하거나 에디터가 옛 에셋을 다시 저장할 수 있으므로, **내용이 달라지는 전환 전에는 저장 후 에디터 종료를 요청**하고 전환 뒤 빌드한다. `dev`에서 새 브랜치를 따거나, 병합 직후 `dev`로 돌아와 `pull`하는 경우는 파일이 바뀌지 않아 에디터를 켜 둬도 된다.
+- **에셋 동시 작업 금지:** `.umap`/`.uasset`은 병합할 수 없다. 에셋을 고치는 브랜치는 한 번에 하나만 열어 둔다(맵은 `build_course01.py`로 다시 만들 수 있지만 수동 수정은 잃는다).
+- **브랜치 보호:** 비공개 저장소 무료 요금제라 GitHub 브랜치 보호를 쓸 수 없다(API 403, 2026-12-02 확인). 대신 로컬 훅 `Tools/Git/hooks/pre-push`가 `main`·`dev`로의 직접 푸시를 막는다(`git config core.hooksPath Tools/Git/hooks`, 클론마다 한 번 설정). 사용자 지시로 꼭 직접 푸시해야 하면 `FR_ALLOW_PROTECTED_PUSH=1`을 붙인다.
 - **원자적 커밋:** 한 번의 작업 단위에서는 하나의 기능이나 버그 수정만 커밋하고, 접두사로 종류를 반드시 명시한다. 커밋 메시지 본문은 한글로 작성해도 된다.
   - `Feat:` 새 기능 / `Fix:` 버그 수정 / `Refactor:` 동작 변화 없는 구조 개선 / `Chore:` 설정·빌드·도구 / `Docs:` 문서
   - 제목에 무엇을 했는지 구체적으로 쓴다. (예: `Feat: 벽 달리기 진입 판정 추가`)
-- **푸시, 강제 푸시(`--force`), 히스토리 재작성:** 사용자가 명시적으로 지시한 경우에만 수행한다.
+- **푸시:** feature 브랜치 푸시와 `dev`로의 PR 생성·병합은 위 절차대로 진행한다. `main` 병합, 강제 푸시(`--force`), 히스토리 재작성은 사용자가 명시적으로 지시한 경우에만 수행한다.
 
 ---
 
@@ -177,6 +185,7 @@ UE 5.9의 최신 기능을 적극 활용하고, 실행 성능(CPU/메모리)을 
 ## 7. 주석 및 로그 규칙
 - **주석은 한글로 작성한다.** 헤더의 공개 API(클래스, `UFUNCTION`, `UPROPERTY`)에는 `/** */` 형식의 설명 주석을 단다. (에디터 툴팁으로 표시됨) 코드를 그대로 읽어 주는 주석은 쓰지 않고 "왜"를 설명한다.
 - **소스 파일 인코딩:** 한글 주석이 들어간 `.h/.cpp`는 **UTF-8(BOM 포함)**으로 저장한다. 한국어 Windows(CP949)의 MSVC에서 BOM 없는 UTF-8 한글 주석은 C4819 경고나 줄 깨짐에 따른 컴파일 에러를 일으킬 수 있다.
+- **코드 포맷 (2026-12-02):** C++ 포맷은 루트 `.clang-format`(Epic 스타일: 탭, Allman, 120열, 네임스페이스 안 들여쓰기, 한글 주석 줄바꿈 안 함)을 따른다. `.h/.cpp`를 고쳤으면 커밋 전에 `Tools\Lint\FormatCode.bat <고친 파일...>`로 포맷하고(인자 없으면 `Source/` 전체), `--check`로 확인한다(0 = 모두 맞음, 1 = 안 맞는 파일 있음, 2 = clang-format 없음). clang-format은 VS 구성 요소 "C++ Clang tools"(`.vsconfig`)에 들어 있다. 포맷은 공백만 바꾸므로 BOM·줄 끝은 유지된다. 설정을 바꾸면 전체를 다시 포맷해 기능 변경과 섞지 않고 `Chore:` 커밋으로 따로 올린다. clang-tidy는 도입하지 않기로 했다(2026-12-02 사용자 결정): MSVC 컴파일 DB와 호환되지 않아(UBT `GenerateClangDatabase`는 별도 Clang 설치 필요, MSVC 옵션 DB는 clang-tidy가 읽지 못함) 설치·오탐 정리 비용에 비해 지금 코드 규모에서 얻는 게 적다.
 - **`.bat` 파일:** CRLF 줄바꿈, 메시지는 영어로 쓴다. (cmd.exe가 콘솔 코드 페이지로 읽어 비ASCII 문자가 깨질 수 있다)
 - **전용 로그 카테고리:** 게임플레이 로그에는 `LogTemp`를 쓰지 않고 다음 카테고리를 쓴다. 정의 위치는 `Core/FRLogChannels.h/.cpp`
   - `LogFR` : 일반 / 게임 흐름

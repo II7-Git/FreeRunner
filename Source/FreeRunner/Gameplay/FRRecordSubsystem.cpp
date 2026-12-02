@@ -18,7 +18,8 @@ void UFRRecordSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 	if (UGameplayStatics::DoesSaveGameExist(FRRecords::SlotName, FRRecords::UserIndex))
 	{
-		SaveData = Cast<UFRRecordSaveGame>(UGameplayStatics::LoadGameFromSlot(FRRecords::SlotName, FRRecords::UserIndex));
+		SaveData =
+			Cast<UFRRecordSaveGame>(UGameplayStatics::LoadGameFromSlot(FRRecords::SlotName, FRRecords::UserIndex));
 		if (!SaveData)
 		{
 			UE_LOG(LogFRGameplay, Warning, TEXT("기록 파일을 읽지 못해 새로 만듭니다."));

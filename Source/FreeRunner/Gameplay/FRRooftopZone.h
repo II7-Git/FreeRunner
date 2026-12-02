@@ -49,7 +49,8 @@ protected:
 
 private:
 	UFUNCTION()
-	void HandleAreaEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
+	void HandleAreaEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
 
 	/** 옥상 위 공간. 바닥 면이 옥상 높이에 오도록 놓는다. */
 	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Run")

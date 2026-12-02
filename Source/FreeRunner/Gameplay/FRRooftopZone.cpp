@@ -80,7 +80,8 @@ FTransform AFRRooftopZone::GetRespawnTransform() const
 	return FTransform(Yaw, RespawnPoint->GetComponentLocation());
 }
 
-void AFRRooftopZone::HandleAreaEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
+void AFRRooftopZone::HandleAreaEndOverlap(
+	UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
 {
 	if (RooftopRole != EFRRooftopRole::Start)
 	{

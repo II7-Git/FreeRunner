@@ -32,7 +32,8 @@ namespace FRRunnerCharacter
 }
 
 AFRRunnerCharacter::AFRRunnerCharacter(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer.SetDefaultSubobjectClass<UFRCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UFRCharacterMovementComponent>(
+		  ACharacter::CharacterMovementComponentName))
 {
 	// 샘플 BP가 Event Tick으로 이동·카메라를 갱신하므로 캐릭터 Tick은 엔진 기본값(켜짐)을 유지한다.
 
@@ -62,7 +63,8 @@ void AFRRunnerCharacter::BeginPlay()
 	FallPostProcess->BlendWeight = 0.f;
 
 	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
-	WallRunUpLedgeHandle = Movement->OnWallRunUpReachedLedge.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpReachedLedge);
+	WallRunUpLedgeHandle =
+		Movement->OnWallRunUpReachedLedge.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpReachedLedge);
 	WallRunUpStartedHandle = Movement->OnWallRunUpStarted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpStarted);
 	WallRunUpBoostedHandle = Movement->OnWallRunUpBoosted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpBoosted);
 	WallRunUpEndedHandle = Movement->OnWallRunUpEnded.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpEnded);
@@ -94,7 +96,8 @@ void AFRRunnerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent);
 	if (EnhancedInput && ParapetJumpAction)
 	{
-		EnhancedInput->BindAction(ParapetJumpAction, ETriggerEvent::Started, this, &AFRRunnerCharacter::HandleParapetJumpInput);
+		EnhancedInput->BindAction(
+			ParapetJumpAction, ETriggerEvent::Started, this, &AFRRunnerCharacter::HandleParapetJumpInput);
 	}
 }
 
@@ -108,7 +111,8 @@ const UAnimMontage* AFRRunnerCharacter::GetSampleTraversalMontage(float& OutProg
 	}
 	const UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
 	const UAnimMontage* Montage = AnimInstance ? AnimInstance->GetCurrentActiveMontage() : nullptr;
-	if (!Montage || Montage == WallRunUpMontage || Montage == WallClimbBoostMontage || Montage == WallRunLeftMontage || Montage == WallRunRightMontage)
+	if (!Montage || Montage == WallRunUpMontage || Montage == WallClimbBoostMontage || Montage == WallRunLeftMontage ||
+		Montage == WallRunRightMontage)
 	{
 		return nullptr;
 	}
@@ -125,7 +129,8 @@ bool AFRRunnerCharacter::HasFloorAhead() const
 {
 	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, HalfHeight);
-	const FVector Start = Feet + GetActorForwardVector().GetSafeNormal2D() * ParapetJumpEdgeProbeForward + FVector(0.f, 0.f, FRRunnerCharacter::ParapetJumpProbeLift);
+	const FVector Start = Feet + GetActorForwardVector().GetSafeNormal2D() * ParapetJumpEdgeProbeForward +
+		FVector(0.f, 0.f, FRRunnerCharacter::ParapetJumpProbeLift);
 	const FVector End = Start - FVector(0.f, 0.f, FRRunnerCharacter::ParapetJumpProbeLift + ParapetJumpEdgeProbeDepth);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FRParapetJumpFloor), false, this);
 	FHitResult Hit;
@@ -191,10 +196,9 @@ void AFRRunnerCharacter::HandleParapetJumpInput()
 	const float Wait = (ParapetJumpWindowStart - Progress) * Montage->GetPlayLength() / PlayRate;
 	if (Wait <= ParapetJumpBufferTime)
 	{
-		GetWorldTimerManager().SetTimer(ParapetJumpTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
-		{
-			TryParapetJump();
-		}), Wait + FRRunnerCharacter::ParapetJumpBufferSlack, false);
+		GetWorldTimerManager().SetTimer(ParapetJumpTimer,
+			FTimerDelegate::CreateWeakLambda(this, [this]() { TryParapetJump(); }),
+			Wait + FRRunnerCharacter::ParapetJumpBufferSlack, false);
 	}
 }
 
@@ -219,7 +223,8 @@ void AFRRunnerCharacter::HandleWallRunUpStarted()
 		const float ClimbDuration = GetFRMovementComponent()->GetFullWallRunUpDuration();
 		if (bMatchMontageToClimbTime && ClimbDuration > KINDA_SMALL_NUMBER)
 		{
-			PlayRate = FMath::Clamp(WallRunUpMontage->GetPlayLength() / ClimbDuration, MatchedMontagePlayRateRange.Min, MatchedMontagePlayRateRange.Max);
+			PlayRate = FMath::Clamp(WallRunUpMontage->GetPlayLength() / ClimbDuration, MatchedMontagePlayRateRange.Min,
+				MatchedMontagePlayRateRange.Max);
 		}
 		AnimInstance->Montage_Play(WallRunUpMontage, PlayRate);
 	}
@@ -238,7 +243,7 @@ void AFRRunnerCharacter::HandleWallRunUpEnded(bool bReachedLedge)
 		return;
 	}
 	// 박차기 도중에 떨어질 수도 있으므로 오르기·박차기 몽타주를 모두 끈다.
-	for (UAnimMontage* Montage : { WallRunUpMontage.Get(), WallClimbBoostMontage.Get() })
+	for (UAnimMontage* Montage : {WallRunUpMontage.Get(), WallClimbBoostMontage.Get()})
 	{
 		if (Montage && AnimInstance->Montage_IsPlaying(Montage))
 		{
@@ -272,7 +277,8 @@ void AFRRunnerCharacter::HandleWallRunStarted(EFRWallSide Side)
 		float PlayRate = WallRunMontagePlayRate;
 		if (WallRunAnimReferenceSpeed > KINDA_SMALL_NUMBER)
 		{
-			PlayRate = FMath::Clamp(GetFRMovementComponent()->GetWallRunSpeed() / WallRunAnimReferenceSpeed, WallRunPlayRateRange.Min, WallRunPlayRateRange.Max);
+			PlayRate = FMath::Clamp(GetFRMovementComponent()->GetWallRunSpeed() / WallRunAnimReferenceSpeed,
+				WallRunPlayRateRange.Min, WallRunPlayRateRange.Max);
 		}
 		if (AnimInstance->Montage_Play(Montage, PlayRate) > 0.f && bLoopWallRunMontage && Montage->GetNumSections() > 0)
 		{
@@ -291,7 +297,7 @@ void AFRRunnerCharacter::HandleWallRunEnded(EFRWallRunEndReason Reason)
 		return;
 	}
 	// 반복 몽타주라 끝날 때 반드시 끈다. 이어지는 동작(샘플 잡기 등)은 자기 몽타주로 덮어쓴다.
-	for (UAnimMontage* Montage : { WallRunLeftMontage.Get(), WallRunRightMontage.Get() })
+	for (UAnimMontage* Montage : {WallRunLeftMontage.Get(), WallRunRightMontage.Get()})
 	{
 		if (Montage && AnimInstance->Montage_IsPlaying(Montage))
 		{
@@ -437,7 +443,8 @@ void AFRRunnerCharacter::HandleWallRunUpReachedLedge()
 	{
 		RequestSampleTraversal();
 		// 샘플이 이 모양을 못 오르면(지붕 끝 얇은 난간 등) 아무 동작 없이 떨어지므로, 잠시 뒤 확인해 보조 올라서기로 넘긴다.
-		GetWorldTimerManager().SetTimer(LedgeMountCheckTimer, this, &AFRRunnerCharacter::CheckSampleLedgeMount, FRRunnerCharacter::SampleMountCheckDelay, false);
+		GetWorldTimerManager().SetTimer(LedgeMountCheckTimer, this, &AFRRunnerCharacter::CheckSampleLedgeMount,
+			FRRunnerCharacter::SampleMountCheckDelay, false);
 	}));
 }
 
@@ -450,8 +457,8 @@ void AFRRunnerCharacter::CheckSampleLedgeMount()
 	// 샘플 Traversal은 몽타주를 재생하며 이동 모드를 Flying으로 바꾼다. 우리 오르기·박차기 몽타주만 남아 있으면 실패한 것이다.
 	UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
 	const UAnimMontage* Active = AnimInstance ? AnimInstance->GetCurrentActiveMontage() : nullptr;
-	const bool bSampleStarted = GetCharacterMovement()->MovementMode == MOVE_Flying
-		|| (Active && Active != WallRunUpMontage && Active != WallClimbBoostMontage);
+	const bool bSampleStarted = GetCharacterMovement()->MovementMode == MOVE_Flying ||
+		(Active && Active != WallRunUpMontage && Active != WallClimbBoostMontage);
 	if (bSampleStarted)
 	{
 		return;
@@ -532,9 +539,9 @@ void AFRRunnerCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, u
 			const FHitResult& FloorHit = Movement->CurrentFloor.HitResult;
 			const UPrimitiveComponent* FloorComponent = FloorHit.GetComponent();
 			const AActor* FloorActor = FloorHit.GetActor();
-			const bool bOnBackground = Movement->CurrentFloor.bBlockingHit
-				&& ((IsValid(FloorComponent) && FloorComponent->ComponentHasTag(UFRRunSubsystem::BackgroundTag))
-					|| (IsValid(FloorActor) && FloorActor->ActorHasTag(UFRRunSubsystem::BackgroundTag)));
+			const bool bOnBackground = Movement->CurrentFloor.bBlockingHit &&
+				((IsValid(FloorComponent) && FloorComponent->ComponentHasTag(UFRRunSubsystem::BackgroundTag)) ||
+					(IsValid(FloorActor) && FloorActor->ActorHasTag(UFRRunSubsystem::BackgroundTag)));
 			if (bOnBackground)
 			{
 				Run->NotifyLandedOnBackground(this);

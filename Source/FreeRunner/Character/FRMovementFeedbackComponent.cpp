@@ -57,7 +57,7 @@ void UFRMovementFeedbackComponent::BeginPlay()
 		WindAudio = NewObject<UAudioComponent>(Owner, TEXT("FRWindAudio"));
 		WindAudio->SetSound(WindSound);
 		WindAudio->bAutoActivate = false;
-		WindAudio->bIsUISound = true;  // 캐릭터를 따라다니는 2D 소리로 쓴다 (감쇠·공간화 없음).
+		WindAudio->bIsUISound = true; // 캐릭터를 따라다니는 2D 소리로 쓴다 (감쇠·공간화 없음).
 		WindAudio->SetupAttachment(Owner->GetRootComponent());
 		WindAudio->RegisterComponent();
 		WindAudio->SetVolumeMultiplier(0.f);
@@ -119,7 +119,8 @@ void UFRMovementFeedbackComponent::UpdateFeedback(float RealDeltaSeconds)
 		TargetLines = RangeAlpha(SpeedLinesStartSpeed, SpeedFOVMaxSpeed, Speed2D);
 		if (Movement && Movement->IsFalling())
 		{
-			TargetLines = FMath::Max(TargetLines, RangeAlpha(SpeedLinesFallSpeed, SpeedLinesFallSpeed * FallSpeedLinesFullScale, FallSpeed));
+			TargetLines = FMath::Max(
+				TargetLines, RangeAlpha(SpeedLinesFallSpeed, SpeedLinesFallSpeed * FallSpeedLinesFullScale, FallSpeed));
 		}
 		TargetWind = RangeAlpha(WindSpeedRange.Min, WindSpeedRange.Max, Velocity.Size());
 	}
@@ -185,7 +186,8 @@ void UFRMovementFeedbackComponent::HandleLanded(const FHitResult& Hit)
 	{
 		return;
 	}
-	ShakeStrength = FMath::Max(FRMovementFeedback::RangeAlpha(HardLandingSpeed, MaxLandingSpeed, FallSpeed), FRMovementFeedback::MinShakeStrength);
+	ShakeStrength = FMath::Max(FRMovementFeedback::RangeAlpha(HardLandingSpeed, MaxLandingSpeed, FallSpeed),
+		FRMovementFeedback::MinShakeStrength);
 	ShakeTimeLeft = LandingShakeDuration;
 }
 
