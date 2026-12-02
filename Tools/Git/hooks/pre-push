@@ -1,0 +1,23 @@
+#!/bin/sh
+# FreeRunner: block direct pushes to main/dev (they only change through GitHub PRs, see CLAUDE.md 3).
+# GitHub branch protection is not available for this private repo on the free plan, so this is the guard.
+# Override for a push the user explicitly asked for: FR_ALLOW_PROTECTED_PUSH=1 git push ...
+# Enable once per clone: git config core.hooksPath Tools/Git/hooks
+# This replaces .git/hooks, so it also runs the Git LFS pre-push step (uploads LFS objects).
+
+input=$(cat)
+
+if [ "$FR_ALLOW_PROTECTED_PUSH" != "1" ]; then
+	echo "$input" | while read -r local_ref local_sha remote_ref remote_sha; do
+		case "$remote_ref" in
+			refs/heads/main|refs/heads/dev)
+				printf >&2 "\n[pre-push] Direct push to %s is blocked. Push a feature branch and open a PR.\n" "${remote_ref#refs/heads/}"
+				printf >&2 "[pre-push] (override: FR_ALLOW_PROTECTED_PUSH=1 git push ...)\n\n"
+				exit 1
+				;;
+		esac
+	done || exit 1
+fi
+
+command -v git-lfs >/dev/null 2>&1 || { printf >&2 "\n%s\n\n" "This repository is configured for Git LFS but 'git-lfs' was not found on your path."; exit 2; }
+echo "$input" | git lfs pre-push "$@"
