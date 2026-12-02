@@ -1514,7 +1514,8 @@ MAT_BRICK_TYPES = {T.STAIRHOUSE, T.MACHINE_ROOM, T.CHIMNEY, T.LOW_WALL}
 MAT_BY_STRUCT = [('bulkhead_tank0', 'MI_FR_BrickRed'), ('bulkhead_tank1', 'MI_FR_PaintedMetal'), ('bulkhead_tank', 'MI_FR_WoodTank'),
                  ('tank_stand', 'MI_FR_WoodTank'), ('machine_room0', 'MI_FR_BrickBeige'), ('machine_room', 'MI_FR_PaintedMetal'),
                  ('cooling_tower', 'MI_FR_PaintedMetal'), ('hvac_unit', 'MI_FR_PaintedMetal'), ('chimney_breast', 'MI_FR_BrickRed'),
-                 ('skylight_gable', 'MI_FR_PaintedMetal'), ('roof_deck', 'MI_FR_WoodTank'), ('greenhouse', 'MI_FR_PaintedMetal'),
+                 ('skylight_gable0', 'MI_FR_PaintedMetal'), ('skylight_gable', 'MI_FR_Glass'), ('roof_deck', 'MI_FR_WoodTank'),
+                 ('greenhouse', 'MI_FR_Glass'),
                  ('duct_run', 'MI_FR_PaintedMetal'), ('Crane', 'MI_FR_PaintedMetal'), ('Beam', 'MI_FR_PaintedMetal'),
                  ('HoistMast', 'MI_FR_PaintedMetal'), ('Skybridge', 'MI_FR_Granite'), ('Bridge', 'MI_FR_PaintedMetal'),
                  ('_Rail', 'MI_FR_PaintedMetal'), ('scaffold', 'MI_FR_PaintedMetal'), ('gantry', 'MI_FR_PaintedMetal'),
@@ -1583,10 +1584,12 @@ _AC = '/Game/FreeRunner/Meshes/SM_FR_ACUnit.SM_FR_ACUnit'   # Old Air Conditione
 _C1 = '/Game/Construction_VOL1/Meshes/'
 _DK = '/Game/Deko_MatrixDemo/City/Meshes/'
 _WOOD, _METAL = MAT_DIR + 'MI_FR_WoodTank.MI_FR_WoodTank', MAT_DIR + 'MI_FR_PaintedMetal.MI_FR_PaintedMetal'
+_GLASS, _BRICK = MAT_DIR + 'MI_FR_Glass.MI_FR_Glass', MAT_DIR + 'MI_FR_BrickRed.MI_FR_BrickRed'
+_CUBE = '/Engine/BasicShapes/Cube.Cube'
 
 
-def _vp(mesh, lo=(0, 0, 0), hi=(1, 1, 1), fit='Stretch', tile=False, yaw=0, mat=None):
-    return dict(mesh=mesh, lo=lo, hi=hi, fit=fit, tile=tile, yaw=yaw, mat=mat)
+def _vp(mesh, lo=(0, 0, 0), hi=(1, 1, 1), fit='Stretch', tile=False, yaw=0, mat=None, pitch=0):
+    return dict(mesh=mesh, lo=lo, hi=hi, fit=fit, tile=tile, yaw=yaw, mat=mat, pitch=pitch)
 
 
 def _legs(h, w=0.08):
@@ -1610,13 +1613,24 @@ VIS_TABLE = {
     'WaterTank': [[_vp(_CYL, (0, 0, 0.26), (1, 1, 1), mat=_WOOD)] + _legs(0.26)],
     'TankBody': [[_vp(_CYL, mat=_WOOD)]],
     'TankRoof': [[_vp(_CONE, mat=_WOOD)]],
+    # 2026-12-02 (map art step 3): round ducts, fan stacks, flues, glass skylights
+    'DuctTube': [[_vp(_CYL, pitch=90, mat=_METAL)]],                     # duct_run part 3 (7m along X)
+    # Duct prop 400x80x200: supports 30 wide at both ends up to 140, duct 140..200
+    'Duct': [[_vp(_CUBE, (0, 0.1, 0), (0.075, 0.9, 0.7), mat=_METAL), _vp(_CUBE, (0.925, 0.1, 0), (1, 0.9, 0.7), mat=_METAL),
+              _vp(_CYL, (0, 0.125, 0.7), (1, 0.875, 1), pitch=90, mat=_METAL)]],
+    'FanStack': [[_vp(_CYL, mat=_METAL)]],
+    'Flue': [[_vp(_CYL, mat=_BRICK)]],
+    'Skylight': [[_vp(_CUBE, (0, 0, 0), (1, 1, 0.5), mat=_METAL), _vp(_CUBE, (0.06, 0.06, 0.5), (0.94, 0.94, 1), mat=_GLASS)]],
 }
 # custom structure parts -> key (label contains the structure name and part index, see _place_parts)
 # prop types -> key (set explicitly; everything else gets 'Off' and stays a painted box)
 VIS_BY_TYPE = {T.AC_UNIT: 'ACUnit', T.MATERIAL_PILE: 'MaterialPile', T.SCAFFOLD_TIER: 'ScaffoldTier', T.PLYWOOD_WALL: 'PlywoodWall',
-               T.VENT_PIPE: 'VentPipe', T.EXHAUST_FAN: 'ExhaustFan', T.WATER_TANK: 'WaterTank'}
+               T.VENT_PIPE: 'VentPipe', T.EXHAUST_FAN: 'ExhaustFan', T.WATER_TANK: 'WaterTank', T.DUCT: 'Duct',
+               T.SKYLIGHT: 'Skylight'}
 VIS_BY_LABEL = [('_bulkhead_tank2', 'TankBody'), ('_bulkhead_tank3', 'TankRoof'), ('_bulkhead_tank4', 'TankRoof'),
-                ('_tank_stand1', 'TankRoof'), ('_tank_stand2', 'TankRoof'), ('_hvac_unit0', 'HVAC')]
+                ('_tank_stand1', 'TankRoof'), ('_tank_stand2', 'TankRoof'), ('_hvac_unit0', 'HVAC'),
+                ('_duct_run3', 'DuctTube'), ('_cooling_tower1', 'FanStack'), ('_cooling_tower2', 'FanStack'),
+                ('_chimney_breast1', 'Flue'), ('_chimney_breast2', 'Flue')]
 
 
 def build_prop_visual_set():
@@ -1638,7 +1652,8 @@ def build_prop_visual_set():
                 piece.set_editor_property('box_max', unreal.Vector(*p['hi']))
                 piece.set_editor_property('fit', unreal.FRPropVisualFit.UNIFORM if p['fit'] == 'Uniform' else unreal.FRPropVisualFit.STRETCH)
                 piece.set_editor_property('tile_along_x', p['tile'])
-                piece.set_editor_property('rotation', unreal.Rotator(0, p['yaw'], 0))
+                # keywords: positional Rotator args are (roll, pitch, yaw)
+                piece.set_editor_property('rotation', unreal.Rotator(roll=0, pitch=p['pitch'], yaw=p['yaw']))
                 if p['mat']:
                     piece.set_editor_property('material_override', unreal.load_asset(p['mat']))
                 ps.append(piece)
@@ -1662,8 +1677,9 @@ def apply_prop_visuals(part=0, parts=MAT_PARTS):
             continue
         label = a.get_actor_label()
         key = next((k for s, k in VIS_BY_LABEL if s in label), None) or VIS_BY_TYPE.get(a.get_editor_property('prop_type'), 'Off')
+        # Editing the key reruns construction. Go through 'Off' first: a rebuild by moving the actor restores the old
+        # instance transforms when the mesh is unchanged (editor component instance data), so DA edits would not show.
+        a.set_editor_property('visual_key', 'Off')
         a.set_editor_property('visual_key', key)
-        l = a.get_actor_location()
-        _rebuild(a, (l.x, l.y, l.z))
         n += 1
     return n, len(props)
