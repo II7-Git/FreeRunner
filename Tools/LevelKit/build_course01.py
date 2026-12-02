@@ -126,9 +126,8 @@ STRUCTS = {
                                    ('box', 0.6, 0.6, 3.2, 2.8, 2.8, 0.9, True, True),
                                    ('box', 1.0, 1.0, 4.1, 2.0, 2.0, 0.25, False, False)]),
     # large rooftop air handler: long, 1.4m high (mantle), two fan rings on top
-    'hvac_unit': ((4.6, 2.2), [('box', 0, 0, 0, 4.6, 2.2, 1.4, True, False),
-                               ('box', 0.4, 0.5, 1.4, 1.2, 1.2, 0.25, False, False),
-                               ('box', 2.6, 0.5, 1.4, 1.2, 1.2, 0.25, False, False)]),
+    # 2026-12-02: sized to three AC units in a row (SM_FR_ACUnit x1.6); the fan boxes on top floated over the meshes
+    'hvac_unit': ((4.23, 0.9), [('box', 0, 0, 0, 4.23, 0.9, 1.1, True, False)]),
     # brick chimney breast along a party wall, two flues
     'chimney_breast': ((2.4, 0.9), [('box', 0, 0, 0, 2.4, 0.9, 1.6, True, False),
                                     ('box', 0.3, 0.2, 1.6, 0.5, 0.5, 0.45, False, False),
@@ -171,7 +170,7 @@ STRUCTS_MAX = 4
 DECOR_PER_M = 1 / 8.0       # small decor per metre of roof length
 # Low obstacles inside the lane, turned across it: (type, size cm or None, yaw). hurdle / mantle / step / slide.
 LANE_OBSTACLES = [(T.PLANTER_BOX, (200, 50, 80), 90), (T.ROOF_BENCH, (220, 50, 75), 90), (T.LOW_WALL, (250, 20, 95), 90),
-                  (T.AC_UNIT, (200, 130, 130), 0), (T.MATERIAL_PILE, (220, 150, 110), 0), (T.SKYLIGHT, None, 0),
+                  (T.AC_UNIT, (141, 86, 109), 0), (T.MATERIAL_PILE, (220, 150, 110), 0), (T.SKYLIGHT, None, 0),
                   (T.DUCT, (400, 80, 200), 90)]
 DECOR = [(T.ROOF_HATCH, 3), (T.EXHAUST_FAN, 3), (T.VENT_PIPE, 1), (T.PLANTER, 1)]
 DEFAULT_SIZE = {  # cm, for footprints
@@ -1578,7 +1577,7 @@ def apply_course_materials(part=0, parts=MAT_PARTS):
 # Construction Site Vol.1, City Street Props (Deko_MatrixDemo); tanks and pipes use engine basic shapes with MI_FR_*.
 VIS_ASSET = '/Game/FreeRunner/Data/DA_PropVisuals'
 _CYL, _CONE = '/Engine/BasicShapes/Cylinder.Cylinder', '/Engine/BasicShapes/Cone.Cone'
-_AC = '/Game/StaticMeshes/SM_OldConditioner.SM_OldConditioner'
+_AC = '/Game/FreeRunner/Meshes/SM_FR_ACUnit.SM_FR_ACUnit'   # Old Air Conditioner without its cable and switch box (GeometryScript, 2026-12-02)
 _C1 = '/Game/Construction_VOL1/Meshes/'
 _DK = '/Game/Deko_MatrixDemo/City/Meshes/'
 _WOOD, _METAL = MAT_DIR + 'MI_FR_WoodTank.MI_FR_WoodTank', MAT_DIR + 'MI_FR_PaintedMetal.MI_FR_PaintedMetal'
@@ -1594,8 +1593,8 @@ def _legs(h, w=0.08):
 
 # key -> [variant: [pieces]]
 VIS_TABLE = {
-    'ACUnit': [[_vp(_AC, (0, 0, 0), (0.5, 1, 1), 'Uniform'), _vp(_AC, (0.5, 0, 0), (1, 1, 1), 'Uniform')]],
-    'HVAC': [[_vp(_AC, (i / 4, 0, 0), ((i + 1) / 4, 1, 1), 'Uniform') for i in range(4)]],
+    'ACUnit': [[_vp(_AC)]],
+    'HVAC': [[_vp(_AC, (i / 3, 0, 0), ((i + 1) / 3, 1, 1)) for i in range(3)]],
     'MaterialPile': [[_vp(_C1 + 'SM_BrickPaletteStack_01a.SM_BrickPaletteStack_01a')],
                      [_vp(_C1 + 'SM_CinderStack_01a.SM_CinderStack_01a')],
                      [_vp(_C1 + 'SM_ConcreteBag_03a.SM_ConcreteBag_03a')],
