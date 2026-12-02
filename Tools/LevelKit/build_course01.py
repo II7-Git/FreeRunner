@@ -1516,7 +1516,7 @@ MAT_BY_STRUCT = [('bulkhead_tank0', 'MI_FR_BrickRed'), ('bulkhead_tank1', 'MI_FR
                  ('cooling_tower', 'MI_FR_PaintedMetal'), ('hvac_unit', 'MI_FR_PaintedMetal'), ('chimney_breast', 'MI_FR_BrickRed'),
                  ('skylight_gable0', 'MI_FR_PaintedMetal'), ('skylight_gable', 'MI_FR_Glass'), ('roof_deck', 'MI_FR_WoodTank'),
                  ('greenhouse', 'MI_FR_Glass'),
-                 ('duct_run', 'MI_FR_PaintedMetal'), ('Crane', 'MI_FR_PaintedMetal'), ('Beam', 'MI_FR_PaintedMetal'),
+                 ('duct_run', 'MI_FR_PaintedMetal'), ('Crane_Counterweight', 'MI_FR_Concrete'), ('Crane', 'MI_FR_CraneYellow'), ('Beam', 'MI_FR_PaintedMetal'),
                  ('HoistMast', 'MI_FR_PaintedMetal'), ('Skybridge', 'MI_FR_Granite'), ('Bridge', 'MI_FR_PaintedMetal'),
                  ('_Rail', 'MI_FR_PaintedMetal'), ('scaffold', 'MI_FR_PaintedMetal'), ('gantry', 'MI_FR_PaintedMetal'),
                  ('_Sign', 'MI_FR_PaintedMetal'), ('plank', 'MI_FR_WoodTank'), ('Plank', 'MI_FR_WoodTank'), ('_Tank', 'MI_FR_WoodTank'),
@@ -1586,10 +1586,36 @@ _DK = '/Game/Deko_MatrixDemo/City/Meshes/'
 _WOOD, _METAL = MAT_DIR + 'MI_FR_WoodTank.MI_FR_WoodTank', MAT_DIR + 'MI_FR_PaintedMetal.MI_FR_PaintedMetal'
 _GLASS, _BRICK = MAT_DIR + 'MI_FR_Glass.MI_FR_Glass', MAT_DIR + 'MI_FR_BrickRed.MI_FR_BrickRed'
 _CUBE = '/Engine/BasicShapes/Cube.Cube'
+_GRANITE, _YELLOW = MAT_DIR + 'MI_FR_Granite.MI_FR_Granite', MAT_DIR + 'MI_FR_CraneYellow.MI_FR_CraneYellow'
+_ADS = ['/Game/Deko_MatrixDemo/City/Materials/MI_StandingSignAd_%s.MI_StandingSignAd_%s' % (n, n) for n in ('A02', 'A03', 'B02', 'B03')]
 
 
-def _vp(mesh, lo=(0, 0, 0), hi=(1, 1, 1), fit='Stretch', tile=False, yaw=0, mat=None, pitch=0):
-    return dict(mesh=mesh, lo=lo, hi=hi, fit=fit, tile=tile, yaw=yaw, mat=mat, pitch=pitch)
+def _vp(mesh, lo=(0, 0, 0), hi=(1, 1, 1), fit='Stretch', tile=False, yaw=0, mat=None, pitch=0, roll=0):
+    return dict(mesh=mesh, lo=lo, hi=hi, fit=fit, tile=tile, yaw=yaw, mat=mat, pitch=pitch, roll=roll)
+
+
+def _rail(along_x):
+    """Pipe railing in a thin box: top and mid rails along the long axis, posts at both ends and the middle."""
+    if along_x:
+        rails = [_vp(_CYL, (0, 0, z0), (1, 1, z1), pitch=90, mat=_METAL) for z0, z1 in ((0.9, 1), (0.45, 0.53))]
+        posts = [_vp(_CYL, (x, 0, 0), (x + 0.008, 1, 1), mat=_METAL) for x in (0, 0.496, 0.992)]
+    else:
+        rails = [_vp(_CYL, (0, 0, z0), (1, 1, z1), roll=90, mat=_METAL) for z0, z1 in ((0.9, 1), (0.45, 0.53))]
+        posts = [_vp(_CYL, (0, y, 0), (1, y + 0.008, 1), mat=_METAL) for y in (0, 0.496, 0.992)]
+    return [rails + posts]
+
+
+def _ad_panel(lo_frame, hi_frame, ad_axis, ads):
+    """Billboard face: painted frame box + a slightly smaller ad box that sticks out on both faces of ad_axis."""
+    lo_ad, hi_ad = list(lo_frame), list(hi_frame)
+    for i in range(3):
+        if i != ad_axis:
+            lo_ad[i] += (hi_frame[i] - lo_frame[i]) * 0.015
+            hi_ad[i] -= (hi_frame[i] - lo_frame[i]) * 0.015
+    lo_fr, hi_fr = list(lo_frame), list(hi_frame)
+    t = (hi_frame[ad_axis] - lo_frame[ad_axis]) * 0.15
+    lo_fr[ad_axis] += t; hi_fr[ad_axis] -= t
+    return [[_vp(_CUBE, tuple(lo_fr), tuple(hi_fr), mat=_METAL), _vp(_CUBE, tuple(lo_ad), tuple(hi_ad), mat=ad)] for ad in ads]
 
 
 def _legs(h, w=0.08):
@@ -1621,16 +1647,50 @@ VIS_TABLE = {
     'FanStack': [[_vp(_CYL, mat=_METAL)]],
     'Flue': [[_vp(_CYL, mat=_BRICK)]],
     'Skylight': [[_vp(_CUBE, (0, 0, 0), (1, 1, 0.5), mat=_METAL), _vp(_CUBE, (0.06, 0.06, 0.5), (0.94, 0.94, 1), mat=_GLASS)]],
+    # 2026-12-02 (map art step 4): crossing devices
+    # planks / scaffold boards: lumber boards (long in mesh Y) side by side along X. An X-long plank becomes a cross-planked
+    # walkway, a Y-long one a row of long boards; the same piece works for both.
+    'Plank': [[_vp(_DK + 'SM_LumberBoard_%s.SM_LumberBoard_%s' % (n, n), tile=True)] for n in ('A02_N1', 'B02_N1', 'C02_N1', 'D01_N1')],
+    'RailX': _rail(True),
+    'RailY': _rail(False),
+    # steel I-beam along X: flanges and web
+    'IBeamX': [[_vp(_CUBE, (0, 0, 0.8), (1, 1, 1), mat=_METAL), _vp(_CUBE, (0, 0.4, 0.2), (1, 0.6, 0.8), mat=_METAL),
+                _vp(_CUBE, (0, 0, 0), (1, 1, 0.2), mat=_METAL)]],
+    # glazed skybridge along X: stone floor and roof slabs, glass band, mullions at the ends and middle
+    'Skybridge': [[_vp(_CUBE, (0, 0, 0), (1, 1, 0.2), mat=_GRANITE), _vp(_CUBE, (0, 0.03, 0.2), (1, 0.97, 0.85), mat=_GLASS),
+                   _vp(_CUBE, (0, 0, 0.85), (1, 1, 1), mat=_GRANITE)]
+                  + [_vp(_CUBE, (x, 0, 0.2), (x + 0.02, 1, 0.85), mat=_GRANITE) for x in (0, 0.49, 0.98)]],
+    # tower crane cab: yellow base, glass band, yellow roof
+    'CraneCab': [[_vp(_CUBE, (0, 0, 0), (1, 1, 0.45), mat=_YELLOW), _vp(_CUBE, (0.03, 0.03, 0.45), (0.97, 0.97, 0.88), mat=_GLASS),
+                  _vp(_CUBE, (0, 0, 0.88), (1, 1, 1), mat=_YELLOW)]],
+    # gantry signs (thin along X, wall-run on both faces) and rooftop billboards (panel 1000x20x400 on 50cm legs, 30 deep)
+    'SignAdY': _ad_panel((0, 0, 0), (1, 1, 1), 0, _ADS),
+    'BillboardFrame': [[_vp(_CUBE, (0, 0, 0), (0.03, 1, 0.12), mat=_METAL), _vp(_CUBE, (0.97, 0, 0), (1, 1, 0.12), mat=_METAL)] + v
+                       for v in _ad_panel((0, 0, 0.11), (1, 0.667, 1), 1, _ADS)],
 }
 # custom structure parts -> key (label contains the structure name and part index, see _place_parts)
 # prop types -> key (set explicitly; everything else gets 'Off' and stays a painted box)
-VIS_BY_TYPE = {T.AC_UNIT: 'ACUnit', T.MATERIAL_PILE: 'MaterialPile', T.SCAFFOLD_TIER: 'ScaffoldTier', T.PLYWOOD_WALL: 'PlywoodWall',
+VIS_BY_TYPE = {T.BILLBOARD_FRAME: 'BillboardFrame', T.AC_UNIT: 'ACUnit', T.MATERIAL_PILE: 'MaterialPile', T.SCAFFOLD_TIER: 'ScaffoldTier', T.PLYWOOD_WALL: 'PlywoodWall',
                T.VENT_PIPE: 'VentPipe', T.EXHAUST_FAN: 'ExhaustFan', T.WATER_TANK: 'WaterTank', T.DUCT: 'Duct',
                T.SKYLIGHT: 'Skylight'}
 VIS_BY_LABEL = [('_bulkhead_tank2', 'TankBody'), ('_bulkhead_tank3', 'TankRoof'), ('_bulkhead_tank4', 'TankRoof'),
                 ('_tank_stand1', 'TankRoof'), ('_tank_stand2', 'TankRoof'), ('_hvac_unit0', 'HVAC'),
                 ('_duct_run3', 'DuctTube'), ('_cooling_tower1', 'FanStack'), ('_cooling_tower2', 'FanStack'),
                 ('_chimney_breast1', 'Flue'), ('_chimney_breast2', 'Flue')]
+
+
+def _device_visual_key(actor, label):
+    """Crossing devices (folder .../Devices): key by label, rails by which axis is long. None = not a device visual."""
+    if 'Devices' not in str(actor.get_folder_path()) or actor.get_editor_property('prop_type') != T.CUSTOM:
+        return None
+    size = actor.get_editor_property('custom_size')
+    if '_Rail' in label:
+        return 'RailX' if size.x > size.y else 'RailY'
+    if label.endswith(('_plank', '_scaffold', '_Plank', '_Bridge')):
+        return 'Plank'
+    if label.endswith('_gantry_Sign'):
+        return 'SignAdY'
+    return {'D3_Beam': 'IBeamX', 'D3_Skybridge': 'Skybridge', 'D3_Crane_Cab': 'CraneCab'}.get(label)
 
 
 def build_prop_visual_set():
@@ -1653,7 +1713,7 @@ def build_prop_visual_set():
                 piece.set_editor_property('fit', unreal.FRPropVisualFit.UNIFORM if p['fit'] == 'Uniform' else unreal.FRPropVisualFit.STRETCH)
                 piece.set_editor_property('tile_along_x', p['tile'])
                 # keywords: positional Rotator args are (roll, pitch, yaw)
-                piece.set_editor_property('rotation', unreal.Rotator(roll=0, pitch=p['pitch'], yaw=p['yaw']))
+                piece.set_editor_property('rotation', unreal.Rotator(roll=p['roll'], pitch=p['pitch'], yaw=p['yaw']))
                 if p['mat']:
                     piece.set_editor_property('material_override', unreal.load_asset(p['mat']))
                 ps.append(piece)
@@ -1676,7 +1736,8 @@ def apply_prop_visuals(part=0, parts=MAT_PARTS):
         if idx % parts != part:
             continue
         label = a.get_actor_label()
-        key = next((k for s, k in VIS_BY_LABEL if s in label), None) or VIS_BY_TYPE.get(a.get_editor_property('prop_type'), 'Off')
+        key = (_device_visual_key(a, label) or next((k for s, k in VIS_BY_LABEL if s in label), None)
+               or VIS_BY_TYPE.get(a.get_editor_property('prop_type'), 'Off'))
         # Editing the key reruns construction. Go through 'Off' first: a rebuild by moving the actor restores the old
         # instance transforms when the mesh is unchanged (editor component instance data), so DA edits would not show.
         a.set_editor_property('visual_key', 'Off')
