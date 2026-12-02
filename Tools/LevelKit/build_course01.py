@@ -2516,26 +2516,28 @@ def build_lighting(remove_sample=True):
 TRIM_ASSET = '/Game/FreeRunner/Data/DA_FacadeTrim'
 TRIM_STYLES = {
     # brownstones: dark sheet-metal cornice, stone sills and lintels, a band above the ground floor
-    BS: dict(cornice=True, cornice_height=55, cornice_crown_height=14, cornice_projection=35, cornice_material='MI_FR_DarkMetal',
-             ground_floor_band=True, band_every_floors=0, band_height=18, band_projection=6,
-             sills=True, sill_height=8, sill_projection=6, sill_extra_width=12, lintels=True, lintel_height=14, lintel_projection=3,
+    BS: dict(cornice=True, cornice_height=55, cornice_crown_height=16, cornice_projection=12, cornice_material='MI_FR_DarkMetal',
+             ground_floor_band=True, band_every_floors=0, band_height=18, band_projection=3,
+             sills=True, sill_height=8, sill_projection=4, sill_extra_width=12, lintels=True, lintel_height=14, lintel_projection=2,
              trim_material='MI_FR_StoneCap'),
     # pre-war apartments: heavy stone cornice, a band every third floor, sills
-    PW: dict(cornice=True, cornice_height=70, cornice_crown_height=15, cornice_projection=40, cornice_material='MI_FR_StoneCap',
-             ground_floor_band=True, band_every_floors=3, band_height=20, band_projection=6,
-             sills=True, sill_height=8, sill_projection=6, sill_extra_width=10, lintels=False, trim_material='MI_FR_StoneCap'),
+    PW: dict(cornice=True, cornice_height=70, cornice_crown_height=16, cornice_projection=14, cornice_material='MI_FR_StoneCap',
+             ground_floor_band=True, band_every_floors=3, band_height=20, band_projection=3,
+             sills=True, sill_height=8, sill_projection=4, sill_extra_width=10, lintels=False, trim_material='MI_FR_StoneCap'),
     # offices: thin coping and a ground-floor band, flush windows (no sills)
-    CONCEPT.OFFICE: dict(cornice=True, cornice_height=35, cornice_crown_height=10, cornice_projection=15, cornice_material='MI_FR_StoneCap',
-                         ground_floor_band=True, band_every_floors=0, band_height=24, band_projection=5, sills=False, lintels=False,
+    CONCEPT.OFFICE: dict(cornice=True, cornice_height=35, cornice_crown_height=10, cornice_projection=8, cornice_material='MI_FR_StoneCap',
+                         ground_floor_band=True, band_every_floors=0, band_height=24, band_projection=3, sills=False, lintels=False,
                          trim_material='MI_FR_StoneCap'),
     # towers: granite coping, a band every sixth floor
-    CONCEPT.TOWER: dict(cornice=True, cornice_height=50, cornice_crown_height=12, cornice_projection=20, cornice_material='MI_FR_Granite',
-                        ground_floor_band=True, band_every_floors=6, band_height=22, band_projection=5, sills=False, lintels=False,
+    CONCEPT.TOWER: dict(cornice=True, cornice_height=50, cornice_crown_height=12, cornice_projection=10, cornice_material='MI_FR_Granite',
+                        ground_floor_band=True, band_every_floors=6, band_height=22, band_projection=3, sills=False, lintels=False,
                         trim_material='MI_FR_Granite'),
-    CONCEPT.FACTORY: dict(cornice=True, cornice_height=30, cornice_crown_height=10, cornice_projection=10, cornice_material='MI_FR_Concrete',
+    CONCEPT.FACTORY: dict(cornice=True, cornice_height=30, cornice_crown_height=10, cornice_projection=6, cornice_material='MI_FR_Concrete',
                           ground_floor_band=False, band_every_floors=0, sills=False, lintels=False, trim_material='MI_FR_Concrete'),
     # construction sites: bare concrete frame, no trim
 }
+# 2026-12-02 (feedback: hands and feet clipped into 30-40cm cornices while climbing / wall running): projections are kept
+# to a few centimetres (cornice <= 14, bands 3, sills 4, lintels 2); the cornice still reads through its height and colour.
 TRIM_NEIGHBOR_GAP = 60.0        # cm: a building this close to a face counts as touching it
 TRIM_NEIGHBOR_COVER = 0.9       # fraction of the face length a touching neighbour must cover to hide it
 
