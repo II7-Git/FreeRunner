@@ -133,7 +133,8 @@ void UFRRunSubsystem::RegisterZone(AFRRooftopZone* Zone)
 
 void UFRRunSubsystem::UnregisterZone(AFRRooftopZone* Zone)
 {
-	Zones.RemoveAll([Zone](const TWeakObjectPtr<AFRRooftopZone>& Entry) { return !Entry.IsValid() || Entry.Get() == Zone; });
+	Zones.RemoveAll(
+		[Zone](const TWeakObjectPtr<AFRRooftopZone>& Entry) { return !Entry.IsValid() || Entry.Get() == Zone; });
 }
 
 void UFRRunSubsystem::RegisterPickup(AFRTimeBonusPickup* Pickup)
@@ -146,7 +147,8 @@ void UFRRunSubsystem::RegisterPickup(AFRTimeBonusPickup* Pickup)
 
 void UFRRunSubsystem::UnregisterPickup(AFRTimeBonusPickup* Pickup)
 {
-	Pickups.RemoveAll([Pickup](const TWeakObjectPtr<AFRTimeBonusPickup>& Entry) { return !Entry.IsValid() || Entry.Get() == Pickup; });
+	Pickups.RemoveAll([Pickup](const TWeakObjectPtr<AFRTimeBonusPickup>& Entry)
+	{ return !Entry.IsValid() || Entry.Get() == Pickup; });
 }
 
 AFRRooftopZone* UFRRunSubsystem::FindZoneAt(const FVector& Location) const
@@ -249,7 +251,8 @@ void UFRRunSubsystem::NotifyFell(AFRRunnerCharacter* Runner)
 	// 타이머도 늦춰진 시간으로 흐르므로, 실제 시간으로 FallSlowMoSeconds가 되게 배율을 곱한다.
 	const float Dilation = GetFallSlowMoTimeDilation();
 	UGameplayStatics::SetGlobalTimeDilation(this, Dilation);
-	GetWorld()->GetTimerManager().SetTimer(FallSlowMoTimer, this, &UFRRunSubsystem::EndFallSlowMotion, FMath::Max(GetFallSlowMoSeconds() * Dilation, KINDA_SMALL_NUMBER), false);
+	GetWorld()->GetTimerManager().SetTimer(FallSlowMoTimer, this, &UFRRunSubsystem::EndFallSlowMotion,
+		FMath::Max(GetFallSlowMoSeconds() * Dilation, KINDA_SMALL_NUMBER), false);
 }
 
 void UFRRunSubsystem::NotifyLandedOnBackground(AFRRunnerCharacter* Runner)
@@ -264,13 +267,15 @@ void UFRRunSubsystem::NotifyLandedOnBackground(AFRRunnerCharacter* Runner)
 	PendingRespawnRunner = Runner;
 	// 이동 모드가 바뀌는 콜백 안에서 캐릭터를 옮기지 않도록 다음 틱에 리스폰한다.
 	// RespawnTimer를 써서 재시작·디버그 순간이동(CancelFallPresentation)이 함께 취소하게 한다.
-	GetWorld()->GetTimerManager().SetTimer(RespawnTimer, this, &UFRRunSubsystem::ExecuteRespawn, KINDA_SMALL_NUMBER, false);
+	GetWorld()->GetTimerManager().SetTimer(
+		RespawnTimer, this, &UFRRunSubsystem::ExecuteRespawn, KINDA_SMALL_NUMBER, false);
 }
 
 void UFRRunSubsystem::EndFallSlowMotion()
 {
 	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
-	GetWorld()->GetTimerManager().SetTimer(RespawnTimer, this, &UFRRunSubsystem::ExecuteRespawn, FMath::Max(GetRespawnDelaySeconds(), KINDA_SMALL_NUMBER), false);
+	GetWorld()->GetTimerManager().SetTimer(RespawnTimer, this, &UFRRunSubsystem::ExecuteRespawn,
+		FMath::Max(GetRespawnDelaySeconds(), KINDA_SMALL_NUMBER), false);
 }
 
 void UFRRunSubsystem::CancelFallPresentation()
@@ -307,7 +312,8 @@ void UFRRunSubsystem::ExecuteRespawn()
 	}
 	if (!IsValid(Target))
 	{
-		UE_LOG(LogFRGameplay, Warning, TEXT("리스폰할 옥상이 없습니다. 레벨에 Start 역할의 AFRRooftopZone을 배치하세요."));
+		UE_LOG(
+			LogFRGameplay, Warning, TEXT("리스폰할 옥상이 없습니다. 레벨에 Start 역할의 AFRRooftopZone을 배치하세요."));
 		return;
 	}
 	Runner->ResetForRespawn(Target->GetRespawnTransform());
@@ -361,7 +367,8 @@ void UFRRunSubsystem::FinishRun()
 	}
 
 	UE_LOG(LogFRGameplay, Log, TEXT("완료: 기록 %.2f초 (주행 %.2f + 패널티 %.1f - 보너스 %.1f), 순위 %d%s"),
-		Result.Record.TotalTime, FrozenRunTime, PenaltyTime, BonusTime, Result.Rank, bDebugRun ? TEXT(" [디버그, 미저장]") : TEXT(""));
+		Result.Record.TotalTime, FrozenRunTime, PenaltyTime, BonusTime, Result.Rank,
+		bDebugRun ? TEXT(" [디버그, 미저장]") : TEXT(""));
 	LastResult = Result;
 	OnRunFinished.Broadcast(Result);
 }

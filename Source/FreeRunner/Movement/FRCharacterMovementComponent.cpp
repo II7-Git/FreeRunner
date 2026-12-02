@@ -23,7 +23,8 @@ namespace FRWallRunUp
 	constexpr float LedgeHandoffUpSpeed = 150.f;
 	/** 오르기를 시작할 때 벽까지 다가가는 최소 속도 (cm/s). 거의 멈춘 채 시작해도 벽에 금방 붙는다. */
 	constexpr float MinApproachSpeed = 300.f;
-	const TCHAR* DefaultLedgeActorClass = TEXT("/Game/Levels/LevelPrototyping/LevelBlock_Traversable.LevelBlock_Traversable_C");
+	const TCHAR* DefaultLedgeActorClass =
+		TEXT("/Game/Levels/LevelPrototyping/LevelBlock_Traversable.LevelBlock_Traversable_C");
 }
 
 namespace FRWallAction
@@ -126,14 +127,17 @@ void UFRCharacterMovementComponent::PhysWallRunUp(float DeltaTime, int32 Iterati
 
 	WallRunUpElapsed += DeltaTime;
 	const float Climbed = GetFeetZ() - WallRunUpProfileStartZ;
-	const float Alpha = WallRunUpProfileHeight > KINDA_SMALL_NUMBER ? FMath::Clamp(Climbed / WallRunUpProfileHeight, 0.f, 1.f) : 1.f;
+	const float Alpha =
+		WallRunUpProfileHeight > KINDA_SMALL_NUMBER ? FMath::Clamp(Climbed / WallRunUpProfileHeight, 0.f, 1.f) : 1.f;
 	const float UpSpeed = FMath::Lerp(WallRunUpProfileStartSpeed, RunUpEndSpeed, Alpha);
 
 	// 벽까지 남은 거리. 닿기 전에는 달려온 속도로 벽에 다가가고, 닿은 뒤에는 붙어 있을 만큼만 민다.
 	const float Radius = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius();
-	const float GapToWall = FVector::DotProduct(UpdatedComponent->GetComponentLocation() - WallRunUpWallPoint, WallRunUpNormal) - Radius;
+	const float GapToWall =
+		FVector::DotProduct(UpdatedComponent->GetComponentLocation() - WallRunUpWallPoint, WallRunUpNormal) - Radius;
 	const bool bTouchingWall = GapToWall <= FRWallRunUp::TouchTolerance;
-	const float TowardWallSpeed = bTouchingWall ? FRWallRunUp::WallStickSpeed : FMath::Max(WallRunUpApproachSpeed, FRWallRunUp::WallStickSpeed);
+	const float TowardWallSpeed =
+		bTouchingWall ? FRWallRunUp::WallStickSpeed : FMath::Max(WallRunUpApproachSpeed, FRWallRunUp::WallStickSpeed);
 	Velocity = FVector(0.f, 0.f, UpSpeed) - WallRunUpNormal * TowardWallSpeed;
 
 	const FVector Delta = Velocity * DeltaTime;
@@ -173,7 +177,9 @@ UFRCharacterMovementComponent::ELedgeCheck UFRCharacterMovementComponent::CheckW
 	// 1) 손 높이에 아직 벽이 있으면 계속 오른다.
 	FHitResult HandHit;
 	const FVector HandStart(Center.X, Center.Y, HandZ);
-	if (World->LineTraceSingleByChannel(HandHit, HandStart, HandStart - WallRunUpNormal * ReachLength, ECC_Visibility, WallQueryParams) && IsWallSurface(HandHit))
+	if (World->LineTraceSingleByChannel(
+			HandHit, HandStart, HandStart - WallRunUpNormal * ReachLength, ECC_Visibility, WallQueryParams) &&
+		IsWallSurface(HandHit))
 	{
 		return ELedgeCheck::Continue;
 	}
@@ -185,7 +191,8 @@ UFRCharacterMovementComponent::ELedgeCheck UFRCharacterMovementComponent::CheckW
 	const FVector ProbeStart(ProbeXY.X, ProbeXY.Y, HandZ + FRWallRunUp::LedgeProbeMargin);
 	const FVector ProbeEnd(ProbeXY.X, ProbeXY.Y, HandZ - FRWallRunUp::LedgeProbeMargin);
 	FHitResult LedgeHit;
-	if (!World->LineTraceSingleByChannel(LedgeHit, ProbeStart, ProbeEnd, ECC_Visibility, WallQueryParams) || !IsWalkable(LedgeHit))
+	if (!World->LineTraceSingleByChannel(LedgeHit, ProbeStart, ProbeEnd, ECC_Visibility, WallQueryParams) ||
+		!IsWalkable(LedgeHit))
 	{
 		UE_LOG(LogFRMovement, Verbose, TEXT("벽 타고 오르기: 벽이 끝났지만 올라설 윗면이 없음"));
 		return ELedgeCheck::Failed;
@@ -198,10 +205,12 @@ UFRCharacterMovementComponent::ELedgeCheck UFRCharacterMovementComponent::CheckW
 	const AActor* LedgeActor = LedgeHit.GetActor();
 	if (CachedLedgeActorClass && !(IsValid(LedgeActor) && LedgeActor->IsA(CachedLedgeActorClass)))
 	{
-		UE_LOG(LogFRMovement, Verbose, TEXT("벽 타고 오르기: 가장자리가 Traversal 블록이 아님 (%s)"), *GetNameSafe(LedgeActor));
+		UE_LOG(LogFRMovement, Verbose, TEXT("벽 타고 오르기: 가장자리가 Traversal 블록이 아님 (%s)"),
+			*GetNameSafe(LedgeActor));
 		return ELedgeCheck::Failed;
 	}
-	UE_LOG(LogFRMovement, Verbose, TEXT("벽 타고 오르기: 가장자리 도달 (오른 높이 %.0fcm)"), GetFeetZ() - WallRunUpStartFeetZ);
+	UE_LOG(LogFRMovement, Verbose, TEXT("벽 타고 오르기: 가장자리 도달 (오른 높이 %.0fcm)"),
+		GetFeetZ() - WallRunUpStartFeetZ);
 	LastLedgeTop = LedgeHit.ImpactPoint;
 	LastLedgeWallNormal = WallRunUpNormal;
 	return ELedgeCheck::Reached;
@@ -250,8 +259,9 @@ bool UFRCharacterMovementComponent::WasWallUsed(const FHitResult& Hit) const
 		return false;
 	}
 	const FVector Normal = FVector(Hit.ImpactNormal.X, Hit.ImpactNormal.Y, 0.f).GetSafeNormal();
-	return FVector::DotProduct(Normal, LastWallNormal) >= FRWallAction::SameWallMinNormalDot
-		&& FMath::Abs(FVector::DotProduct(Hit.ImpactPoint - LastWallPoint, LastWallNormal)) <= FRWallAction::SameWallMaxPlaneDistance;
+	return FVector::DotProduct(Normal, LastWallNormal) >= FRWallAction::SameWallMinNormalDot &&
+		FMath::Abs(FVector::DotProduct(Hit.ImpactPoint - LastWallPoint, LastWallNormal)) <=
+		FRWallAction::SameWallMaxPlaneDistance;
 }
 
 void UFRCharacterMovementComponent::RememberWall(const FHitResult& WallHit)
@@ -269,7 +279,8 @@ float UFRCharacterMovementComponent::GetGapToWall(const FHitResult& Hit) const
 	return FVector::DotProduct(UpdatedComponent->GetComponentLocation() - Hit.ImpactPoint, WallNormal) - Radius;
 }
 
-bool UFRCharacterMovementComponent::FindNearestWall(const FVector& Forward, const FVector& InputDir, float MaxGap, FHitResult& OutHit) const
+bool UFRCharacterMovementComponent::FindNearestWall(
+	const FVector& Forward, const FVector& InputDir, float MaxGap, FHitResult& OutHit) const
 {
 	const UWorld* World = GetWorld();
 	const float Radius = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius();
@@ -278,7 +289,7 @@ bool UFRCharacterMovementComponent::FindNearestWall(const FVector& Forward, cons
 
 	// 입력 방향과 진행 방향의 좌우를 본다. 벽과 나란히 날아가도(입력·속도가 벽을 향하지 않아도) 옆 벽을 놓치지 않는다.
 	const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
-	const FVector Dirs[] = { InputDir, Right, -Right };
+	const FVector Dirs[] = {InputDir, Right, -Right};
 
 	bool bFound = false;
 	float BestGap = TNumericLimits<float>::Max();
@@ -289,7 +300,9 @@ bool UFRCharacterMovementComponent::FindNearestWall(const FVector& Forward, cons
 			continue;
 		}
 		FHitResult Hit;
-		if (!World->LineTraceSingleByChannel(Hit, Center, Center + Dir * TraceLength, ECC_Visibility, WallQueryParams) || !CanUseWall(Hit))
+		if (!World->LineTraceSingleByChannel(
+				Hit, Center, Center + Dir * TraceLength, ECC_Visibility, WallQueryParams) ||
+			!CanUseWall(Hit))
 		{
 			continue;
 		}
@@ -315,12 +328,15 @@ bool UFRCharacterMovementComponent::HasWallRunCoverage(const FHitResult& WallHit
 
 	// 머리와 발 높이 모두 벽이어야 옆으로 달린다 (낮은 난간·짧은 기둥은 오르기로 넘긴다).
 	const float CoverLength = Radius + FMath::Max(GetGapToWall(WallHit), 0.f) + FRWallRun::CoverageTolerance;
-	const float CoverZ[] = { Center.Z + HalfHeight - FRWallRun::CoverageInset, Center.Z - HalfHeight + FRWallRun::CoverageInset };
+	const float CoverZ[] = {
+		Center.Z + HalfHeight - FRWallRun::CoverageInset, Center.Z - HalfHeight + FRWallRun::CoverageInset};
 	for (const float Z : CoverZ)
 	{
 		FHitResult CoverHit;
 		const FVector Start(Center.X, Center.Y, Z);
-		if (!World->LineTraceSingleByChannel(CoverHit, Start, Start - WallNormal * CoverLength, ECC_Visibility, WallQueryParams) || !IsWallSurface(CoverHit))
+		if (!World->LineTraceSingleByChannel(
+				CoverHit, Start, Start - WallNormal * CoverLength, ECC_Visibility, WallQueryParams) ||
+			!IsWallSurface(CoverHit))
 		{
 			return false;
 		}
@@ -333,7 +349,8 @@ bool UFRCharacterMovementComponent::IsFloorWithin(float Distance) const
 	const FVector Center = UpdatedComponent->GetComponentLocation();
 	const FVector Feet(Center.X, Center.Y, GetFeetZ());
 	FHitResult FloorHit;
-	return GetWorld()->LineTraceSingleByChannel(FloorHit, Feet, Feet - FVector(0.f, 0.f, Distance), ECC_Visibility, WallQueryParams);
+	return GetWorld()->LineTraceSingleByChannel(
+		FloorHit, Feet, Feet - FVector(0.f, 0.f, Distance), ECC_Visibility, WallQueryParams);
 }
 
 FVector UFRCharacterMovementComponent::GetCameraForward2D() const
@@ -370,7 +387,8 @@ bool UFRCharacterMovementComponent::TryStartWallAction(bool bFromJumpInput)
 	EnsureWallQueryParams();
 
 	const FVector HorizontalVelocity(Velocity.X, Velocity.Y, 0.f);
-	const FVector Forward = HorizontalVelocity.SizeSquared() > KINDA_SMALL_NUMBER ? HorizontalVelocity.GetSafeNormal() : Input2D;
+	const FVector Forward =
+		HorizontalVelocity.SizeSquared() > KINDA_SMALL_NUMBER ? HorizontalVelocity.GetSafeNormal() : Input2D;
 	const float MaxGap = bOnGround ? GroundWallActionDistance : AirWallContactDistance;
 
 	// 이번 이동에서 캡슐이 부딪힌 벽을 먼저 쓰고, 없으면 가까운 벽을 찾는다.
@@ -397,7 +415,8 @@ bool UFRCharacterMovementComponent::TryStartWallAction(bool bFromJumpInput)
 
 	// 카메라가 벽을 정면에 가깝게 보면 오르고, 옆에서 보면 그 방향으로 달린다. 벽을 등지면 아무것도 하지 않는다.
 	const FVector CameraForward = GetCameraForward2D();
-	const float CameraAngle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(CameraForward, -WallNormal), -1.f, 1.f)));
+	const float CameraAngle =
+		FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(CameraForward, -WallNormal), -1.f, 1.f)));
 	if (CameraAngle > WallRunMaxCameraAngle)
 	{
 		return false;
@@ -422,7 +441,8 @@ bool UFRCharacterMovementComponent::TryStartWallAction(bool bFromJumpInput)
 	{
 		StartWallRunUp(WallHit);
 	}
-	UE_LOG(LogFRMovement, Verbose, TEXT("벽 동작 시작 (%s, 카메라 각도 %.0f도)"), bOnGround ? TEXT("땅") : TEXT("공중"), CameraAngle);
+	UE_LOG(LogFRMovement, Verbose, TEXT("벽 동작 시작 (%s, 카메라 각도 %.0f도)"), bOnGround ? TEXT("땅") : TEXT("공중"),
+		CameraAngle);
 	return true;
 }
 
@@ -434,7 +454,8 @@ void UFRCharacterMovementComponent::StartWallRunUp(const FHitResult& WallHit)
 	WallRunUpNormal = WallNormal;
 	WallRunUpWallPoint = WallHit.ImpactPoint;
 	// 느리게 다가와도 벽에 금방 붙도록 최소 접근 속도를 둔다.
-	WallRunUpApproachSpeed = FMath::Max(FVector::DotProduct(HorizontalVelocity, -WallNormal), FRWallRunUp::MinApproachSpeed);
+	WallRunUpApproachSpeed =
+		FMath::Max(FVector::DotProduct(HorizontalVelocity, -WallNormal), FRWallRunUp::MinApproachSpeed);
 	WallRunUpStartFeetZ = GetFeetZ();
 	WallRunUpElapsed = 0.f;
 	WallRunUpProfileStartZ = WallRunUpStartFeetZ;
@@ -457,14 +478,16 @@ void UFRCharacterMovementComponent::StartWallRun(const FHitResult& WallHit, cons
 	// 언리얼은 Z 위 왼손 좌표계라 Up x Forward가 오른쪽이다. 벽(법선 반대쪽)이 오른쪽에 있으면 Right.
 	const FVector Right = FVector::CrossProduct(FVector::UpVector, WallRunDirection);
 	WallRunSide = FVector::DotProduct(-WallNormal, Right) >= 0.f ? EFRWallSide::Right : EFRWallSide::Left;
-	WallRunSpeed = FMath::Clamp(FVector::DotProduct(HorizontalVelocity, WallRunDirection), MinWallRunSpeed, MaxWallRunSpeed);
+	WallRunSpeed =
+		FMath::Clamp(FVector::DotProduct(HorizontalVelocity, WallRunDirection), MinWallRunSpeed, MaxWallRunSpeed);
 	WallRunElapsed = 0.f;
 	PendingWallRunEndReason = EFRWallRunEndReason::Cancelled;
 	RememberWall(WallHit);
 	Velocity = WallRunDirection * WallRunSpeed + FVector(0.f, 0.f, WallRunStartUpSpeed);
 
 	SetMovementMode(MOVE_Custom, static_cast<uint8>(EFRCustomMovementMode::WallRun));
-	UE_LOG(LogFRMovement, Verbose, TEXT("벽 달리기 시작: %s, 속도 %.0f"), WallRunSide == EFRWallSide::Right ? TEXT("오른쪽") : TEXT("왼쪽"), WallRunSpeed);
+	UE_LOG(LogFRMovement, Verbose, TEXT("벽 달리기 시작: %s, 속도 %.0f"),
+		WallRunSide == EFRWallSide::Right ? TEXT("오른쪽") : TEXT("왼쪽"), WallRunSpeed);
 	OnWallRunStarted.Broadcast(WallRunSide);
 }
 
@@ -525,7 +548,8 @@ void UFRCharacterMovementComponent::PhysWallRun(float DeltaTime, int32 Iteration
 			return;
 		}
 		const FVector HitNormal2D = FVector(Hit.Normal.X, Hit.Normal.Y, 0.f).GetSafeNormal();
-		if (Hit.Normal.Z < -FRWallRun::CeilingNormalZ || FVector::DotProduct(HitNormal2D, WallRunDirection) < -FRWallRun::BlockedDot)
+		if (Hit.Normal.Z < -FRWallRun::CeilingNormalZ ||
+			FVector::DotProduct(HitNormal2D, WallRunDirection) < -FRWallRun::BlockedDot)
 		{
 			EndWallRun(EFRWallRunEndReason::Blocked);
 			return;
@@ -538,13 +562,15 @@ void UFRCharacterMovementComponent::PhysWallRun(float DeltaTime, int32 Iteration
 	const FVector Center = UpdatedComponent->GetComponentLocation();
 	FHitResult WallHit;
 	const FVector TraceEnd = Center - WallRunNormal * (Radius + MaxWallRunDistance);
-	if (!GetWorld()->LineTraceSingleByChannel(WallHit, Center, TraceEnd, ECC_Visibility, WallQueryParams) || !IsWallSurface(WallHit))
+	if (!GetWorld()->LineTraceSingleByChannel(WallHit, Center, TraceEnd, ECC_Visibility, WallQueryParams) ||
+		!IsWallSurface(WallHit))
 	{
 		EndWallRun(EFRWallRunEndReason::WallEnded);
 		return;
 	}
 	const FVector NewNormal = FVector(WallHit.ImpactNormal.X, WallHit.ImpactNormal.Y, 0.f).GetSafeNormal();
-	if (FVector::DotProduct(NewNormal, WallRunNormal) < FMath::Cos(FMath::DegreesToRadians(FRWallRun::MaxNormalChangeDeg)))
+	if (FVector::DotProduct(NewNormal, WallRunNormal) <
+		FMath::Cos(FMath::DegreesToRadians(FRWallRun::MaxNormalChangeDeg)))
 	{
 		EndWallRun(EFRWallRunEndReason::WallEnded);
 		return;
@@ -580,7 +606,8 @@ bool UFRCharacterMovementComponent::TryWallJump()
 	// 벽에서 떨어지는 속도는 그대로 두고, 수평 속도 합이 상한을 넘으면 벽을 따라가는 속도를 줄인다.
 	// 연속 벽 점프로 속도가 쌓여 기본 점프보다 멀리 뛰는 것을 막는다.
 	const float AwaySpeed = FMath::Min(WallJumpAwaySpeed, WallJumpMaxHorizontalSpeed);
-	const float MaxAlongSpeed = FMath::Sqrt(FMath::Max(FMath::Square(WallJumpMaxHorizontalSpeed) - FMath::Square(AwaySpeed), 0.f));
+	const float MaxAlongSpeed =
+		FMath::Sqrt(FMath::Max(FMath::Square(WallJumpMaxHorizontalSpeed) - FMath::Square(AwaySpeed), 0.f));
 	const float AlongSpeed = FMath::Min(WallRunSpeed, MaxAlongSpeed);
 	Velocity = WallRunDirection * AlongSpeed + WallRunNormal * AwaySpeed + FVector(0.f, 0.f, WallJumpUpSpeed);
 	bAirSteerBlockedUntilLanded = true;
@@ -608,7 +635,8 @@ bool UFRCharacterMovementComponent::TryWallClimbBoost()
 	const float FeetZ = GetFeetZ();
 	WallRunUpProfileStartZ = FeetZ;
 	WallRunUpProfileStartSpeed = ClimbBoostSpeed;
-	WallRunUpProfileHeight = FMath::Max(WallRunUpStartFeetZ + MaxClimbHeight + ClimbBoostHeight - FeetZ, KINDA_SMALL_NUMBER);
+	WallRunUpProfileHeight =
+		FMath::Max(WallRunUpStartFeetZ + MaxClimbHeight + ClimbBoostHeight - FeetZ, KINDA_SMALL_NUMBER);
 	WallRunUpElapsed = 0.f;
 	UE_LOG(LogFRMovement, Verbose, TEXT("벽 타고 오르기: 박차기 (오른 높이 %.0fcm)"), FeetZ - WallRunUpStartFeetZ);
 	OnWallRunUpBoosted.Broadcast();
@@ -641,7 +669,8 @@ bool UFRCharacterMovementComponent::LaunchParapetJump(const FVector& Direction)
 	SetMovementMode(MOVE_Falling);
 	Velocity = Dir * Forward + FVector(0.f, 0.f, ParapetJumpUpSpeed);
 	SuppressAirSteering();
-	UE_LOG(LogFRMovement, Verbose, TEXT("난간 박차기 점프: 앞 %.0f, 위 %.0f (Traversal 직전 속도 %.0f)"), Forward, ParapetJumpUpSpeed, PreTraversalGroundSpeed);
+	UE_LOG(LogFRMovement, Verbose, TEXT("난간 박차기 점프: 앞 %.0f, 위 %.0f (Traversal 직전 속도 %.0f)"), Forward,
+		ParapetJumpUpSpeed, PreTraversalGroundSpeed);
 	return true;
 }
 
@@ -763,7 +792,8 @@ void UFRCharacterMovementComponent::ApplyAirSteering(float DeltaTime)
 		}
 		else
 		{
-			Dir = ClampToAirTurnLimit(FMath::VInterpNormalRotationTo(Dir, InputDir, DeltaTime, AirSteerRate * InputAmount));
+			Dir = ClampToAirTurnLimit(
+				FMath::VInterpNormalRotationTo(Dir, InputDir, DeltaTime, AirSteerRate * InputAmount));
 		}
 		Horizontal = Dir * Speed;
 	}
@@ -803,7 +833,8 @@ FRotator UFRCharacterMovementComponent::GetDeltaRotation(float DeltaTime) const
 	return Super::GetDeltaRotation(DeltaTime);
 }
 
-void UFRCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration)
+void UFRCharacterMovementComponent::CalcVelocity(
+	float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration)
 {
 	if (ShouldUseAirSteering())
 	{
@@ -840,7 +871,9 @@ void UFRCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction
 	}
 
 	// 바닥 경사: 진행 방향 기준 내리막이면 음수 (샘플 Mover 슬라이딩과 같은 정의).
-	const FVector FloorNormal = CurrentFloor.HitResult.ImpactNormal.IsNearlyZero() ? FVector::UpVector : FVector(CurrentFloor.HitResult.ImpactNormal);
+	const FVector FloorNormal = CurrentFloor.HitResult.ImpactNormal.IsNearlyZero()
+		? FVector::UpVector
+		: FVector(CurrentFloor.HitResult.ImpactNormal);
 	const float SlopeAngle = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(FloorNormal, Direction))) - 90.f;
 
 	float TargetSpeed;
@@ -857,7 +890,8 @@ void UFRCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction
 	}
 	else
 	{
-		TargetSpeed = FMath::GetMappedRangeValueClamped(FVector2D(-ShallowSlopeAngle, -SteepSlopeAngle), FVector2D(ShallowSlopeSpeed, SteepSlopeSpeed), SlopeAngle);
+		TargetSpeed = FMath::GetMappedRangeValueClamped(
+			FVector2D(-ShallowSlopeAngle, -SteepSlopeAngle), FVector2D(ShallowSlopeSpeed, SteepSlopeSpeed), SlopeAngle);
 		Rate = Speed < TargetSpeed ? SlopeAcceleration : FlatGroundDeceleration;
 	}
 
@@ -894,12 +928,14 @@ void UFRCharacterMovementComponent::OnMovementModeChanged(EMovementMode Previous
 	}
 
 	// 어떤 경로로 끝나든(가장자리 도달, 시간 초과, 리스폰, 다른 동작) 한 곳에서 종료를 알린다.
-	if (PreviousMovementMode == MOVE_Custom && PreviousCustomMode == static_cast<uint8>(EFRCustomMovementMode::WallRunUp) && !IsWallRunningUp())
+	if (PreviousMovementMode == MOVE_Custom &&
+		PreviousCustomMode == static_cast<uint8>(EFRCustomMovementMode::WallRunUp) && !IsWallRunningUp())
 	{
 		OnWallRunUpEnded.Broadcast(bWallRunUpReachedLedge);
 		bWallRunUpReachedLedge = false;
 	}
-	if (PreviousMovementMode == MOVE_Custom && PreviousCustomMode == static_cast<uint8>(EFRCustomMovementMode::WallRun) && !IsWallRunning())
+	if (PreviousMovementMode == MOVE_Custom &&
+		PreviousCustomMode == static_cast<uint8>(EFRCustomMovementMode::WallRun) && !IsWallRunning())
 	{
 		UE_LOG(LogFRMovement, Verbose, TEXT("벽 달리기 끝: %s"), *UEnum::GetValueAsString(PendingWallRunEndReason));
 		OnWallRunEnded.Broadcast(PendingWallRunEndReason);

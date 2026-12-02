@@ -49,18 +49,23 @@ void AFRDebugHUD::DrawHUD()
 	case EFRRunState::Running:
 		Line(FString::Printf(TEXT("TIME  %s"), *FRDebugHUD::FormatTime(Run->GetTotalTime())), FLinearColor::White);
 		Line(FString::Printf(TEXT("run %s   fall +%.0fs (x%d)   bonus -%.0fs (x%d)"),
-			*FRDebugHUD::FormatTime(Run->GetElapsedRunTime()), Run->GetPenaltyTime(), Run->GetFallCount(), Run->GetBonusTime(), Run->GetBonusCount()),
+				 *FRDebugHUD::FormatTime(Run->GetElapsedRunTime()), Run->GetPenaltyTime(), Run->GetFallCount(),
+				 Run->GetBonusTime(), Run->GetBonusCount()),
 			FLinearColor(0.8f, 0.8f, 0.8f));
 		break;
 	case EFRRunState::Finished:
 	{
 		const FFRRunResult Result = Run->GetLastResult();
-		Line(FString::Printf(TEXT("FINISH  %s"), *FRDebugHUD::FormatTime(Result.Record.TotalTime)), FLinearColor::Green);
+		Line(
+			FString::Printf(TEXT("FINISH  %s"), *FRDebugHUD::FormatTime(Result.Record.TotalTime)), FLinearColor::Green);
 		Line(FString::Printf(TEXT("run %s   fall +%.0fs (x%d)   bonus -%.0fs (x%d)"),
-			*FRDebugHUD::FormatTime(Result.Record.RunTime), Result.Record.PenaltyTime, Result.Record.FallCount, Result.Record.BonusTime, Result.Record.BonusCount),
+				 *FRDebugHUD::FormatTime(Result.Record.RunTime), Result.Record.PenaltyTime, Result.Record.FallCount,
+				 Result.Record.BonusTime, Result.Record.BonusCount),
 			FLinearColor(0.8f, 0.8f, 0.8f));
-		Line(Result.bDebugRun ? FString(TEXT("DEBUG RUN - not saved"))
-			: (Result.Rank > 0 ? FString::Printf(TEXT("RANK #%d"), Result.Rank) : FString(TEXT("not in top 10"))), FLinearColor::Yellow);
+		Line(Result.bDebugRun
+				? FString(TEXT("DEBUG RUN - not saved"))
+				: (Result.Rank > 0 ? FString::Printf(TEXT("RANK #%d"), Result.Rank) : FString(TEXT("not in top 10"))),
+			FLinearColor::Yellow);
 		Line(TEXT("[R] restart"), FLinearColor::White);
 		break;
 	}
@@ -74,9 +79,12 @@ void AFRDebugHUD::DrawHUD()
 	// 낙하 탈락 연출: 화면 가운데에 크게 표시한다.
 	if (Run->IsFallPresentationActive())
 	{
-		const FString Text = Run->GetLastFallPenalty() > 0.f ? FString::Printf(TEXT("FALL  +%.0fs"), Run->GetLastFallPenalty()) : FString(TEXT("FALL"));
+		const FString Text = Run->GetLastFallPenalty() > 0.f
+			? FString::Printf(TEXT("FALL  +%.0fs"), Run->GetLastFallPenalty())
+			: FString(TEXT("FALL"));
 		float Width = 0.f, Height = 0.f;
 		GetTextSize(Text, Width, Height, Font, FRDebugHUD::FallTextScale);
-		DrawText(Text, FRDebugHUD::FallTextColor, (Canvas->SizeX - Width) * 0.5f, (Canvas->SizeY - Height) * 0.4f, Font, FRDebugHUD::FallTextScale);
+		DrawText(Text, FRDebugHUD::FallTextColor, (Canvas->SizeX - Width) * 0.5f, (Canvas->SizeY - Height) * 0.4f, Font,
+			FRDebugHUD::FallTextScale);
 	}
 }

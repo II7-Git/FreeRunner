@@ -12,20 +12,20 @@
 UENUM(BlueprintType)
 enum class EFRCustomMovementMode : uint8
 {
-	None	UMETA(DisplayName = "None"),
-	Slide	UMETA(DisplayName = "Slide"),
+	None UMETA(DisplayName = "None"),
+	Slide UMETA(DisplayName = "Slide"),
 	/** 벽을 차고 위로 올라가 가장자리를 잡으러 가는 짧은 구간. */
-	WallRunUp	UMETA(DisplayName = "Wall Run Up"),
+	WallRunUp UMETA(DisplayName = "Wall Run Up"),
 	/** 공중에서 옆 벽을 따라 달린다. */
-	WallRun		UMETA(DisplayName = "Wall Run"),
+	WallRun UMETA(DisplayName = "Wall Run"),
 };
 
 /** 벽 달리기 중 벽이 캐릭터의 어느 쪽에 있는지. */
 UENUM(BlueprintType)
 enum class EFRWallSide : uint8
 {
-	Left	UMETA(DisplayName = "Left"),
-	Right	UMETA(DisplayName = "Right"),
+	Left UMETA(DisplayName = "Left"),
+	Right UMETA(DisplayName = "Right"),
 };
 
 /** 벽 달리기가 끝난 이유. 겉모습(몽타주 정리)과 로그에 쓴다. */
@@ -33,19 +33,19 @@ UENUM(BlueprintType)
 enum class EFRWallRunEndReason : uint8
 {
 	/** 벽이 끝났거나 벽이 크게 꺾였다. */
-	WallEnded	UMETA(DisplayName = "Wall Ended"),
+	WallEnded UMETA(DisplayName = "Wall Ended"),
 	/** 최대 시간을 다 썼다. */
-	Timeout		UMETA(DisplayName = "Timeout"),
+	Timeout UMETA(DisplayName = "Timeout"),
 	/** 벽 차고 점프로 떨어졌다. */
-	Jumped		UMETA(DisplayName = "Jumped"),
+	Jumped UMETA(DisplayName = "Jumped"),
 	/** 바닥에 닿았다. */
-	Landed		UMETA(DisplayName = "Landed"),
+	Landed UMETA(DisplayName = "Landed"),
 	/** 앞이 막혔거나 천장에 닿았다. */
-	Blocked		UMETA(DisplayName = "Blocked"),
+	Blocked UMETA(DisplayName = "Blocked"),
 	/** 입력을 벽 반대쪽으로 꺾어 스스로 떨어졌다. */
-	Released	UMETA(DisplayName = "Released"),
+	Released UMETA(DisplayName = "Released"),
 	/** 리스폰 등 외부에서 끊었다. */
-	Cancelled	UMETA(DisplayName = "Cancelled"),
+	Cancelled UMETA(DisplayName = "Cancelled"),
 };
 
 /** 한 판(런)의 진행 상태. */
@@ -53,22 +53,22 @@ UENUM(BlueprintType)
 enum class EFRRunState : uint8
 {
 	/** 출발 옥상에서 대기 중. 출발 영역을 벗어나면 Running이 된다. */
-	Ready		UMETA(DisplayName = "Ready"),
-	Running		UMETA(DisplayName = "Running"),
+	Ready UMETA(DisplayName = "Ready"),
+	Running UMETA(DisplayName = "Running"),
 	/** 도착 옥상에 섰다. 재시작 전까지 낙하·획득을 무시한다. */
-	Finished	UMETA(DisplayName = "Finished"),
+	Finished UMETA(DisplayName = "Finished"),
 };
 
 /** 코스 건물 컨셉 (기획서 3-2). 옥상 오브젝트 구성의 기준. */
 UENUM(BlueprintType)
 enum class EFRBuildingConcept : uint8
 {
-	Brownstone		UMETA(DisplayName = "Brownstone"),
-	PrewarApartment	UMETA(DisplayName = "Prewar Apartment"),
-	Office			UMETA(DisplayName = "Office"),
-	Factory			UMETA(DisplayName = "Factory / Warehouse"),
-	Construction	UMETA(DisplayName = "Construction Site"),
-	Tower			UMETA(DisplayName = "Tower / Hotel"),
+	Brownstone UMETA(DisplayName = "Brownstone"),
+	PrewarApartment UMETA(DisplayName = "Prewar Apartment"),
+	Office UMETA(DisplayName = "Office"),
+	Factory UMETA(DisplayName = "Factory / Warehouse"),
+	Construction UMETA(DisplayName = "Construction Site"),
+	Tower UMETA(DisplayName = "Tower / Hotel"),
 };
 
 /** 옥상 오브젝트 종류 (기획서 3-3). 종류마다 동작이 확실히 나오는 기본 치수가 정해져 있다. */
@@ -76,62 +76,62 @@ UENUM(BlueprintType)
 enum class EFRRooftopPropType : uint8
 {
 	/** 박스 하나를 크기·성질을 직접 정해 만든다. */
-	Custom			UMETA(DisplayName = "Custom"),
+	Custom UMETA(DisplayName = "Custom"),
 	/** 실외기 200x120x130 - 맨틀 */
-	ACUnit			UMETA(DisplayName = "AC Unit (Mantle)"),
+	ACUnit UMETA(DisplayName = "AC Unit (Mantle)"),
 	/** 자재 더미 200x150x120 - 맨틀 */
-	MaterialPile	UMETA(DisplayName = "Material Pile (Mantle)"),
+	MaterialPile UMETA(DisplayName = "Material Pile (Mantle)"),
 	/** 낮은 담장 300x20x100 - 허들 */
-	LowWall			UMETA(DisplayName = "Low Wall (Hurdle)"),
+	LowWall UMETA(DisplayName = "Low Wall (Hurdle)"),
 	/** 옥상 평상 200x50x75 - 허들 */
-	RoofBench		UMETA(DisplayName = "Roof Bench (Hurdle)"),
+	RoofBench UMETA(DisplayName = "Roof Bench (Hurdle)"),
 	/** 계단실 400x300x350 - 벽 타고 오르기 */
-	Stairhouse		UMETA(DisplayName = "Stairhouse (Wall Climb)"),
+	Stairhouse UMETA(DisplayName = "Stairhouse (Wall Climb)"),
 	/** 기계실 600x400x450 - 오르기 + 박차기 */
-	MachineRoom		UMETA(DisplayName = "Machine Room (Climb + Boost)"),
+	MachineRoom UMETA(DisplayName = "Machine Room (Climb + Boost)"),
 	/** 비계 한 층 300x150x200 - 샘플 높은 벽 오르기 */
-	ScaffoldTier	UMETA(DisplayName = "Scaffold Tier (High Climb)"),
+	ScaffoldTier UMETA(DisplayName = "Scaffold Tier (High Climb)"),
 	/** 굴뚝 80x80x180 - 피해 가기 (벽 동작 없음) */
-	Chimney			UMETA(DisplayName = "Chimney (Avoid)"),
+	Chimney UMETA(DisplayName = "Chimney (Avoid)"),
 	/** 합판 가벽 800x20x350 - 벽 달리기 */
-	PlywoodWall		UMETA(DisplayName = "Plywood Wall (Wall Run)"),
+	PlywoodWall UMETA(DisplayName = "Plywood Wall (Wall Run)"),
 	/** 덕트 400x80, 아래 틈 140 - 슬라이딩 통과 */
-	Duct			UMETA(DisplayName = "Duct (Slide Under)"),
+	Duct UMETA(DisplayName = "Duct (Slide Under)"),
 	/** 물탱크 300x300x400, 다리 사이 140 - 슬라이딩 통과 */
-	WaterTank		UMETA(DisplayName = "Water Tank (Slide Under)"),
+	WaterTank UMETA(DisplayName = "Water Tank (Slide Under)"),
 	/** 광고판 프레임 1000x20x400 패널 - 벽 달리기 */
-	BillboardFrame	UMETA(DisplayName = "Billboard Frame (Wall Run)"),
+	BillboardFrame UMETA(DisplayName = "Billboard Frame (Wall Run)"),
 
 	// 꾸밈 오브젝트 (2026-12-01). 옥상을 채우는 용도이며 벽 동작은 막는다. 기존 값 뒤에 붙여 저장된 레벨의 값이 바뀌지 않게 한다.
 
 	/** 화분 60x60x60 - 꾸밈 */
-	Planter			UMETA(DisplayName = "Planter (Decor)"),
+	Planter UMETA(DisplayName = "Planter (Decor)"),
 	/** 화분대 200x50x75 - 허들 */
-	PlanterBox		UMETA(DisplayName = "Planter Box (Hurdle)"),
+	PlanterBox UMETA(DisplayName = "Planter Box (Hurdle)"),
 	/** 천창 150x100x40 - 밟고 지나감 */
-	Skylight		UMETA(DisplayName = "Skylight (Step Over)"),
+	Skylight UMETA(DisplayName = "Skylight (Step Over)"),
 	/** 옥상 출입 해치 100x100x60 - 꾸밈 */
-	RoofHatch		UMETA(DisplayName = "Roof Hatch (Decor)"),
+	RoofHatch UMETA(DisplayName = "Roof Hatch (Decor)"),
 	/** 배기 파이프 30x30x120 - 꾸밈 */
-	VentPipe		UMETA(DisplayName = "Vent Pipe (Decor)"),
+	VentPipe UMETA(DisplayName = "Vent Pipe (Decor)"),
 	/** 빨랫줄 기둥 한 쌍 (기둥 10x10x200, 400 간격) - 꾸밈. 줄은 충돌 때문에 만들지 않는다. */
 	ClotheslinePosts UMETA(DisplayName = "Clothesline Posts (Decor)"),
 	/** 배기팬 100x100x80 - 꾸밈 */
-	ExhaustFan		UMETA(DisplayName = "Exhaust Fan (Decor)"),
+	ExhaustFan UMETA(DisplayName = "Exhaust Fan (Decor)"),
 	/**
 	 * 판자 경사로 - 높이가 다른 옥상·발판 사이를 달려서 오르내린다.
 	 * SizeOverride X = 수평 거리, Y = 폭, Z = 오르는 높이. 기울기는 자동으로 계산한다 (기본 600x200x300).
 	 */
-	Ramp			UMETA(DisplayName = "Ramp Plank (Up/Down)"),
+	Ramp UMETA(DisplayName = "Ramp Plank (Up/Down)"),
 };
 
 /** 옥상 영역의 역할. */
 UENUM(BlueprintType)
 enum class EFRRooftopRole : uint8
 {
-	Normal	UMETA(DisplayName = "Normal"),
-	Start	UMETA(DisplayName = "Start"),
-	Goal	UMETA(DisplayName = "Goal"),
+	Normal UMETA(DisplayName = "Normal"),
+	Start UMETA(DisplayName = "Start"),
+	Goal UMETA(DisplayName = "Goal"),
 };
 
 /** 기록 한 건. 저장 파일과 결과 화면에서 같이 쓴다. */

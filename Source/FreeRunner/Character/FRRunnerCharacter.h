@@ -97,7 +97,8 @@ protected:
 	TObjectPtr<UAnimMontage> WallRunUpMontage;
 
 	/** 벽 차고 오르기 몽타주 재생 속도. bMatchMontageToClimbTime이 켜져 있으면 쓰지 않는다. */
-	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0.1", EditCondition = "!bMatchMontageToClimbTime"))
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp",
+		meta = (ClampMin = "0.1", EditCondition = "!bMatchMontageToClimbTime"))
 	float WallRunUpMontagePlayRate = 1.f;
 
 	/** 켜면 몽타주가 최대 높이까지 오르는 시간에 맞춰 끝나도록 재생 속도를 정한다. 오르기 높이·속도를 바꿔도 동작이 맞는다. */
@@ -105,7 +106,8 @@ protected:
 	bool bMatchMontageToClimbTime = true;
 
 	/** 재생 속도를 자동으로 맞출 때의 범위. 너무 빠르거나 느린 동작을 막는다. */
-	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0.1", EditCondition = "bMatchMontageToClimbTime"))
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp",
+		meta = (ClampMin = "0.1", EditCondition = "bMatchMontageToClimbTime"))
 	FFloatInterval MatchedMontagePlayRateRange = FFloatInterval(0.7f, 1.8f);
 
 	/** 가장자리를 못 잡고 떨어질 때 몽타주를 끄는 블렌드 시간 (초). */

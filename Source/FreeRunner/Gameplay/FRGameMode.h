@@ -27,7 +27,8 @@ public:
 	float RespawnDelaySeconds = 0.5f;
 
 	/** 낙하 연출 슬로우 모션 배율 (전체 시간 배율, 1 = 정상 속도). */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FreeRunner|Run", meta = (ClampMin = "0.01", ClampMax = "1"))
+	UPROPERTY(
+		EditDefaultsOnly, BlueprintReadOnly, Category = "FreeRunner|Run", meta = (ClampMin = "0.01", ClampMax = "1"))
 	float FallSlowMoTimeDilation = 0.25f;
 
 	/** 낙하 연출 슬로우 모션을 유지하는 실제 시간 (초). 연출 전체 길이 = 이 값 + RespawnDelaySeconds. */

@@ -224,35 +224,43 @@ public:
 	bool bUseAirSteering = true;
 
 	/** 수평 진행 방향을 입력 쪽으로 트는 속도 (도/초, 입력 크기에 비례). */
-	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl",
+		meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
 	float AirSteerRate = 180.f;
 
 	/** 공중에서 진행 방향을 틀 수 있는 최대 각도 (도, 공중에 뜬 순간의 방향 기준). 좌우 입력으로 옆으로 너무 멀리 가지 않게 한다 (2026-12-01). */
-	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", ClampMax = "180", EditCondition = "bUseAirSteering"))
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl",
+		meta = (ClampMin = "0", ClampMax = "180", EditCondition = "bUseAirSteering"))
 	float AirMaxTurnAngle = 30.f;
 
 	/** 수평 속도가 AirAccelSpeedLimit보다 느릴 때 입력 쪽으로 붙는 가속 (cm/s^2). 제자리 점프도 조금 움직일 수 있게 한다. */
-	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl",
+		meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
 	float AirAccel = 1000.f;
 
 	/** 공중 가속으로 올릴 수 있는 수평 속도 상한 (cm/s). 이보다 빠르게 뛴 점프(달리기·질주)는 가속하지 않아 최대 비거리가 그대로다. 뒤로 꺾어 멈춘 뒤에는 이 속도까지 반대로 갈 수 있다. */
-	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl",
+		meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
 	float AirAccelSpeedLimit = 400.f;
 
 	/** 입력이 진행 방향 뒤쪽(내적이 이 값 이하)이면 틀지 않고 감속만 한다. -0.5 = 120도 넘게 꺾음. */
-	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "-1", ClampMax = "0", EditCondition = "bUseAirSteering"))
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl",
+		meta = (ClampMin = "-1", ClampMax = "0", EditCondition = "bUseAirSteering"))
 	float AirBrakeInputDot = -0.5f;
 
 	/** 뒤로 꺾었을 때 수평 감속 (cm/s^2). */
-	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl",
+		meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
 	float AirBrakeDecel = 1500.f;
 
 	/** 공중에서 몸이 도는 속도 (도/초). 샘플 BP가 매 틱 공중 회전을 200으로 넣으므로 여기서 덮어쓴다. */
-	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl",
+		meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
 	float AirRotationRate = 720.f;
 
 	/** 벽 차고 점프·난간 박차기·보조 올라서기 직후 조향을 멈추는 시간 (초). 발사 방향이 입력 때문에 바로 꺾이지 않게 한다. */
-	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl", meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|AirControl",
+		meta = (ClampMin = "0", EditCondition = "bUseAirSteering"))
 	float AirSteerDelayAfterLaunch = 0.25f;
 
 	// ---- 슬라이딩 ----
@@ -354,7 +362,8 @@ protected:
 	/** 공중 이동 뒤 벽에 닿아 있으면 벽 동작을 시작한다. */
 	virtual void PhysFalling(float DeltaTime, int32 Iterations) override;
 	/** 공중에서 부딪힌 벽을 기억해 둔다. */
-	virtual void HandleImpact(const FHitResult& Hit, float TimeSlice = 0.f, const FVector& MoveDelta = FVector::ZeroVector) override;
+	virtual void HandleImpact(
+		const FHitResult& Hit, float TimeSlice = 0.f, const FVector& MoveDelta = FVector::ZeroVector) override;
 	virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
 	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
 	/** 공중에서는 AirRotationRate로 돈다. */
@@ -377,7 +386,12 @@ private:
 	 * 손 높이에서 벽이 끝났는지 보고, 끝났으면 그 위 가장자리를 찾는다.
 	 * @return 아직 벽이 이어지면 Continue, 잡을 수 있는 가장자리면 Reached, 잡을 수 없으면(가장자리 없음·다른 종류) Failed
 	 */
-	enum class ELedgeCheck : uint8 { Continue, Reached, Failed };
+	enum class ELedgeCheck : uint8
+	{
+		Continue,
+		Reached,
+		Failed
+	};
 	ELedgeCheck CheckWallRunUpLedge();
 	bool IsWallSurface(const FHitResult& Hit) const;
 

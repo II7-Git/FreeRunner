@@ -38,19 +38,23 @@ public:
 	EFRRooftopPropType PropType = EFRRooftopPropType::ACUnit;
 
 	/** 전체 크기 X·Y·Z (cm). 축마다 0이면 그 종류의 기본값. 조각 위치·크기가 비율대로 늘어난다. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop", meta = (EditCondition = "PropType != EFRRooftopPropType::Custom", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop",
+		meta = (EditCondition = "PropType != EFRRooftopPropType::Custom", EditConditionHides))
 	FVector SizeOverride = FVector::ZeroVector;
 
 	/** Custom 박스 크기 (cm). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop", meta = (EditCondition = "PropType == EFRRooftopPropType::Custom", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop",
+		meta = (EditCondition = "PropType == EFRRooftopPropType::Custom", EditConditionHides))
 	FVector CustomSize = FVector(200.f, 200.f, 100.f);
 
 	/** Custom 박스에서 샘플 동작(허들·맨틀·잡기)이 나오게 할지. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop", meta = (EditCondition = "PropType == EFRRooftopPropType::Custom", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop",
+		meta = (EditCondition = "PropType == EFRRooftopPropType::Custom", EditConditionHides))
 	bool bCustomTraversable = true;
 
 	/** Custom 박스에서 벽 동작(벽 오르기·벽 달리기)을 허용할지. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop", meta = (EditCondition = "PropType == EFRRooftopPropType::Custom", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Prop",
+		meta = (EditCondition = "PropType == EFRRooftopPropType::Custom", EditConditionHides))
 	bool bCustomAllowWallAction = true;
 
 	/** 조각에 쓸 블록 클래스. 샘플 LevelBlock / BP_FRLevelBlockTraversable(샘플 Traversable 블록의 자식, 가장자리 계산 수정). */

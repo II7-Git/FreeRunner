@@ -21,8 +21,10 @@ class FREERUNNER_API UFRCameraModifier : public UCameraModifier
 	GENERATED_BODY()
 
 public:
-	virtual void ModifyCamera(float DeltaTime, FVector ViewLocation, FRotator ViewRotation, float FOV, FVector& NewViewLocation, FRotator& NewViewRotation, float& NewFOV) override;
-	virtual void ModifyPostProcess(float DeltaTime, float& PostProcessBlendWeight, FPostProcessSettings& PostProcessSettings) override;
+	virtual void ModifyCamera(float DeltaTime, FVector ViewLocation, FRotator ViewRotation, float FOV,
+		FVector& NewViewLocation, FRotator& NewViewRotation, float& NewFOV) override;
+	virtual void ModifyPostProcess(
+		float DeltaTime, float& PostProcessBlendWeight, FPostProcessSettings& PostProcessSettings) override;
 
 private:
 	/** 지금 바라보는 폰의 연출 컴포넌트. 폰이 바뀔 때만 다시 찾는다. */

@@ -83,14 +83,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building")
 	bool bHasRooftopZone = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building", meta = (EditCondition = "bHasRooftopZone"))
+	UPROPERTY(
+		EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building", meta = (EditCondition = "bHasRooftopZone"))
 	EFRRooftopRole RooftopRole = EFRRooftopRole::Normal;
 
 	/** 리스폰 지점 (지붕 윗면 기준 X·Y 위치 비율 0~1)과 바라볼 방향(Yaw, 도). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building", meta = (EditCondition = "bHasRooftopZone"))
+	UPROPERTY(
+		EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building", meta = (EditCondition = "bHasRooftopZone"))
 	FVector2D RespawnPointRatio = FVector2D(0.5f, 0.5f);
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building", meta = (EditCondition = "bHasRooftopZone"))
+	UPROPERTY(
+		EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Building", meta = (EditCondition = "bHasRooftopZone"))
 	float RespawnYaw = 0.f;
 
 	/** 본체·캡·난간의 겉모습 재질 (MI_FR_*, 월드 정렬: 옆면 벽·윗면 지붕). 비어 있으면 샘플 격자 그대로. 충돌·판정은 바뀌지 않는다. */
@@ -106,8 +109,10 @@ public:
 
 private:
 	/** 자식 액터 하나를 클래스·상대 위치·크기(cm)로 맞춘다. Size는 블록 한 칸(100cm) 기준으로 스케일이 된다. */
-	void SetupBlock(UChildActorComponent* Component, UClass* BlockClass, const FVector& Offset, const FVector& Size) const;
-	void SetupParapet(UChildActorComponent* Component, UClass* BlockClass, const FFRParapetSide& Side, const FVector& Offset, const FVector& SizeXY) const;
+	void SetupBlock(
+		UChildActorComponent* Component, UClass* BlockClass, const FVector& Offset, const FVector& Size) const;
+	void SetupParapet(UChildActorComponent* Component, UClass* BlockClass, const FFRParapetSide& Side,
+		const FVector& Offset, const FVector& SizeXY) const;
 	void SetupRooftopZone() const;
 	/** 옥상 영역 액터에 역할·크기·리스폰 지점을 넣는다. */
 	void ApplyRooftopZoneSettings(AActor* ZoneActor) const;

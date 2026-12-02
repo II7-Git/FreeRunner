@@ -14,10 +14,10 @@ class UStaticMeshComponent;
 UENUM(BlueprintType)
 enum class EFRElevatorState : uint8
 {
-	AtBottom	UMETA(DisplayName = "At Bottom"),
-	MovingUp	UMETA(DisplayName = "Moving Up"),
-	AtTop		UMETA(DisplayName = "At Top"),
-	MovingDown	UMETA(DisplayName = "Moving Down"),
+	AtBottom UMETA(DisplayName = "At Bottom"),
+	MovingUp UMETA(DisplayName = "Moving Up"),
+	AtTop UMETA(DisplayName = "At Top"),
+	MovingDown UMETA(DisplayName = "Moving Down"),
 };
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FFROnElevatorStateChangedSignature, EFRElevatorState);
@@ -90,13 +90,16 @@ protected:
 
 private:
 	UFUNCTION()
-	void HandlePlatformButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+	void HandlePlatformButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
 	UFUNCTION()
-	void HandleBottomCallButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+	void HandleBottomCallButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
 	UFUNCTION()
-	void HandleTopCallButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+	void HandleTopCallButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
 	/** 우리 플레이어 캐릭터인지 (다른 액터는 버튼을 누르지 않는다). */
 	static bool IsRunner(const AActor* Actor);
@@ -104,7 +107,10 @@ private:
 	void SetState(EFRElevatorState NewState);
 	/** 지금 누를 수 있는 버튼만 올라와 보이게 한다. */
 	void UpdateButtonVisuals();
-	bool IsIdle() const { return (State == EFRElevatorState::AtBottom || State == EFRElevatorState::AtTop) && !bDeparting; }
+	bool IsIdle() const
+	{
+		return (State == EFRElevatorState::AtBottom || State == EFRElevatorState::AtTop) && !bDeparting;
+	}
 
 	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Elevator")
 	TObjectPtr<USceneComponent> Root;

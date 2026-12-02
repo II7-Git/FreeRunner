@@ -54,7 +54,8 @@ void AFRGoalBeacon::OnConstruction(const FTransform& Transform)
 	{
 		Beam->SetMaterial(0, BeamMaterial);
 		// 머티리얼 인스턴스 다이내믹을 만들어 레벨의 기둥마다 색을 다르게 줄 수 있게 한다.
-		Beam->SetVectorParameterValueOnMaterials(FRGoalBeacon::ColorParam, FVector(BeamColor.R, BeamColor.G, BeamColor.B));
+		Beam->SetVectorParameterValueOnMaterials(
+			FRGoalBeacon::ColorParam, FVector(BeamColor.R, BeamColor.G, BeamColor.B));
 		Beam->SetScalarParameterValueOnMaterials(FRGoalBeacon::IntensityParam, BeamIntensity);
 	}
 

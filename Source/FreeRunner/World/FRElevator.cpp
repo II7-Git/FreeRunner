@@ -99,7 +99,8 @@ void AFRElevator::OnConstruction(const FTransform& Transform)
 
 	const float Unit = FRElevator::CubeSize;
 	Platform->SetRelativeLocation(FVector(0.f, 0.f, -FRElevator::PlatformThickness * 0.5f));
-	Platform->SetRelativeScale3D(FVector(PlatformSize.X / Unit, PlatformSize.Y / Unit, FRElevator::PlatformThickness / Unit));
+	Platform->SetRelativeScale3D(
+		FVector(PlatformSize.X / Unit, PlatformSize.Y / Unit, FRElevator::PlatformThickness / Unit));
 
 	const FVector ButtonScale(ButtonSize / Unit, ButtonSize / Unit, FRElevator::ButtonThickness / Unit);
 	const FVector TriggerExtent(ButtonSize * 0.5f, ButtonSize * 0.5f, FRElevator::TriggerHeight * 0.5f);
@@ -143,7 +144,8 @@ bool AFRElevator::IsRunner(const AActor* Actor)
 	return IsValid(Actor) && Actor->IsA<AFRRunnerCharacter>();
 }
 
-void AFRElevator::HandlePlatformButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+void AFRElevator::HandlePlatformButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
 	if (!IsRunner(OtherActor) || !IsIdle())
 	{
@@ -151,13 +153,12 @@ void AFRElevator::HandlePlatformButton(UPrimitiveComponent* OverlappedComponent,
 	}
 	bDeparting = true;
 	UpdateButtonVisuals();
-	GetWorldTimerManager().SetTimer(DepartTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
-	{
-		Depart();
-	}), FMath::Max(DepartDelay, KINDA_SMALL_NUMBER), false);
+	GetWorldTimerManager().SetTimer(DepartTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { Depart(); }),
+		FMath::Max(DepartDelay, KINDA_SMALL_NUMBER), false);
 }
 
-void AFRElevator::HandleBottomCallButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+void AFRElevator::HandleBottomCallButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
 	if (IsRunner(OtherActor))
 	{
@@ -165,7 +166,8 @@ void AFRElevator::HandleBottomCallButton(UPrimitiveComponent* OverlappedComponen
 	}
 }
 
-void AFRElevator::HandleTopCallButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+void AFRElevator::HandleTopCallButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
 	if (IsRunner(OtherActor))
 	{
@@ -191,7 +193,8 @@ bool AFRElevator::RequestMoveTo(bool bToTop)
 	MoveElapsed = 0.f;
 	SetState(bToTop ? EFRElevatorState::MovingUp : EFRElevatorState::MovingDown);
 	SetActorTickEnabled(true);
-	UE_LOG(LogFRGameplay, Verbose, TEXT("%s: %s (%.1f초)"), *GetName(), bToTop ? TEXT("위로 출발") : TEXT("아래로 출발"), MoveDuration);
+	UE_LOG(LogFRGameplay, Verbose, TEXT("%s: %s (%.1f초)"), *GetName(),
+		bToTop ? TEXT("위로 출발") : TEXT("아래로 출발"), MoveDuration);
 	return true;
 }
 
