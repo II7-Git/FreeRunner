@@ -30,9 +30,13 @@ protected:
 	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
-	/** 기록 시간 (주행 + 패널티 - 보너스). */
-	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UTextBlock> TimeText;
+	/**
+	 * 기록 시간 (주행 + 패널티 - 보너스) "MM:SS.cc"의 글자 칸. WBP에 TimeChar_0 ~ TimeChar_7 이름으로 둔다.
+	 * Bangers는 숫자 폭이 제각각이라 한 줄 글자로 쓰면 1/100초가 바뀔 때마다 시간 전체가 좌우로 흔들렸다.
+	 * 칸마다 폭이 고정된 상자(SizeBox) 안에 글자 하나를 가운데 맞춤으로 두어 자리를 고정한다.
+	 */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> TimeChars;
 
 	/** 시간 아래 작은 줄: 낙하·보너스 횟수. */
 	UPROPERTY(meta = (BindWidget))
@@ -92,9 +96,14 @@ private:
 
 	void RefreshStats();
 	void RefreshTime(bool bForce);
+	void SetTimeChar(int32 Index, TCHAR Char);
 
 	TWeakObjectPtr<UFRRunSubsystem> RunSubsystem;
 	/** 마지막으로 표시한 시간 (1/100초). 같으면 글자를 다시 만들지 않는다. */
 	int32 ShownCentiseconds = INDEX_NONE;
+	/** 칸마다 지금 보이는 글자. 바뀐 칸만 SetText한다. */
+	TArray<TCHAR, TInlineAllocator<8>> ShownChars;
+	/** '0'~'9', ':', '.' 글자 FText를 미리 만들어 두고 매 프레임 재사용한다. */
+	TArray<FText, TInlineAllocator<12>> GlyphTexts;
 	int32 NextExclamation = 0;
 };
