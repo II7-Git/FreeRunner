@@ -33,6 +33,17 @@ public:
 	/** 리스폰할 때 캐릭터 발이 놓일 위치와 바라볼 방향. */
 	FTransform GetRespawnTransform() const;
 
+	/**
+	 * 캐릭터가 끼지 않는 리스폰 위치 (발 위치 + 바라볼 방향).
+	 * 리스폰 지점부터 보고, 막혀 있으면 둘레를 고리 모양으로 넓혀 가며 영역 안에서 찾는다.
+	 * 후보는 지붕 높이의 걸을 수 있는 바닥이 있고(오브젝트 위·틈 제외) 캡슐이 아무것도 겹치지 않아야 한다.
+	 * 리스폰할 때만 부른다 (트레이스 수십 번). 찾지 못하면 리스폰 지점을 그대로 돌려준다.
+	 * @param CapsuleRadius 캐릭터 캡슐 반지름
+	 * @param CapsuleHalfHeight 캐릭터 캡슐 반 높이
+	 * @param IgnoreActor 검사에서 뺄 액터 (리스폰할 캐릭터 자신)
+	 */
+	FTransform FindSafeRespawnTransform(float CapsuleRadius, float CapsuleHalfHeight, const AActor* IgnoreActor) const;
+
 	UBoxComponent* GetArea() const { return Area; }
 
 	/**
