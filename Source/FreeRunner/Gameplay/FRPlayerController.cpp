@@ -55,6 +55,12 @@ void AFRPlayerController::BeginPlay()
 	}
 }
 
+void AFRPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	OnPauseRequested.Clear();
+	Super::EndPlay(EndPlayReason);
+}
+
 void AFRPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
@@ -69,6 +75,15 @@ void AFRPlayerController::SetupInputComponent()
 	{
 		EnhancedInput->BindAction(Restart, ETriggerEvent::Started, this, &AFRPlayerController::HandleRestart);
 	}
+	if (UInputAction* Pause = PauseAction.LoadSynchronous())
+	{
+		EnhancedInput->BindAction(Pause, ETriggerEvent::Started, this, &AFRPlayerController::HandlePause);
+	}
+	else
+	{
+		UE_LOG(LogFRGameplay, Warning,
+			TEXT("PauseAction이 지정되지 않아 일시정지 키가 동작하지 않습니다. (PC_FR 기본값 확인)"));
+	}
 
 	// Enhanced Input의 디버그 키 바인딩은 Shipping 빌드에서 자동으로 빠진다.
 	for (int32 Index = 0; Index < FRDebugTeleportKeys::NumKeys; ++Index)
@@ -80,14 +95,27 @@ void AFRPlayerController::SetupInputComponent()
 
 void AFRPlayerController::HandleRestart(const FInputActionValue& Value)
 {
+	if (bRunInputBlocked)
+	{
+		return;
+	}
 	if (UFRRunSubsystem* Run = GetWorld()->GetSubsystem<UFRRunSubsystem>())
 	{
 		Run->RestartRun();
 	}
 }
 
+void AFRPlayerController::HandlePause(const FInputActionValue& Value)
+{
+	OnPauseRequested.Broadcast();
+}
+
 void AFRPlayerController::HandleDebugTeleportKey(FKey Key, FInputActionValue Value)
 {
+	if (bRunInputBlocked)
+	{
+		return;
+	}
 	for (int32 Index = 0; Index < FRDebugTeleportKeys::NumKeys; ++Index)
 	{
 		if (Key == FRDebugTeleportKeys::GetKey(Index))
