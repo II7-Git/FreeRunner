@@ -14,7 +14,10 @@ public class FreeRunner : ModuleRules
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
-			"GameplayTags"
+			"GameplayTags",
+			"UMG",
+			"Slate",
+			"SlateCore"
 		});
 
 		// 모듈 루트 기준 include (예: #include "Core/FRLogChannels.h")

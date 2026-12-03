@@ -126,6 +126,8 @@ private:
 	float GetFallSlowMoSeconds() const;
 	AFRRooftopZone* FindZoneAt(const FVector& Location) const;
 	AFRRooftopZone* FindStartZone() const;
+	/** 캐릭터 캡슐 크기로 그 옥상의 끼지 않는 리스폰 위치를 찾는다. */
+	static FTransform GetSafeRespawnTransform(const AFRRooftopZone* Zone, const AFRRunnerCharacter* Runner);
 	AFRRunnerCharacter* GetLocalRunner() const;
 	float GetFallPenaltySeconds() const;
 	float GetRespawnDelaySeconds() const;

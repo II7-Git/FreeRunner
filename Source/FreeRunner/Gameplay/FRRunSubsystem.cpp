@@ -12,6 +12,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
+#include "Components/CapsuleComponent.h"
 
 const FName UFRRunSubsystem::BackgroundTag(TEXT("FRBackground"));
 
@@ -293,6 +294,17 @@ void UFRRunSubsystem::CancelFallPresentation()
 	SetFallPresentationActive(false);
 }
 
+FTransform UFRRunSubsystem::GetSafeRespawnTransform(const AFRRooftopZone* Zone, const AFRRunnerCharacter* Runner)
+{
+	const UCapsuleComponent* Capsule = Runner->GetCapsuleComponent();
+	if (!IsValid(Capsule))
+	{
+		return Zone->GetRespawnTransform();
+	}
+	return Zone->FindSafeRespawnTransform(
+		Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight(), Runner);
+}
+
 void UFRRunSubsystem::ExecuteRespawn()
 {
 	bRespawnPending = false;
@@ -316,7 +328,7 @@ void UFRRunSubsystem::ExecuteRespawn()
 			LogFRGameplay, Warning, TEXT("리스폰할 옥상이 없습니다. 레벨에 Start 역할의 AFRRooftopZone을 배치하세요."));
 		return;
 	}
-	Runner->ResetForRespawn(Target->GetRespawnTransform());
+	Runner->ResetForRespawn(GetSafeRespawnTransform(Target, Runner));
 }
 
 void UFRRunSubsystem::NotifyBonusCollected(AFRTimeBonusPickup* Pickup)
@@ -403,7 +415,7 @@ void UFRRunSubsystem::RestartRun()
 	AFRRunnerCharacter* Runner = GetLocalRunner();
 	if (IsValid(Start) && IsValid(Runner))
 	{
-		Runner->ResetForRespawn(Start->GetRespawnTransform());
+		Runner->ResetForRespawn(GetSafeRespawnTransform(Start, Runner));
 	}
 	UE_LOG(LogFRGameplay, Log, TEXT("재시작"));
 }
