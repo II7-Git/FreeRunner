@@ -191,6 +191,31 @@ def _scale(keys):
 
 # ---------------------------------------------------------------- WBP_RunHUD
 
+# 시간 "MM:SS.cc"를 글자 칸 8개로 나눈다 (TimeChar_0 ~ 7, UFRRunHUDWidget이 이름으로 찾음).
+# Bangers는 숫자마다 폭이 달라 한 줄 글자면 1/100초가 바뀔 때 시간 전체가 좌우로 흔들린다.
+# 칸 폭(px)은 가장 넓은 숫자('8') 글자 몸통 폭: (글자, 크기, 칸 폭)
+# PIE 측정(외곽선 5·그림자 4 포함 원하는 폭): 72pt 숫자 45~63, ':' 33 / 56pt 숫자 38~53, '.' 30.
+# 외곽선·그림자는 옆 칸에 겹쳐도 되므로 그만큼 빼서 숫자 사이가 벌어져 보이지 않게 한다.
+TIME_CELLS = [
+    ('0', 72, 52), ('0', 72, 52), (':', 72, 24), ('0', 72, 52), ('0', 72, 52),
+    ('.', 56, 20), ('0', 56, 43), ('0', 56, 43),
+]
+
+
+def _time_cells(bp, row):
+    box = _add(bp, unreal.HorizontalBox, 'TimeDigits', row)
+    for i, (ch, size, width) in enumerate(TIME_CELLS):
+        cell = _add(bp, unreal.SizeBox, 'TimeCell_%d' % i, box)
+        cell.set_width_override(width)  # 덮어쓰기 플래그도 함께 켠다
+        s = cell.get_editor_property('slot')
+        s.set_vertical_alignment(unreal.VerticalAlignment.V_ALIGN_BOTTOM)
+        t = _text(bp, 'TimeChar_%d' % i, cell, ch, size, 'yellow', outline=5, justify='center')
+        ts = t.get_editor_property('slot')
+        ts.set_horizontal_alignment(unreal.HorizontalAlignment.H_ALIGN_CENTER)
+        ts.set_vertical_alignment(unreal.VerticalAlignment.V_ALIGN_BOTTOM)
+    return box
+
+
 def build_run_hud():
     bp = _new_wbp('WBP_RunHUD', unreal.load_class(None, '/Script/FreeRunner.FRRunHUDWidget'))
     root = _add(bp, unreal.CanvasPanel, 'Root')
@@ -205,7 +230,7 @@ def build_run_hud():
     s = _box_slot(tag, pad=(0, 0, 18, 0))
     s.set_vertical_alignment(unreal.VerticalAlignment.V_ALIGN_CENTER)
     _pivot_center(tag)
-    t = _text(bp, 'TimeText', row, '00:00.00', 72, 'yellow', outline=5)
+    _time_cells(bp, row)
     _text_stats = _text(bp, 'StatsText', time_box, 'FALLS 0    BONUS 0', 26, 'cyan', outline=3)
     _box_slot(_text_stats, 'right', pad=(0, -6, 6, 0))
 
@@ -359,5 +384,18 @@ def build_hud_bp():
 
 def build_all():
     build_run_hud()
+    build_finish()
+    return build_hud_bp()
+
+
+def rebuild_run_hud():
+    """WBP_RunHUD만 다시 만든다. WBP를 지우고 새로 만들면 BP_FRHUD의 클래스 참조가 끊겨
+    PIE에서 주행 HUD가 안 생기므로(2026-12-03 확인) build_hud_bp()로 다시 잇는다."""
+    build_run_hud()
+    return build_hud_bp()
+
+
+def rebuild_finish():
+    """WBP_Finish만 다시 만든다 (rebuild_run_hud와 같은 이유로 BP_FRHUD를 다시 잇는다)."""
     build_finish()
     return build_hud_bp()

@@ -2,13 +2,21 @@
 
 #include "UI/FRRunHUDWidget.h"
 #include "UI/FRUIFormat.h"
+#include "Core/FRLogChannels.h"
 #include "Gameplay/FRRunSubsystem.h"
 #include "Animation/WidgetAnimation.h"
 #include "Components/TextBlock.h"
 
 namespace FRRunHUD
 {
-	constexpr float CentisecondsPerSecond = 100.f;
+	constexpr int32 CentisecondsPerSecond = 100;
+	constexpr int32 CentisecondsPerMinute = 6000;
+	/** "MM:SS.cc" 글자 수. */
+	constexpr int32 TimeCharCount = 8;
+	/** 두 자리 분으로 보일 수 있는 최대 시간 (99:59.99). */
+	constexpr int32 MaxShownCentiseconds = 99 * CentisecondsPerMinute + 59 * CentisecondsPerSecond + 99;
+	const TCHAR Glyphs[] = TEXT("0123456789:.");
+	constexpr int32 GlyphCount = UE_ARRAY_COUNT(Glyphs) - 1;
 }
 
 UFRRunHUDWidget::UFRRunHUDWidget(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
@@ -31,6 +39,25 @@ void UFRRunHUDWidget::NativeOnInitialized()
 		Run->OnPenaltyAdded.AddDynamic(this, &UFRRunHUDWidget::HandlePenaltyAdded);
 		Run->OnFallPresentationChanged.AddDynamic(this, &UFRRunHUDWidget::HandleFallPresentationChanged);
 	}
+
+	GlyphTexts.Reset();
+	for (int32 i = 0; i < FRRunHUD::GlyphCount; ++i)
+	{
+		GlyphTexts.Add(FText::FromString(FString::Chr(FRRunHUD::Glyphs[i])));
+	}
+	TimeChars.Reset();
+	for (int32 i = 0; i < FRRunHUD::TimeCharCount; ++i)
+	{
+		UTextBlock* Cell = Cast<UTextBlock>(GetWidgetFromName(FName(*FString::Printf(TEXT("TimeChar_%d"), i))));
+		if (!IsValid(Cell))
+		{
+			UE_LOG(LogFR, Warning, TEXT("%s: 시간 글자 칸 TimeChar_%d가 없습니다."), *GetName(), i);
+			TimeChars.Reset();
+			break;
+		}
+		TimeChars.Add(Cell);
+	}
+	ShownChars.Init(TEXT('\0'), TimeChars.Num());
 
 	ReadyText->SetText(ReadyMessage);
 	BonusPopup->SetVisibility(ESlateVisibility::Collapsed);
@@ -62,13 +89,44 @@ void UFRRunHUDWidget::RefreshTime(bool bForce)
 {
 	const UFRRunSubsystem* Run = RunSubsystem.Get();
 	const float Seconds = IsValid(Run) ? Run->GetTotalTime() : 0.f;
-	const int32 Centiseconds = FMath::FloorToInt(Seconds * FRRunHUD::CentisecondsPerSecond);
+	const int32 Centiseconds =
+		FMath::Clamp(FMath::FloorToInt(Seconds * FRRunHUD::CentisecondsPerSecond), 0, FRRunHUD::MaxShownCentiseconds);
 	if (!bForce && Centiseconds == ShownCentiseconds)
 	{
 		return;
 	}
 	ShownCentiseconds = Centiseconds;
-	TimeText->SetText(FRUIFormat::RaceTime(Seconds));
+	if (TimeChars.Num() != FRRunHUD::TimeCharCount)
+	{
+		return;
+	}
+
+	// 문자열을 만들지 않고 자리마다 숫자를 뽑아 바뀐 칸만 갱신한다 (매 프레임 호출).
+	const int32 Minutes = Centiseconds / FRRunHUD::CentisecondsPerMinute;
+	const int32 Secs = (Centiseconds / FRRunHUD::CentisecondsPerSecond) % 60;
+	const int32 Cents = Centiseconds % FRRunHUD::CentisecondsPerSecond;
+	const TCHAR Chars[FRRunHUD::TimeCharCount] = {TCHAR('0' + Minutes / 10), TCHAR('0' + Minutes % 10), TEXT(':'),
+		TCHAR('0' + Secs / 10), TCHAR('0' + Secs % 10), TEXT('.'), TCHAR('0' + Cents / 10), TCHAR('0' + Cents % 10)};
+	for (int32 i = 0; i < FRRunHUD::TimeCharCount; ++i)
+	{
+		if (bForce || ShownChars[i] != Chars[i])
+		{
+			SetTimeChar(i, Chars[i]);
+		}
+	}
+}
+
+void UFRRunHUDWidget::SetTimeChar(int32 Index, TCHAR Char)
+{
+	ShownChars[Index] = Char;
+	for (int32 g = 0; g < GlyphTexts.Num(); ++g)
+	{
+		if (FRRunHUD::Glyphs[g] == Char)
+		{
+			TimeChars[Index]->SetText(GlyphTexts[g]);
+			return;
+		}
+	}
 }
 
 void UFRRunHUDWidget::RefreshStats()
