@@ -496,3 +496,26 @@ void UFRRunSubsystem::RestartRun()
 	}
 	UE_LOG(LogFRGameplay, Log, TEXT("재시작"));
 }
+
+void UFRRunSubsystem::StartRunFromTitle()
+{
+	UWorld* World = GetWorld();
+	AFRGameMode* GameMode = World ? World->GetAuthGameMode<AFRGameMode>() : nullptr;
+	if (IsValid(GameMode))
+	{
+		// 이미 캐릭터가 있으면(바로 스폰하는 설정) 스폰하지 않고 판만 초기화한다.
+		GameMode->SpawnRunner(World->GetFirstPlayerController());
+	}
+	RestartRun();
+}
+
+void UFRRunSubsystem::ReturnToTitle()
+{
+	// 낙하 연출·리스폰 타이머를 먼저 끝내야 없어진 캐릭터로 리스폰하지 않는다.
+	RestartRun();
+	UWorld* World = GetWorld();
+	if (AFRGameMode* GameMode = World ? World->GetAuthGameMode<AFRGameMode>() : nullptr)
+	{
+		GameMode->DespawnRunner(World->GetFirstPlayerController());
+	}
+}

@@ -7,6 +7,9 @@
 #include "FRElevator.generated.h"
 
 class UBoxComponent;
+class UInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UPrimitiveComponent;
 class UStaticMeshComponent;
 
@@ -84,6 +87,54 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|Elevator")
 	bool bStartAtTop = false;
 
+	// ---- 겉모습 (충돌 없음, 판정은 발판·겹침 상자 그대로) ----
+
+	/** 발판 재질 (금속 격자). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual")
+	TObjectPtr<UMaterialInterface> PlatformMaterial;
+
+	/** 발판 위 철골 틀(모서리 기둥 + 윗테) 재질. 멀리서도 엘리베이터로 보이게 눈에 띄는 색을 쓴다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual")
+	TObjectPtr<UMaterialInterface> FrameMaterial;
+
+	/** 버튼 받침판 재질. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual")
+	TObjectPtr<UMaterialInterface> ButtonBaseMaterial;
+
+	/** 버튼 재질. Color·Intensity 파라미터로 상태를 보여 준다 (버튼마다 MID). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual")
+	TObjectPtr<UMaterialInterface> ButtonMaterial;
+
+	/** 철골 틀 높이 (cm, 발판 윗면 기준). 캐릭터 머리 위로 지나가게 둔다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual", meta = (ClampMin = "100"))
+	float FrameHeight = 260.f;
+
+	/** 철골 기둥·윗테 굵기 (cm). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual", meta = (ClampMin = "1"))
+	float FrameThickness = 12.f;
+
+	/** 누를 수 있는 버튼 색·밝기. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual")
+	FLinearColor ButtonReadyColor = FLinearColor(0.1f, 1.f, 0.2f);
+
+	/** 출발 대기·이동 중 버튼 색. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual")
+	FLinearColor ButtonBusyColor = FLinearColor(1.f, 0.45f, 0.05f);
+
+	/** 지금은 누를 수 없는 버튼 색 (엘리베이터가 이미 이쪽에 있음). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual")
+	FLinearColor ButtonIdleColor = FLinearColor(0.25f, 0.25f, 0.25f);
+
+	/** 누를 수 있는 / 대기·이동 중 / 누를 수 없는 버튼의 발광 세기. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual", meta = (ClampMin = "0"))
+	float ButtonReadyIntensity = 3.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual", meta = (ClampMin = "0"))
+	float ButtonBusyIntensity = 3.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual", meta = (ClampMin = "0"))
+	float ButtonIdleIntensity = 0.f;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -105,8 +156,12 @@ private:
 	static bool IsRunner(const AActor* Actor);
 	void Depart();
 	void SetState(EFRElevatorState NewState);
-	/** 지금 누를 수 있는 버튼만 올라와 보이게 한다. */
+	/** 지금 누를 수 있는 버튼만 올라와 보이게 하고, 상태에 따라 버튼 색을 바꾼다. */
 	void UpdateButtonVisuals();
+	/** 철골 틀·버튼 받침판 인스턴스를 크기에 맞춰 다시 놓고 재질을 씌운다. */
+	void BuildVisuals();
+	/** 버튼마다 동적 재질을 만들어 씌운다 (이미 있으면 그대로). */
+	void EnsureButtonMaterials();
 	bool IsIdle() const
 	{
 		return (State == EFRElevatorState::AtBottom || State == EFRElevatorState::AtTop) && !bDeparting;
@@ -139,6 +194,28 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Elevator")
 	TObjectPtr<UBoxComponent> TopCallTrigger;
+
+	/** 발판과 함께 움직이는 철골 틀 (기둥 4 + 윗테 4). */
+	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Elevator")
+	TObjectPtr<UInstancedStaticMeshComponent> CarriageFrame;
+
+	/** 가운데 버튼 받침판 (발판과 함께 움직임). */
+	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Elevator")
+	TObjectPtr<UInstancedStaticMeshComponent> CarriageButtonBase;
+
+	/** 정류장 호출 버튼 받침판 2개. */
+	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Elevator")
+	TObjectPtr<UInstancedStaticMeshComponent> CallButtonBases;
+
+	/** 버튼별 동적 재질 (가운데·아래 호출·위 호출). */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> PlatformButtonMID;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> BottomCallButtonMID;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> TopCallButtonMID;
 
 	EFRElevatorState State = EFRElevatorState::AtBottom;
 	/** 가운데 버튼을 밟고 출발을 기다리는 중 (다시 밟아도 무시). */

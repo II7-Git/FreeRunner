@@ -72,6 +72,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "FreeRunner|Run")
 	void RestartRun();
 
+	/** 타이틀의 START: 캐릭터가 없으면 스폰하고 판을 처음부터 시작한다 (출발 옥상의 빈 자리로 옮김). */
+	UFUNCTION(BlueprintCallable, Category = "FreeRunner|Run")
+	void StartRunFromTitle();
+
+	/** 타이틀로 돌아가기: 판을 초기화하고 캐릭터를 없앤 뒤 타이틀 카메라로 돌아간다. */
+	UFUNCTION(BlueprintCallable, Category = "FreeRunner|Run")
+	void ReturnToTitle();
+
 	void RegisterZone(AFRRooftopZone* Zone);
 	void UnregisterZone(AFRRooftopZone* Zone);
 	/** 옥상 영역의 역할이나 크기가 바뀐 뒤 캐시된 경계·출발 영역을 갱신한다. */
