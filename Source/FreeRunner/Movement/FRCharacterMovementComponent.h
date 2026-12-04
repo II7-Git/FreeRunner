@@ -419,6 +419,8 @@ private:
 	bool WasWallUsed(const FHitResult& Hit) const;
 	/** 벽 동작을 시작한 벽을 기억한다. */
 	void RememberWall(const FHitResult& WallHit);
+	/** 맞은 액터나 컴포넌트에 NoWallRun 태그가 있는지. */
+	bool IsNoWallActionHit(const FHitResult& Hit) const;
 	/** 벽 동작에 쓸 수 있는 벽인지 (수직면, 제외 태그 없음, 착지 전 안 쓴 벽). */
 	bool CanUseWall(const FHitResult& Hit) const;
 	/** 캡슐 표면에서 벽면까지 거리 (cm). */

@@ -5,6 +5,7 @@
 #include "World/FRSurfaceMaterial.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Core/FRLogChannels.h"
 
@@ -14,13 +15,16 @@ namespace FRRooftopProp
 	constexpr float BlockUnit = 100.f;
 	/** 한 오브젝트의 최대 조각 수. 물탱크(다리 4 + 탱크)가 가장 많다. */
 	constexpr int32 MaxParts = 6;
+	/** Traversable 조각(자식 액터) 자리 수. 지금 종류는 모두 1개 이하라 여유를 하나 둔다. */
+	constexpr int32 MaxTraversableParts = 2;
 	/** 판자 두께 (cm). 아래쪽 끝 턱이 캐릭터가 올라설 수 있는 높이(45cm)보다 낮아야 한다. */
 	constexpr float RampThickness = 20.f;
 	/** 이 각도를 넘으면 경고한다. PIE 측정으로 38도까지 달려서 오르내렸고, 걸을 수 있는 한계는 44.7도다. */
 	constexpr float RampWarnAngleDeg = 35.f;
 	/** 판자 아래 받침 단 수. 받침과 판자 사이 틈이 높이의 1/(N+1) 이하라 캐릭터가 들어가지 못한다. */
 	constexpr int32 RampSupportSteps = 3;
-	const TCHAR* DefaultSolidClass = TEXT("/Game/Levels/LevelPrototyping/LevelBlock.LevelBlock_C");
+	/** 샘플 LevelBlock이 쓰는 큐브 (0~100cm, 모서리 기준). 일반 조각 충돌 상자를 예전 블록과 똑같은 크기로 만든다. */
+	const TCHAR* DefaultSolidMesh = TEXT("/Game/Levels/LevelPrototyping/Meshes/SM_Cube.SM_Cube");
 	// 샘플 LevelBlock_Traversable의 자식. 늘린 블록에서 가장자리 지점을 cm 단위로 계산하도록 GetLedgeTransforms를 고쳤다.
 	const TCHAR* DefaultTraversableClass =
 		TEXT("/Game/FreeRunner/Blueprints/World/BP_FRLevelBlockTraversable.BP_FRLevelBlockTraversable_C");
@@ -144,30 +148,26 @@ namespace FRRooftopProp
 		return Max;
 	}
 
-	void ApplyTagsToParts(
-		const TArray<TObjectPtr<UChildActorComponent>>& Parts, EFRRooftopPropType PropType, const FPartList& PartList)
+	/** 조각 목록을 Traversable(자식 액터)과 일반(충돌 상자 인스턴스)으로 나눈다. 순서는 유지한다. */
+	void SplitParts(const FPartList& All, FPartList& OutTraversable, FPartList& OutSolid)
+	{
+		for (const FPart& Part : All)
+		{
+			(Part.bTraversable ? OutTraversable : OutSolid).Add(Part);
+		}
+	}
+
+	void ApplyTagsToParts(const TArray<TObjectPtr<UChildActorComponent>>& Parts, const FPartList& TraversableParts)
 	{
 		const FName& NoWallTag = FRTags::NoWallRun();
-		// 경사로는 판자 1장 + 계단식 받침 3단 모두 벽 동작을 막는다.
-		if (PropType == EFRRooftopPropType::Ramp)
+		for (int32 Index = 0; Index < Parts.Num() && Index < TraversableParts.Num(); ++Index)
 		{
-			for (int32 Index = 0; Index < Parts.Num() && Index <= RampSupportSteps; ++Index)
-			{
-				if (AActor* Child = Parts[Index]->GetChildActor(); IsValid(Child))
-				{
-					Child->Tags.AddUnique(NoWallTag);
-				}
-			}
-			return;
-		}
-		for (int32 Index = 0; Index < Parts.Num() && Index < PartList.Num(); ++Index)
-		{
-			AActor* Child = Parts[Index]->GetChildActor();
+			AActor* Child = IsValid(Parts[Index]) ? Parts[Index]->GetChildActor() : nullptr;
 			if (!IsValid(Child))
 			{
 				continue;
 			}
-			if (PartList[Index].bAllowWallAction)
+			if (TraversableParts[Index].bAllowWallAction)
 			{
 				Child->Tags.Remove(NoWallTag);
 			}
@@ -176,6 +176,13 @@ namespace FRRooftopProp
 				Child->Tags.AddUnique(NoWallTag);
 			}
 		}
+	}
+
+	/** 일반 조각 충돌 상자 ISM 설정. 예전 LevelBlock 조각과 같은 충돌(BlockAllDynamic, 밟고 올라설 수 있음). */
+	void SetupSolidPieces(UInstancedStaticMeshComponent* Pieces)
+	{
+		Pieces->SetCollisionProfileName(UCollisionProfile::BlockAllDynamic_ProfileName);
+		Pieces->SetCanEverAffectNavigation(false);
 	}
 }
 
@@ -186,8 +193,8 @@ AFRRooftopProp::AFRRooftopProp()
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
 
-	Parts.Reserve(FRRooftopProp::MaxParts);
-	for (int32 Index = 0; Index < FRRooftopProp::MaxParts; ++Index)
+	Parts.Reserve(FRRooftopProp::MaxTraversableParts);
+	for (int32 Index = 0; Index < FRRooftopProp::MaxTraversableParts; ++Index)
 	{
 		UChildActorComponent* Part =
 			CreateDefaultSubobject<UChildActorComponent>(*FString::Printf(TEXT("Part%d"), Index));
@@ -195,7 +202,16 @@ AFRRooftopProp::AFRRooftopProp()
 		Parts.Add(Part);
 	}
 
-	SolidBlockClass = TSoftClassPtr<AActor>(FSoftObjectPath(FRRooftopProp::DefaultSolidClass));
+	SolidPieces = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("SolidPieces"));
+	SolidPieces->SetupAttachment(Root);
+	FRRooftopProp::SetupSolidPieces(SolidPieces);
+	SolidPiecesNoWall = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("SolidPiecesNoWall"));
+	SolidPiecesNoWall->SetupAttachment(Root);
+	FRRooftopProp::SetupSolidPieces(SolidPiecesNoWall);
+	// 벽 동작 판정(UFRCharacterMovementComponent)이 맞은 컴포넌트의 태그도 본다.
+	SolidPiecesNoWall->ComponentTags.Add(FRTags::NoWallRun());
+
+	SolidPieceMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(FRRooftopProp::DefaultSolidMesh));
 	TraversableBlockClass = TSoftClassPtr<AActor>(FSoftObjectPath(FRRooftopProp::DefaultTraversableClass));
 	VisualSet = TSoftObjectPtr<UFRPropVisualSet>(FSoftObjectPath(FRRooftopProp::DefaultVisualSet));
 
@@ -329,11 +345,19 @@ void AFRRooftopProp::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 
-	UClass* SolidClass = SolidBlockClass.LoadSynchronous();
 	UClass* TraversableClass = TraversableBlockClass.LoadSynchronous();
-	if (!SolidClass || !TraversableClass)
+	UStaticMesh* PieceMesh = SolidPieceMesh.LoadSynchronous();
+	if (!TraversableClass || !IsValid(PieceMesh))
 	{
 		return;
+	}
+	for (UInstancedStaticMeshComponent* Pieces : {SolidPieces.Get(), SolidPiecesNoWall.Get()})
+	{
+		if (Pieces->GetStaticMesh() != PieceMesh)
+		{
+			Pieces->SetStaticMesh(PieceMesh);
+		}
+		Pieces->ClearInstances();
 	}
 
 	FRRooftopProp::FPartList PartList;
@@ -355,37 +379,54 @@ void AFRRooftopProp::OnConstruction(const FTransform& Transform)
 			Default.Z > 0.f ? Size.Z / Default.Z : 1.f);
 	}
 
+	FRRooftopProp::FPartList TraversableParts;
+	FRRooftopProp::FPartList SolidParts;
 	if (PropType == EFRRooftopPropType::Ramp)
 	{
-		SetupRamp(SolidClass, Size);
-		FRRooftopProp::ApplyTagsToParts(Parts, PropType, PartList);
-		BuildVisual(Size);
-		ApplySurfaceMaterial();
-		return;
+		SetupRamp(Size);
+	}
+	else
+	{
+		FRRooftopProp::SplitParts(PartList, TraversableParts, SolidParts);
+		ensureMsgf(TraversableParts.Num() <= Parts.Num(), TEXT("%s: Traversable 조각 %d개가 자리 %d개보다 많습니다"),
+			*GetName(), TraversableParts.Num(), Parts.Num());
+		for (const FRRooftopProp::FPart& Part : SolidParts)
+		{
+			AddSolidPiece(
+				FTransform(FQuat::Identity, Part.Offset * Scale, Part.Size * Scale / FRRooftopProp::BlockUnit),
+				Part.bAllowWallAction);
+		}
 	}
 
 	for (int32 Index = 0; Index < Parts.Num(); ++Index)
 	{
 		UChildActorComponent* Component = Parts[Index];
-		if (!PartList.IsValidIndex(Index))
+		if (!IsValid(Component))
+		{
+			continue;
+		}
+		if (!TraversableParts.IsValidIndex(Index))
 		{
 			Component->SetChildActorClass(nullptr);
 			continue;
 		}
-		const FRRooftopProp::FPart& Part = PartList[Index];
-		UClass* BlockClass = Part.bTraversable ? TraversableClass : SolidClass;
+		const FRRooftopProp::FPart& Part = TraversableParts[Index];
 		// 같은 클래스면 다시 만들지 않는다 (액터 재생성은 느리고 에디터 선택이 풀린다).
-		if (Component->GetChildActorClass() != BlockClass)
+		if (Component->GetChildActorClass() != TraversableClass)
 		{
-			Component->SetChildActorClass(BlockClass);
+			Component->SetChildActorClass(TraversableClass);
 		}
-		// 경사로에서 다른 종류로 바꾼 경우 기울기가 남지 않게 한다.
 		Component->SetRelativeLocationAndRotation(Part.Offset * Scale, FRotator::ZeroRotator);
 		Component->SetRelativeScale3D(Part.Size * Scale / FRRooftopProp::BlockUnit);
 	}
-	FRRooftopProp::ApplyTagsToParts(Parts, PropType, PartList);
+	FRRooftopProp::ApplyTagsToParts(Parts, TraversableParts);
 	BuildVisual(Size);
 	ApplySurfaceMaterial();
+}
+
+void AFRRooftopProp::AddSolidPiece(const FTransform& Box, bool bAllowWallAction)
+{
+	(bAllowWallAction ? SolidPieces : SolidPiecesNoWall)->AddInstance(Box, false);
 }
 
 void AFRRooftopProp::PostRegisterAllComponents()
@@ -399,6 +440,22 @@ void AFRRooftopProp::ApplySurfaceMaterial() const
 	// 겉모습 메시가 있으면 블록 조각은 보이지 않게만 한다 (충돌·Traversal 판정은 그대로).
 	// 숨길 블록에는 SetMaterial을 생략해 대량 프롭 로드·PIE 시작 시 불필요한 렌더 상태 갱신을 줄인다.
 	const bool bShowBlocks = !HasVisual();
+	for (UInstancedStaticMeshComponent* Pieces : {SolidPieces.Get(), SolidPiecesNoWall.Get()})
+	{
+		if (!IsValid(Pieces))
+		{
+			continue;
+		}
+		const bool bShow = bShowBlocks && Pieces->GetInstanceCount() > 0;
+		if (Pieces->IsVisible() != bShow)
+		{
+			Pieces->SetVisibility(bShow);
+		}
+		if (bShow && IsValid(SurfaceMaterial) && Pieces->GetMaterial(0) != SurfaceMaterial)
+		{
+			Pieces->SetMaterial(0, SurfaceMaterial);
+		}
+	}
 	for (const UChildActorComponent* Part : Parts)
 	{
 		if (bShowBlocks)
@@ -432,9 +489,9 @@ void AFRRooftopProp::ApplySurfaceMaterial() const
 	}
 }
 
-void AFRRooftopProp::SetupRamp(UClass* BlockClass, const FVector& Size)
+void AFRRooftopProp::SetupRamp(const FVector& Size)
 {
-	// 윗면이 (0, ·, 0)에서 시작해 (수평 거리, ·, 높이)에서 끝나도록 판자를 기울인다. 블록 기준점은 아래 모서리라서
+	// 윗면이 (0, ·, 0)에서 시작해 (수평 거리, ·, 높이)에서 끝나도록 판자를 기울인다. 상자 기준점은 아래 모서리라서
 	// 두께만큼 기울어진 방향으로 기준점을 옮긴다.
 	const float Run = FMath::Max(Size.X, 1.f);
 	const float Rise = FMath::Max(Size.Z, 0.f);
@@ -448,33 +505,20 @@ void AFRRooftopProp::SetupRamp(UClass* BlockClass, const FVector& Size)
 	const float Length = FMath::Sqrt(Run * Run + Rise * Rise);
 	const float Thickness = FRRooftopProp::RampThickness;
 
-	for (int32 Index = 0; Index < Parts.Num(); ++Index)
+	// 판자와 받침 모두 벽 동작을 막는다.
+	AddSolidPiece(FTransform(FRotator(AngleDeg, 0.f, 0.f),
+					  FVector(Thickness * FMath::Sin(AngleRad), 0.f, -Thickness * FMath::Cos(AngleRad)),
+					  FVector(Length, Size.Y, Thickness) / FRRooftopProp::BlockUnit),
+		false);
+	// 판자 아래 계단식 받침. 판자 밑이 비어 있으면 옆에서 들어가 높은 쪽 끝에 갇힌다 (Course01 PIE에서 확인).
+	// 받침 i는 판자 길이의 i/N 지점부터 끝까지, 그 지점의 판자 아래면 높이만큼 채운다.
+	for (int32 Step = 1; Step <= FRRooftopProp::RampSupportSteps; ++Step)
 	{
-		UChildActorComponent* Component = Parts[Index];
-		if (Index > FRRooftopProp::RampSupportSteps)
-		{
-			Component->SetChildActorClass(nullptr);
-			continue;
-		}
-		if (Component->GetChildActorClass() != BlockClass)
-		{
-			Component->SetChildActorClass(BlockClass);
-		}
-		if (Index == 0)
-		{
-			Component->SetRelativeLocationAndRotation(
-				FVector(Thickness * FMath::Sin(AngleRad), 0.f, -Thickness * FMath::Cos(AngleRad)),
-				FRotator(AngleDeg, 0.f, 0.f));
-			Component->SetRelativeScale3D(FVector(Length, Size.Y, Thickness) / FRRooftopProp::BlockUnit);
-			continue;
-		}
-		// 판자 아래 계단식 받침. 판자 밑이 비어 있으면 옆에서 들어가 높은 쪽 끝에 갇힌다 (Course01 PIE에서 확인).
-		// 받침 i는 판자 길이의 i/N 지점부터 끝까지, 그 지점의 판자 아래면 높이만큼 채운다.
-		const float Fraction = static_cast<float>(Index) / (FRRooftopProp::RampSupportSteps + 1);
+		const float Fraction = static_cast<float>(Step) / (FRRooftopProp::RampSupportSteps + 1);
 		const float SupportHeight = FMath::Max(Rise * Fraction - Thickness, 1.f);
-		Component->SetRelativeLocationAndRotation(FVector(Run * Fraction, 0.f, 0.f), FRotator::ZeroRotator);
-		Component->SetRelativeScale3D(
-			FVector(Run * (1.f - Fraction), Size.Y, SupportHeight) / FRRooftopProp::BlockUnit);
+		AddSolidPiece(FTransform(FQuat::Identity, FVector(Run * Fraction, 0.f, 0.f),
+						  FVector(Run * (1.f - Fraction), Size.Y, SupportHeight) / FRRooftopProp::BlockUnit),
+			false);
 	}
 }
 
@@ -496,5 +540,8 @@ void AFRRooftopProp::ApplyPartTags() const
 	{
 		FRRooftopProp::GetDefaultParts(PropType, PartList);
 	}
-	FRRooftopProp::ApplyTagsToParts(Parts, PropType, PartList);
+	FRRooftopProp::FPartList TraversableParts;
+	FRRooftopProp::FPartList SolidParts;
+	FRRooftopProp::SplitParts(PartList, TraversableParts, SolidParts);
+	FRRooftopProp::ApplyTagsToParts(Parts, TraversableParts);
 }

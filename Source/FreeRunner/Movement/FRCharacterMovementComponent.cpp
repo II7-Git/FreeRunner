@@ -280,7 +280,16 @@ void UFRCharacterMovementComponent::EnsureWallQueryParams()
 bool UFRCharacterMovementComponent::CanUseWall(const FHitResult& Hit) const
 {
 	const AActor* Wall = Hit.GetActor();
-	return IsWallSurface(Hit) && IsValid(Wall) && !Wall->ActorHasTag(NoWallRunTag) && !WasWallUsed(Hit);
+	return IsWallSurface(Hit) && IsValid(Wall) && !IsNoWallActionHit(Hit) && !WasWallUsed(Hit);
+}
+
+bool UFRCharacterMovementComponent::IsNoWallActionHit(const FHitResult& Hit) const
+{
+	// 옥상 오브젝트의 일반 조각은 자식 액터가 아니라 한 액터의 충돌 상자 ISM이라 컴포넌트 태그로 구분한다.
+	const AActor* Actor = Hit.GetActor();
+	const UPrimitiveComponent* Component = Hit.GetComponent();
+	return (IsValid(Actor) && Actor->ActorHasTag(NoWallRunTag)) ||
+		(IsValid(Component) && Component->ComponentHasTag(NoWallRunTag));
 }
 
 bool UFRCharacterMovementComponent::WasWallUsed(const FHitResult& Hit) const
@@ -618,8 +627,7 @@ void UFRCharacterMovementComponent::PhysWallRun(float DeltaTime, int32 Iteration
 		EndWallRun(EFRWallRunEndReason::WallEnded);
 		return;
 	}
-	const AActor* WallActor = WallHit.GetActor();
-	if (IsValid(WallActor) && WallActor->ActorHasTag(NoWallRunTag))
+	if (IsNoWallActionHit(WallHit))
 	{
 		EndWallRun(EFRWallRunEndReason::WallEnded);
 		return;
