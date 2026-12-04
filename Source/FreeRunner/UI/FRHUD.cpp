@@ -105,6 +105,11 @@ void AFRHUD::BeginPlay()
 	{
 		SetScreen(EFRMenuScreen::Title);
 	}
+	else if (IsValid(Run))
+	{
+		// 타이틀 없이 시작: GameMode가 캐릭터 스폰을 미뤄 두었으면 여기서 스폰한다.
+		Run->StartRunFromTitle();
+	}
 }
 
 void AFRHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -244,6 +249,13 @@ void AFRHUD::HandleMenuAction(EFRMenuAction Action)
 	switch (Action)
 	{
 	case EFRMenuAction::Start:
+		// 메뉴를 먼저 닫아 입력 모드를 게임으로 돌린 뒤 캐릭터를 스폰한다 (새 폰 입력이 막히지 않게).
+		SetScreen(EFRMenuScreen::None);
+		if (UFRRunSubsystem* Run = RunSubsystem.Get())
+		{
+			Run->StartRunFromTitle();
+		}
+		break;
 	case EFRMenuAction::Resume:
 		SetScreen(EFRMenuScreen::None);
 		break;
@@ -267,14 +279,14 @@ void AFRHUD::HandleMenuAction(EFRMenuAction Action)
 		SetScreen(RecordsReturnScreen);
 		break;
 	case EFRMenuAction::Title:
-		// 중간에 None을 거치면 커서·입력 모드가 한 프레임 풀렸다 다시 잠기므로, 정지만 풀고 바로 재시작 뒤 타이틀로 간다.
+		// 중간에 None을 거치면 커서·입력 모드가 한 프레임 풀렸다 다시 잠기므로, 정지만 풀고 바로 캐릭터를 없앤 뒤 타이틀로 간다.
 		if (UGameplayStatics::IsGamePaused(this))
 		{
 			UGameplayStatics::SetGamePaused(this, false);
 		}
 		if (UFRRunSubsystem* Run = RunSubsystem.Get())
 		{
-			Run->RestartRun();
+			Run->ReturnToTitle();
 		}
 		SetScreen(EFRMenuScreen::Title);
 		break;

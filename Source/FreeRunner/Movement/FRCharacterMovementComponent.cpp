@@ -81,6 +81,22 @@ void UFRCharacterMovementComponent::BeginPlay()
 	FMath::SinCos(&SinAirMaxTurnAngle, &CosAirMaxTurnAngle, FMath::DegreesToRadians(AirMaxTurnAngle));
 }
 
+void UFRCharacterMovementComponent::TickComponent(
+	float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	// 엘리베이터처럼 Tick에서 옮기는 메시는 컴포넌트 속도가 0이라, 위치 변화로 직접 잰다.
+	const UPrimitiveComponent* Base = CharacterOwner ? CharacterOwner->GetMovementBase() : nullptr;
+	const FVector BaseLocation = IsValid(Base) ? Base->GetComponentLocation() : FVector::ZeroVector;
+	MovingBaseSpeed = (IsValid(Base) && Base == LastMovementBase.Get() && DeltaTime > KINDA_SMALL_NUMBER)
+		? static_cast<float>(FVector::Dist(BaseLocation, LastMovementBaseLocation)) / DeltaTime
+		: 0.f;
+	LastMovementBase = Base;
+	LastMovementBaseLocation = BaseLocation;
+	bOnMovingBase = MovingBaseSpeed > MovingBaseSpeedThreshold;
+}
+
 EFRCustomMovementMode UFRCharacterMovementComponent::GetFRCustomMovementMode() const
 {
 	if (MovementMode != MOVE_Custom)

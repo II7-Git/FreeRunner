@@ -50,6 +50,21 @@ public:
 	bool IsWallRunningUp() const { return IsInFRCustomMovementMode(EFRCustomMovementMode::WallRunUp); }
 
 	/**
+	 * 움직이는 바닥(엘리베이터 등) 위에 서 있는지. 애님 BP(ABP_FRRunner)가 이때 Foot Placement를 끈다:
+	 * 엔진 Foot Placement는 디딘 발을 월드에 고정하고 바닥 이동을 따라가지 않아, 오르는 동안 다리가 접힌다.
+	 */
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Movement", meta = (BlueprintThreadSafe))
+	bool IsOnMovingBase() const { return bOnMovingBase; }
+
+	/** 밟은 바닥이 이 속도 (cm/s)보다 빠르게 움직이면 움직이는 바닥으로 본다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Movement", meta = (ClampMin = "0"))
+	float MovingBaseSpeedThreshold = 10.f;
+
+	/** IsOnMovingBase 값. 애님 BP의 스레드 안전 갱신에서 변수로 읽으려고 UPROPERTY로 둔다 (매 틱 이동 컴포넌트가 갱신). */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "FreeRunner|Movement")
+	bool bOnMovingBase = false;
+
+	/**
 	 * 벽에 닿아 있으면 벽 동작을 시작한다. 카메라가 벽을 정면에 가깝게 보면(WallClimbMaxCameraAngle 이내) 벽 타고 오르기,
 	 * 옆에서 보면(WallRunMaxCameraAngle 이내) 카메라가 향한 쪽으로 벽 달리기. 땅에서는 점프 입력에서만, 공중에서는 매 프레임 불린다.
 	 * @param bFromJumpInput 점프 키에서 불렸는지. 땅에서는 이때만 시작한다.
@@ -359,6 +374,9 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	/** 이동 후 밟은 바닥의 이동 속도를 갱신한다 (IsOnMovingBase). */
+	virtual void TickComponent(
+		float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void PhysCustom(float DeltaTime, int32 Iterations) override;
 	/** 공중 이동 뒤 벽에 닿아 있으면 벽 동작을 시작한다. */
 	virtual void PhysFalling(float DeltaTime, int32 Iterations) override;
@@ -484,5 +502,11 @@ private:
 	float CosWallClimbMaxCameraAngle = 0.f;
 	float CosWallRunMaxCameraAngle = 0.f;
 	float CosAirMaxTurnAngle = 0.f;
+
+	/** 밟은 바닥의 이동 속도 (cm/s). 바닥이 바뀐 프레임에는 0. */
+	float MovingBaseSpeed = 0.f;
+	/** 직전 프레임에 밟은 바닥과 그 위치. 바닥이 움직인 거리를 재는 데 쓴다. */
+	TWeakObjectPtr<const UPrimitiveComponent> LastMovementBase;
+	FVector LastMovementBaseLocation = FVector::ZeroVector;
 	float SinAirMaxTurnAngle = 0.f;
 };

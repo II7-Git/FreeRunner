@@ -5,8 +5,11 @@
 #include "Core/FRLogChannels.h"
 #include "Core/FRTypes.h"
 #include "Components/BoxComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -20,7 +23,18 @@ namespace FRElevator
 	/** 버튼 두께와, 눌렸을 때 / 누를 수 있을 때 바닥 위로 나온 높이 (cm). */
 	constexpr float ButtonThickness = 10.f;
 	constexpr float ButtonRaisedTop = 8.f;
-	constexpr float ButtonPressedTop = 2.f;
+	constexpr float ButtonPressedTop = 3.f;
+	/** 버튼 받침판 두께 (cm)와 버튼 대비 크기. 눌린 버튼 윗면이 받침판보다 살짝 나온다. */
+	constexpr float ButtonBaseThickness = 2.f;
+	constexpr float ButtonBaseScale = 1.5f;
+	/** 겉모습 재질 기본값. 엘리베이터는 위아래로만 움직여, 월드 정렬 재질의 윗면(XY 투영)이 미끄러지지 않는다. */
+	const TCHAR* PlatformMaterialPath = TEXT("/Game/FreeRunner/Materials/MI_FR_MetalGrating.MI_FR_MetalGrating");
+	const TCHAR* FrameMaterialPath = TEXT("/Game/FreeRunner/Materials/MI_FR_CraneYellow.MI_FR_CraneYellow");
+	const TCHAR* ButtonBaseMaterialPath = TEXT("/Game/FreeRunner/Materials/MI_FR_DarkMetal.MI_FR_DarkMetal");
+	const TCHAR* ButtonMaterialPath = TEXT("/Game/FreeRunner/Materials/M_FR_ElevatorButton.M_FR_ElevatorButton");
+	/** 버튼 재질 파라미터 이름. */
+	const FName ButtonColorParam(TEXT("Color"));
+	const FName ButtonIntensityParam(TEXT("Intensity"));
 	/** 버튼 위 겹침 상자 높이 (cm). 발이 버튼에 닿으면 겹치도록 캡슐 아래쪽만 덮는다. */
 	constexpr float TriggerHeight = 60.f;
 	/** 너무 짧은 거리라도 이 시간 (초)보다는 천천히 움직인다. */
@@ -41,6 +55,38 @@ namespace FRElevator
 		// 보이기만 한다. 밟는 판정은 겹침 상자가, 발을 받치는 것은 발판·지붕이 맡는다.
 		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Mesh->SetMobility(EComponentMobility::Movable);
+	}
+
+	UInstancedStaticMeshComponent* CreateVisualISM(
+		AActor* Owner, const TCHAR* Name, USceneComponent* Parent, UStaticMesh* Cube)
+	{
+		UInstancedStaticMeshComponent* ISM = Owner->CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
+		ISM->SetupAttachment(Parent);
+		ISM->SetStaticMesh(Cube);
+		ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		ISM->SetMobility(EComponentMobility::Movable);
+		ISM->SetCanEverAffectNavigation(false);
+		return ISM;
+	}
+
+	/** 기준점이 가운데인 상자를 중심·크기(cm)로 놓는 인스턴스 변환. */
+	FTransform BoxTransform(const FVector& Center, const FVector& Size)
+	{
+		return FTransform(FQuat::Identity, Center, Size / CubeSize);
+	}
+
+	UMaterialInstanceDynamic* EnsureMID(
+		UMaterialInstanceDynamic* Existing, UMaterialInterface* Parent, UStaticMeshComponent* Mesh, UObject* Outer)
+	{
+		if (!IsValid(Parent))
+		{
+			return nullptr;
+		}
+		UMaterialInstanceDynamic* MID = (IsValid(Existing) && Existing->Parent == Parent)
+			? Existing
+			: UMaterialInstanceDynamic::Create(Parent, Outer);
+		Mesh->SetMaterial(0, MID);
+		return MID;
 	}
 }
 
@@ -90,6 +136,21 @@ AFRElevator::AFRElevator()
 	TopCallTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("TopCallTrigger"));
 	TopCallTrigger->SetupAttachment(Root);
 	FRElevator::SetupTrigger(TopCallTrigger);
+
+	CarriageFrame = FRElevator::CreateVisualISM(this, TEXT("CarriageFrame"), Carriage, Cube);
+	CarriageButtonBase = FRElevator::CreateVisualISM(this, TEXT("CarriageButtonBase"), Carriage, Cube);
+	CallButtonBases = FRElevator::CreateVisualISM(this, TEXT("CallButtonBases"), Root, Cube);
+	CarriageButtonBase->SetCastShadow(false);
+	CallButtonBases->SetCastShadow(false);
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> PlatformMatFinder(FRElevator::PlatformMaterialPath);
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> FrameMatFinder(FRElevator::FrameMaterialPath);
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BaseMatFinder(FRElevator::ButtonBaseMaterialPath);
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ButtonMatFinder(FRElevator::ButtonMaterialPath);
+	PlatformMaterial = PlatformMatFinder.Succeeded() ? PlatformMatFinder.Object : nullptr;
+	FrameMaterial = FrameMatFinder.Succeeded() ? FrameMatFinder.Object : nullptr;
+	ButtonBaseMaterial = BaseMatFinder.Succeeded() ? BaseMatFinder.Object : nullptr;
+	ButtonMaterial = ButtonMatFinder.Succeeded() ? ButtonMatFinder.Object : nullptr;
 }
 
 void AFRElevator::OnConstruction(const FTransform& Transform)
@@ -115,12 +176,75 @@ void AFRElevator::OnConstruction(const FTransform& Transform)
 
 	State = bStartAtTop ? EFRElevatorState::AtTop : EFRElevatorState::AtBottom;
 	Carriage->SetRelativeLocation(bStartAtTop ? TopStopOffset : FVector::ZeroVector);
+	BuildVisuals();
 	UpdateButtonVisuals();
+}
+
+void AFRElevator::BuildVisuals()
+{
+	if (IsValid(PlatformMaterial))
+	{
+		Platform->SetMaterial(0, PlatformMaterial);
+	}
+
+	// 철골 틀: 모서리 기둥 4개 + 머리 위 윗테 4개. 옆면은 비워 어느 쪽으로든 타고 내린다.
+	CarriageFrame->ClearInstances();
+	const float T = FrameThickness;
+	const float H = FMath::Max(FrameHeight, T);
+	const float HalfX = PlatformSize.X * 0.5f - T * 0.5f;
+	const float HalfY = PlatformSize.Y * 0.5f - T * 0.5f;
+	for (const float SX : {-1.f, 1.f})
+	{
+		for (const float SY : {-1.f, 1.f})
+		{
+			CarriageFrame->AddInstance(
+				FRElevator::BoxTransform(FVector(SX * HalfX, SY * HalfY, H * 0.5f), FVector(T, T, H)));
+		}
+	}
+	const float RingZ = H - T * 0.5f;
+	for (const float S : {-1.f, 1.f})
+	{
+		CarriageFrame->AddInstance(
+			FRElevator::BoxTransform(FVector(0.f, S * HalfY, RingZ), FVector(PlatformSize.X, T, T)));
+		CarriageFrame->AddInstance(
+			FRElevator::BoxTransform(FVector(S * HalfX, 0.f, RingZ), FVector(T, PlatformSize.Y - 2.f * T, T)));
+	}
+	if (IsValid(FrameMaterial))
+	{
+		CarriageFrame->SetMaterial(0, FrameMaterial);
+	}
+
+	// 버튼 받침판: 버튼보다 넓은 어두운 판이라 바닥에서 버튼 자리가 보인다.
+	const float BaseSize = ButtonSize * FRElevator::ButtonBaseScale;
+	const FVector BaseExtent(BaseSize, BaseSize, FRElevator::ButtonBaseThickness);
+	const FVector BaseLift(0.f, 0.f, FRElevator::ButtonBaseThickness * 0.5f);
+	CarriageButtonBase->ClearInstances();
+	CarriageButtonBase->AddInstance(FRElevator::BoxTransform(BaseLift, BaseExtent));
+	CallButtonBases->ClearInstances();
+	CallButtonBases->AddInstance(FRElevator::BoxTransform(BottomCallButtonOffset + BaseLift, BaseExtent));
+	CallButtonBases->AddInstance(FRElevator::BoxTransform(TopCallButtonOffset + BaseLift, BaseExtent));
+	if (IsValid(ButtonBaseMaterial))
+	{
+		CarriageButtonBase->SetMaterial(0, ButtonBaseMaterial);
+		CallButtonBases->SetMaterial(0, ButtonBaseMaterial);
+	}
+
+	EnsureButtonMaterials();
+}
+
+void AFRElevator::EnsureButtonMaterials()
+{
+	PlatformButtonMID = FRElevator::EnsureMID(PlatformButtonMID, ButtonMaterial, PlatformButton, this);
+	BottomCallButtonMID = FRElevator::EnsureMID(BottomCallButtonMID, ButtonMaterial, BottomCallButton, this);
+	TopCallButtonMID = FRElevator::EnsureMID(TopCallButtonMID, ButtonMaterial, TopCallButton, this);
 }
 
 void AFRElevator::BeginPlay()
 {
 	Super::BeginPlay();
+	// 동적 재질은 Transient라 레벨 로드·PIE 복제 뒤에는 비어 있으므로 다시 만든다.
+	EnsureButtonMaterials();
+	UpdateButtonVisuals();
 	PlatformButtonTrigger->OnComponentBeginOverlap.AddDynamic(this, &AFRElevator::HandlePlatformButton);
 	BottomCallTrigger->OnComponentBeginOverlap.AddDynamic(this, &AFRElevator::HandleBottomCallButton);
 	TopCallTrigger->OnComponentBeginOverlap.AddDynamic(this, &AFRElevator::HandleTopCallButton);
@@ -233,7 +357,26 @@ void AFRElevator::UpdateButtonVisuals()
 		const float Top = bRaised ? FRElevator::ButtonRaisedTop : FRElevator::ButtonPressedTop;
 		Mesh->SetRelativeLocation(Base + FVector(0.f, 0.f, Top - FRElevator::ButtonThickness * 0.5f));
 	};
+	const bool bBottomReady = IsIdle() && State == EFRElevatorState::AtTop;
+	const bool bTopReady = IsIdle() && State == EFRElevatorState::AtBottom;
 	Place(PlatformButton, FVector::ZeroVector, IsIdle());
-	Place(BottomCallButton, BottomCallButtonOffset, IsIdle() && State == EFRElevatorState::AtTop);
-	Place(TopCallButton, TopCallButtonOffset, IsIdle() && State == EFRElevatorState::AtBottom);
+	Place(BottomCallButton, BottomCallButtonOffset, bBottomReady);
+	Place(TopCallButton, TopCallButtonOffset, bTopReady);
+
+	// 색: 누를 수 있음 = 초록, 출발 대기·이동 중 = 주황, 그 밖(엘리베이터가 이미 이쪽) = 꺼짐.
+	const bool bBusy = !IsIdle();
+	const auto Paint = [this, bBusy](UMaterialInstanceDynamic* MID, bool bReady)
+	{
+		if (!IsValid(MID))
+		{
+			return;
+		}
+		const FLinearColor& Color = bReady ? ButtonReadyColor : (bBusy ? ButtonBusyColor : ButtonIdleColor);
+		const float Intensity = bReady ? ButtonReadyIntensity : (bBusy ? ButtonBusyIntensity : ButtonIdleIntensity);
+		MID->SetVectorParameterValue(FRElevator::ButtonColorParam, Color);
+		MID->SetScalarParameterValue(FRElevator::ButtonIntensityParam, Intensity);
+	};
+	Paint(PlatformButtonMID, IsIdle());
+	Paint(BottomCallButtonMID, bBottomReady);
+	Paint(TopCallButtonMID, bTopReady);
 }
