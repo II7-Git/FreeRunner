@@ -61,8 +61,24 @@ namespace FRWallRun
 
 UFRCharacterMovementComponent::UFRCharacterMovementComponent()
 {
+	NoWallRunTag = FRTags::NoWallRun();
 	// 샘플 Traversal 블록. 다른 가장자리 액터를 쓰려면 BP_FRRunner의 이동 컴포넌트에서 바꾼다.
 	LedgeActorClass = TSoftClassPtr<AActor>(FSoftObjectPath(FRWallRunUp::DefaultLedgeActorClass));
+}
+
+void UFRCharacterMovementComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	EnsureWallQueryParams();
+	if (!CachedLedgeActorClass && !LedgeActorClass.IsNull())
+	{
+		// 첫 벽 오르기 도중 동기 로드로 프레임이 튀지 않도록 시작 시 미리 로드한다.
+		CachedLedgeActorClass = LedgeActorClass.LoadSynchronous();
+	}
+	CosWallClimbMaxCameraAngle = FMath::Cos(FMath::DegreesToRadians(WallClimbMaxCameraAngle));
+	CosWallRunMaxCameraAngle = FMath::Cos(FMath::DegreesToRadians(WallRunMaxCameraAngle));
+	FMath::SinCos(&SinAirMaxTurnAngle, &CosAirMaxTurnAngle, FMath::DegreesToRadians(AirMaxTurnAngle));
 }
 
 EFRCustomMovementMode UFRCharacterMovementComponent::GetFRCustomMovementMode() const
@@ -120,7 +136,7 @@ void UFRCharacterMovementComponent::PhysCustom(float DeltaTime, int32 Iterations
 
 void UFRCharacterMovementComponent::PhysWallRunUp(float DeltaTime, int32 Iterations)
 {
-	if (DeltaTime < MIN_TICK_TIME)
+	if (DeltaTime < MIN_TICK_TIME || !CharacterOwner || !UpdatedComponent)
 	{
 		return;
 	}
@@ -224,11 +240,14 @@ void UFRCharacterMovementComponent::EndWallRunUp(bool bReachedLedge)
 	if (bReachedLedge)
 	{
 		Velocity = FVector(0.f, 0.f, FMath::Max(Velocity.Z * 0.5f, FRWallRunUp::LedgeHandoffUpSpeed));
+		RememberAirLaunchDirection();
 		OnWallRunUpReachedLedge.Broadcast();
 	}
 	else
 	{
 		Velocity = WallRunUpNormal * PushOffSpeed;
+		// OnMovementModeChanged는 벽 쪽 속도(WallStickSpeed)일 때 기준 방향을 잡았으므로, 밀어낸 속도로 다시 맞춘다.
+		RememberAirLaunchDirection();
 		UE_LOG(LogFRMovement, Verbose, TEXT("벽 타고 오르기: 가장자리에 닿지 못하고 떨어짐"));
 	}
 }
@@ -288,17 +307,32 @@ bool UFRCharacterMovementComponent::FindNearestWall(
 	const float TraceLength = Radius + MaxGap;
 
 	// 입력 방향과 진행 방향의 좌우를 본다. 벽과 나란히 날아가도(입력·속도가 벽을 향하지 않아도) 옆 벽을 놓치지 않는다.
+	// 입력 방향이 좌/우 방향과 거의 같으면 중복 트레이스를 건너뛴다.
 	const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
-	const FVector Dirs[] = {InputDir, Right, -Right};
+	FVector Dirs[3];
+	int32 DirCount = 0;
+	if (!InputDir.IsNearlyZero())
+	{
+		Dirs[DirCount++] = InputDir;
+	}
+	constexpr float DuplicateDirDot = 0.99f;
+	if (!Right.IsNearlyZero())
+	{
+		if (DirCount == 0 || FVector::DotProduct(InputDir, Right) < DuplicateDirDot)
+		{
+			Dirs[DirCount++] = Right;
+		}
+		if (DirCount == 0 || FVector::DotProduct(InputDir, -Right) < DuplicateDirDot)
+		{
+			Dirs[DirCount++] = -Right;
+		}
+	}
 
 	bool bFound = false;
 	float BestGap = TNumericLimits<float>::Max();
-	for (const FVector& Dir : Dirs)
+	for (int32 Index = 0; Index < DirCount; ++Index)
 	{
-		if (Dir.IsNearlyZero())
-		{
-			continue;
-		}
+		const FVector& Dir = Dirs[Index];
 		FHitResult Hit;
 		if (!World->LineTraceSingleByChannel(
 				Hit, Center, Center + Dir * TraceLength, ECC_Visibility, WallQueryParams) ||
@@ -414,15 +448,15 @@ bool UFRCharacterMovementComponent::TryStartWallAction(bool bFromJumpInput)
 	}
 
 	// 카메라가 벽을 정면에 가깝게 보면 오르고, 옆에서 보면 그 방향으로 달린다. 벽을 등지면 아무것도 하지 않는다.
+	// 코사인은 0~180도에서 단조 감소하므로 내적 비교로 Acos를 피한다.
 	const FVector CameraForward = GetCameraForward2D();
-	const float CameraAngle =
-		FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(CameraForward, -WallNormal), -1.f, 1.f)));
-	if (CameraAngle > WallRunMaxCameraAngle)
+	const float CameraDot = FVector::DotProduct(CameraForward, -WallNormal);
+	if (CameraDot < CosWallRunMaxCameraAngle)
 	{
 		return false;
 	}
 	bool bStartWallRun = false;
-	if (CameraAngle > WallClimbMaxCameraAngle)
+	if (CameraDot < CosWallClimbMaxCameraAngle)
 	{
 		// 바닥 바로 위에서 붙으면 낮게 달리다 끝나므로, 먼저 일반 점프로 떠오른 뒤(MinRunHeightAboveFloor) 다음 프레임에 판정한다.
 		// 땅에서 false를 돌려주면 캐릭터가 일반 점프를 한다. 발 높이 판정보다 먼저 해야, 아래가 비어 있는 벽
@@ -442,7 +476,7 @@ bool UFRCharacterMovementComponent::TryStartWallAction(bool bFromJumpInput)
 		StartWallRunUp(WallHit);
 	}
 	UE_LOG(LogFRMovement, Verbose, TEXT("벽 동작 시작 (%s, 카메라 각도 %.0f도)"), bOnGround ? TEXT("땅") : TEXT("공중"),
-		CameraAngle);
+		FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(CameraDot, -1.f, 1.f))));
 	return true;
 }
 
@@ -519,7 +553,7 @@ void UFRCharacterMovementComponent::PhysFalling(float DeltaTime, int32 Iteration
 
 void UFRCharacterMovementComponent::PhysWallRun(float DeltaTime, int32 Iterations)
 {
-	if (DeltaTime < MIN_TICK_TIME)
+	if (DeltaTime < MIN_TICK_TIME || !CharacterOwner || !UpdatedComponent)
 	{
 		return;
 	}
@@ -557,7 +591,7 @@ void UFRCharacterMovementComponent::PhysWallRun(float DeltaTime, int32 Iteration
 		SlideAlongSurface(Delta, 1.f - Hit.Time, Hit.Normal, Hit, true);
 	}
 
-	// 벽이 아직 옆에 있는지. 법선이 조금씩 바뀌는 벽(곡면)은 따라가고, 크게 꺾이면 끝낸다.
+	// 벽이 아직 옆에 있는지. 법선이 조금씩 바뀌는 벽(곡면)은 따라가고, 크게 꺾이거나 제외 태그 벽에 닿으면 끝낸다.
 	const float Radius = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius();
 	const FVector Center = UpdatedComponent->GetComponentLocation();
 	FHitResult WallHit;
@@ -568,9 +602,15 @@ void UFRCharacterMovementComponent::PhysWallRun(float DeltaTime, int32 Iteration
 		EndWallRun(EFRWallRunEndReason::WallEnded);
 		return;
 	}
+	const AActor* WallActor = WallHit.GetActor();
+	if (IsValid(WallActor) && WallActor->ActorHasTag(NoWallRunTag))
+	{
+		EndWallRun(EFRWallRunEndReason::WallEnded);
+		return;
+	}
+	static const float CosMaxNormalChange = FMath::Cos(FMath::DegreesToRadians(FRWallRun::MaxNormalChangeDeg));
 	const FVector NewNormal = FVector(WallHit.ImpactNormal.X, WallHit.ImpactNormal.Y, 0.f).GetSafeNormal();
-	if (FVector::DotProduct(NewNormal, WallRunNormal) <
-		FMath::Cos(FMath::DegreesToRadians(FRWallRun::MaxNormalChangeDeg)))
+	if (FVector::DotProduct(NewNormal, WallRunNormal) < CosMaxNormalChange)
 	{
 		EndWallRun(EFRWallRunEndReason::WallEnded);
 		return;
@@ -592,6 +632,7 @@ void UFRCharacterMovementComponent::EndWallRun(EFRWallRunEndReason Reason)
 	if (Reason != EFRWallRunEndReason::Landed)
 	{
 		Velocity += WallRunNormal * WallRunDetachSpeed;
+		RememberAirLaunchDirection();
 	}
 }
 
@@ -693,7 +734,7 @@ bool UFRCharacterMovementComponent::TryStartSlide()
 	{
 		return false;
 	}
-	if (FVector(Velocity.X, Velocity.Y, 0.f).Size() < MinSlideStartSpeed)
+	if (Velocity.SizeSquared2D() < FMath::Square(MinSlideStartSpeed))
 	{
 		return false;
 	}
@@ -745,7 +786,7 @@ void UFRCharacterMovementComponent::SuppressAirSteering()
 void UFRCharacterMovementComponent::RememberAirLaunchDirection()
 {
 	const FVector Horizontal(Velocity.X, Velocity.Y, 0.f);
-	bHasAirLaunchDirection = Horizontal.Size() > FRAirSteer::MinSteerSpeed;
+	bHasAirLaunchDirection = Horizontal.SizeSquared() > FMath::Square(FRAirSteer::MinSteerSpeed);
 	AirLaunchDirection = bHasAirLaunchDirection ? Horizontal.GetSafeNormal() : FVector::ZeroVector;
 }
 
@@ -755,15 +796,16 @@ FVector UFRCharacterMovementComponent::ClampToAirTurnLimit(const FVector& Dir) c
 	{
 		return Dir;
 	}
-	const float MaxRad = FMath::DegreesToRadians(AirMaxTurnAngle);
-	const float Angle = FMath::Acos(FMath::Clamp(FVector::DotProduct(Dir, AirLaunchDirection), -1.f, 1.f));
-	if (Angle <= MaxRad)
+	const float Dot = FVector::DotProduct(Dir, AirLaunchDirection);
+	if (Dot >= CosAirMaxTurnAngle)
 	{
 		return Dir;
 	}
-	// 기준 방향에서 같은 쪽(좌/우)으로 최대 각도만큼만 돈 방향.
-	const float Side = FVector::CrossProduct(AirLaunchDirection, Dir).Z >= 0.f ? 1.f : -1.f;
-	return AirLaunchDirection.RotateAngleAxis(Side * AirMaxTurnAngle, FVector::UpVector);
+	// 기준 방향(수평 단위 벡터)에서 같은 쪽(좌/우)으로 최대 각도만큼만 Z축 회전한다.
+	const float SinAngle =
+		FVector::CrossProduct(AirLaunchDirection, Dir).Z >= 0.f ? SinAirMaxTurnAngle : -SinAirMaxTurnAngle;
+	return FVector(AirLaunchDirection.X * CosAirMaxTurnAngle - AirLaunchDirection.Y * SinAngle,
+		AirLaunchDirection.X * SinAngle + AirLaunchDirection.Y * CosAirMaxTurnAngle, 0.f);
 }
 
 void UFRCharacterMovementComponent::ApplyAirSteering(float DeltaTime)
@@ -874,7 +916,9 @@ void UFRCharacterMovementComponent::CalcVelocity(
 	const FVector FloorNormal = CurrentFloor.HitResult.ImpactNormal.IsNearlyZero()
 		? FVector::UpVector
 		: FVector(CurrentFloor.HitResult.ImpactNormal);
-	const float SlopeAngle = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(FloorNormal, Direction))) - 90.f;
+	const float SlopeAngle =
+		FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(FloorNormal, Direction), -1.f, 1.f))) -
+		90.f;
 
 	float TargetSpeed;
 	float Rate;

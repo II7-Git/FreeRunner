@@ -174,8 +174,8 @@ void AFRBuilding::ApplyRooftopZoneSettings(AActor* ZoneActor) const
 	const FVector HalfExtent(Footprint.X * 0.5f, Footprint.Y * 0.5f, FRBuilding::ZoneHalfHeight);
 	const FVector RespawnLocal((RespawnPointRatio.X - 0.5f) * Footprint.X, (RespawnPointRatio.Y - 0.5f) * Footprint.Y,
 		-FRBuilding::ZoneHalfHeight);
-	RooftopZone->RooftopRole = RooftopRole;
 	RooftopZone->ConfigureArea(HalfExtent, RespawnLocal, RespawnYaw);
+	RooftopZone->SetRooftopRole(RooftopRole);
 }
 
 void AFRBuilding::BeginPlay()
@@ -305,6 +305,7 @@ void AFRBuilding::BuildFacadeTrim()
 	};
 
 	TArray<FTransform> CorniceBoxes;
+	CorniceBoxes.Reserve(8);
 	TArray<FTransform> BandBoxes;
 	TArray<FTransform> SillBoxes;
 
@@ -383,6 +384,16 @@ void AFRBuilding::BuildFacadeTrim()
 		}
 		if ((Style->bSills || Style->bLintels) && bAxisAligned)
 		{
+			const int32 ApproxWindowsPerFace = FMath::Max(1, FMath::CeilToInt(FMath::Max(SizeX, SizeY) / Spacing));
+			const int32 ApproxTotal = ApproxWindowsPerFace * FloorCount * 4;
+			if (Style->bSills)
+			{
+				SillBoxes.Reserve(ApproxTotal);
+			}
+			if (Style->bLintels)
+			{
+				BandBoxes.Reserve(BandBoxes.Num() + ApproxTotal);
+			}
 			const float Inset = (Spacing - WinW) * 0.5f;
 			const float HalfExtra = Style->SillExtraWidth * 0.5f;
 			for (const FTrimFace& Face : Faces)

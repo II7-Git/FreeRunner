@@ -100,6 +100,8 @@ private:
 
 	/** 이 코스 기록을 읽는다 (기록 저장과 같은 코스 이름 규칙: UFRRunSubsystem::FinishRun). */
 	TArray<FFRRunRecord> GetCourseRecords() const;
+	/** 이 코스 최고 기록 1건만 읽는다 (전체 배열 복사 방지). 기록이 없으면 false. */
+	bool GetBestCourseRecord(FFRRunRecord& OutRecord) const;
 
 	/** 메뉴나 도착 선택 창이 열려 있으면 커서·UI 입력을 켜고 캐릭터 입력을 막는다. */
 	void RefreshInputMode();

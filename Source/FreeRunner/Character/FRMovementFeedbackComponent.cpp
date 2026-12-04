@@ -14,6 +14,8 @@ namespace FRMovementFeedback
 	const FName SpeedLinesIntensityParam(TEXT("Intensity"));
 	/** 속도선 세기를 머티리얼에 다시 넣는 최소 변화량. */
 	constexpr float SpeedLinesApplyThreshold = 0.01f;
+	/** 바람 세기를 오디오에 다시 넣는 최소 변화량. */
+	constexpr float WindApplyThreshold = 0.005f;
 	/** 착지 흔들림의 최소 세기 (기준 속도에서 막 넘었을 때도 느껴지게). */
 	constexpr float MinShakeStrength = 0.25f;
 	/** 낙하 속도선이 최대가 되는 속도 = SpeedLinesFallSpeed × 이 배수. */
@@ -151,10 +153,24 @@ void UFRMovementFeedbackComponent::UpdateFeedback(float RealDeltaSeconds)
 		AppliedSpeedLines = CurrentSpeedLines;
 		SpeedLinesMID->SetScalarParameterValue(SpeedLinesIntensityParam, CurrentSpeedLines);
 	}
-	if (IsValid(WindAudio))
+	if (IsValid(WindAudio) && FMath::Abs(CurrentWind - AppliedWind) > WindApplyThreshold)
 	{
+		AppliedWind = CurrentWind;
 		WindAudio->SetVolumeMultiplier(FMath::Lerp(WindVolumeRange.Min, WindVolumeRange.Max, CurrentWind));
 		WindAudio->SetPitchMultiplier(FMath::Lerp(WindPitchRange.Min, WindPitchRange.Max, CurrentWind));
+	}
+}
+
+void UFRMovementFeedbackComponent::SetPaused(bool bInPaused)
+{
+	if (bPaused == bInPaused)
+	{
+		return;
+	}
+	bPaused = bInPaused;
+	if (IsValid(WindAudio))
+	{
+		WindAudio->SetPaused(bPaused);
 	}
 }
 
@@ -163,6 +179,7 @@ void UFRMovementFeedbackComponent::ResetFeedback()
 	CurrentFOVBonus = 0.f;
 	CurrentRoll = 0.f;
 	CurrentSpeedLines = 0.f;
+	CurrentWind = 0.f;
 	CurrentShakeDrop = 0.f;
 	CurrentShakePitch = 0.f;
 	ShakeTimeLeft = 0.f;
@@ -170,6 +187,12 @@ void UFRMovementFeedbackComponent::ResetFeedback()
 	{
 		AppliedSpeedLines = 0.f;
 		SpeedLinesMID->SetScalarParameterValue(FRMovementFeedback::SpeedLinesIntensityParam, 0.f);
+	}
+	if (IsValid(WindAudio))
+	{
+		AppliedWind = 0.f;
+		WindAudio->SetVolumeMultiplier(WindVolumeRange.Min);
+		WindAudio->SetPitchMultiplier(WindPitchRange.Min);
 	}
 }
 

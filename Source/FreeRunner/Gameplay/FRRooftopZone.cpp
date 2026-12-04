@@ -42,12 +42,12 @@ AFRRooftopZone::AFRRooftopZone()
 	Area = CreateDefaultSubobject<UBoxComponent>(TEXT("Area"));
 	SetRootComponent(Area);
 	Area->SetBoxExtent(FRRooftopZone::DefaultHalfExtent);
-	// 출발 영역 이탈 판정에만 겹침을 쓴다. 다른 역할은 착지 시 ContainsLocation으로 판정한다.
+	// 출발 영역 이탈 판정에만 겹침을 쓴다. 다른 역할은 착지 시 ContainsLocation으로 판정하므로 기본은 충돌을 꺼 둔다.
 	Area->SetCollisionProfileName(UCollisionProfile::CustomCollisionProfileName);
-	Area->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Area->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Area->SetCollisionResponseToAllChannels(ECR_Ignore);
 	Area->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
-	Area->SetGenerateOverlapEvents(true);
+	Area->SetGenerateOverlapEvents(false);
 	Area->ShapeColor = FRRooftopZone::ZoneColor;
 	Area->SetHiddenInGame(true);
 
@@ -62,7 +62,7 @@ void AFRRooftopZone::BeginPlay()
 {
 	Super::BeginPlay();
 
-	Area->OnComponentEndOverlap.AddDynamic(this, &AFRRooftopZone::HandleAreaEndOverlap);
+	UpdateOverlapState();
 	if (UFRRunSubsystem* Subsystem = GetWorld()->GetSubsystem<UFRRunSubsystem>())
 	{
 		Subsystem->RegisterZone(this);
@@ -82,10 +82,51 @@ void AFRRooftopZone::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+void AFRRooftopZone::UpdateOverlapState()
+{
+	const bool bNeedOverlap = RooftopRole == EFRRooftopRole::Start;
+	Area->SetCollisionEnabled(bNeedOverlap ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+	Area->SetGenerateOverlapEvents(bNeedOverlap);
+	if (bNeedOverlap)
+	{
+		Area->OnComponentEndOverlap.AddUniqueDynamic(this, &AFRRooftopZone::HandleAreaEndOverlap);
+	}
+	else
+	{
+		Area->OnComponentEndOverlap.RemoveDynamic(this, &AFRRooftopZone::HandleAreaEndOverlap);
+	}
+}
+
+void AFRRooftopZone::SetRooftopRole(EFRRooftopRole NewRole)
+{
+	RooftopRole = NewRole;
+	if (UWorld* World = GetWorld(); IsValid(World) && World->IsGameWorld())
+	{
+		UpdateOverlapState();
+		if (UFRRunSubsystem* Subsystem = World->GetSubsystem<UFRRunSubsystem>())
+		{
+			Subsystem->RefreshZone(this);
+		}
+	}
+}
+
+FBox AFRRooftopZone::GetWorldAreaBounds() const
+{
+	const FVector Extent = Area->GetUnscaledBoxExtent();
+	return FBox(-Extent, Extent).TransformBy(Area->GetComponentTransform());
+}
+
 void AFRRooftopZone::ConfigureArea(const FVector& HalfExtent, const FVector& RespawnLocal, float RespawnYaw)
 {
 	Area->SetBoxExtent(HalfExtent);
 	RespawnPoint->SetRelativeLocationAndRotation(RespawnLocal, FRotator(0.f, RespawnYaw, 0.f));
+	if (UWorld* World = GetWorld(); IsValid(World) && World->IsGameWorld())
+	{
+		if (UFRRunSubsystem* Subsystem = World->GetSubsystem<UFRRunSubsystem>())
+		{
+			Subsystem->RefreshZone(this);
+		}
+	}
 }
 
 bool AFRRooftopZone::ContainsLocation(const FVector& WorldLocation) const

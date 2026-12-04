@@ -74,6 +74,8 @@ public:
 
 	void RegisterZone(AFRRooftopZone* Zone);
 	void UnregisterZone(AFRRooftopZone* Zone);
+	/** 옥상 영역의 역할이나 크기가 바뀐 뒤 캐시된 경계·출발 영역을 갱신한다. */
+	void RefreshZone(AFRRooftopZone* Zone);
 	void RegisterPickup(AFRTimeBonusPickup* Pickup);
 	void UnregisterPickup(AFRTimeBonusPickup* Pickup);
 
@@ -106,6 +108,9 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "FreeRunner|Run")
 	FFROnFallPresentationChangedSignature OnFallPresentationChanged;
+
+	/** 디버그 순간이동으로 이번 판이 디버그 런으로 바뀌었을 때 (HUD 통계 즉시 갱신용). */
+	FSimpleMulticastDelegate OnDebugRunChanged;
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
@@ -156,7 +161,15 @@ private:
 	FTimerHandle FallSlowMoTimer;
 	FFRRunResult LastResult;
 
-	/** 옥상은 수십 개 수준이라 착지 때만 선형 검색한다. */
-	TArray<TWeakObjectPtr<AFRRooftopZone>> Zones;
+	/** 옥상 영역과 월드 AABB 캐시. 착지 탐색 시 연속 메모리 AABB로 먼저 걸러 역변환 호출을 최소화한다. */
+	struct FFRZoneEntry
+	{
+		TWeakObjectPtr<AFRRooftopZone> Zone;
+		FBox WorldBounds = FBox(ForceInit);
+	};
+
+	/** 출발 옥상 캐시. FindStartZone의 반복 탐색을 피한다. */
+	TWeakObjectPtr<AFRRooftopZone> StartZone;
+	TArray<FFRZoneEntry> Zones;
 	TArray<TWeakObjectPtr<AFRTimeBonusPickup>> Pickups;
 };

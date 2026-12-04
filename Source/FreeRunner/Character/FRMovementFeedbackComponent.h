@@ -29,7 +29,10 @@ public:
 	/** 상태를 실제 시간 RealDeltaSeconds만큼 갱신한다. 카메라 수정자가 카메라 갱신마다 부른다. */
 	void UpdateFeedback(float RealDeltaSeconds);
 
-	/** 리스폰·재시작·순간이동: 시야각·기울임·흔들림을 즉시 원래대로. */
+	/** 게임 일시정지 상태에 맞춰 바람 소리 재생을 멈추거나 재개한다. */
+	void SetPaused(bool bInPaused);
+
+	/** 리스폰·재시작·순간이동: 시야각·기울임·흔들림·바람 소리를 즉시 원래대로. */
 	void ResetFeedback();
 
 	float GetFOVBonus() const { return CurrentFOVBonus; }
@@ -159,4 +162,7 @@ private:
 	float ShakeStrength = 0.f;
 	/** 속도선 세기를 값이 바뀔 때만 머티리얼에 넣는다. */
 	float AppliedSpeedLines = -1.f;
+	/** 바람 세기를 값이 바뀔 때만 오디오 컴포넌트에 넣는다. */
+	float AppliedWind = -1.f;
+	bool bPaused = false;
 };

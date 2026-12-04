@@ -33,14 +33,20 @@ namespace FRSurfaceMaterial
 		{
 			for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
 			{
-				Mesh->SetMaterial(Slot, Material);
+				if (Mesh->GetMaterial(Slot) != Material)
+				{
+					Mesh->SetMaterial(Slot, Material);
+				}
 			}
 		}
 		// 샘플 블록은 치수 글자("1.3 M")를 띄운다. 겉모습을 입힌 조각에서는 숨긴다.
 		TInlineComponentArray<UTextRenderComponent*> Texts(Child);
 		for (UTextRenderComponent* Text : Texts)
 		{
-			Text->SetVisibility(false);
+			if (Text->IsVisible())
+			{
+				Text->SetVisibility(false);
+			}
 		}
 	}
 }

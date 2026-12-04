@@ -31,6 +31,10 @@ template <typename TWidget> TWidget* AFRHUD::CreateMenu(TSubclassOf<TWidget> Cla
 		return nullptr;
 	}
 	TWidget* Widget = CreateWidget<TWidget>(GetOwningPlayerController(), Class);
+	if (!IsValid(Widget))
+	{
+		return nullptr;
+	}
 	Widget->AddToViewport(MenuZOrder);
 	Widget->SetVisibility(ESlateVisibility::Collapsed);
 	Widget->OnMenuAction.AddUObject(this, &AFRHUD::HandleMenuAction);
@@ -65,7 +69,10 @@ void AFRHUD::BeginPlay()
 	if (RunHUDClass)
 	{
 		RunHUD = CreateWidget<UFRRunHUDWidget>(PC, RunHUDClass);
-		RunHUD->AddToViewport();
+		if (IsValid(RunHUD))
+		{
+			RunHUD->AddToViewport();
+		}
 	}
 	else
 	{
@@ -76,10 +83,13 @@ void AFRHUD::BeginPlay()
 	if (FinishClass)
 	{
 		Finish = CreateWidget<UFRFinishWidget>(PC, FinishClass);
-		Finish->AddToViewport(FinishZOrder);
-		Finish->SetVisibility(ESlateVisibility::Collapsed);
-		Finish->OnRestartChosen.AddUObject(this, &AFRHUD::HandleRestartChosen);
-		Finish->OnStayChosen.AddUObject(this, &AFRHUD::HandleStayChosen);
+		if (IsValid(Finish))
+		{
+			Finish->AddToViewport(FinishZOrder);
+			Finish->SetVisibility(ESlateVisibility::Collapsed);
+			Finish->OnRestartChosen.AddUObject(this, &AFRHUD::HandleRestartChosen);
+			Finish->OnStayChosen.AddUObject(this, &AFRHUD::HandleStayChosen);
+		}
 	}
 	else
 	{
@@ -153,9 +163,10 @@ void AFRHUD::HandleRunFinished(const FFRRunResult& Result)
 		return;
 	}
 
-	const TArray<FFRRunRecord> Runs = GetCourseRecords();
+	FFRRunRecord BestRecord;
+	const bool bHasBest = GetBestCourseRecord(BestRecord);
 	Finish->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-	Finish->ShowIntro(Result, Runs.Num() > 0 ? &Runs[0] : nullptr);
+	Finish->ShowIntro(Result, bHasBest ? &BestRecord : nullptr);
 
 	GetWorldTimerManager().SetTimer(FinishChoiceTimer, this, &AFRHUD::ShowFinishChoice, FinishChoiceDelay, false);
 }
@@ -256,7 +267,11 @@ void AFRHUD::HandleMenuAction(EFRMenuAction Action)
 		SetScreen(RecordsReturnScreen);
 		break;
 	case EFRMenuAction::Title:
-		SetScreen(EFRMenuScreen::None);
+		// 중간에 None을 거치면 커서·입력 모드가 한 프레임 풀렸다 다시 잠기므로, 정지만 풀고 바로 재시작 뒤 타이틀로 간다.
+		if (UGameplayStatics::IsGamePaused(this))
+		{
+			UGameplayStatics::SetGamePaused(this, false);
+		}
 		if (UFRRunSubsystem* Run = RunSubsystem.Get())
 		{
 			Run->RestartRun();
@@ -292,8 +307,9 @@ void AFRHUD::SetScreen(EFRMenuScreen NewScreen)
 
 	if (Screen == EFRMenuScreen::Title && IsValid(Title))
 	{
-		const TArray<FFRRunRecord> Runs = GetCourseRecords();
-		Title->SetBestRecord(Runs.Num() > 0 ? &Runs[0] : nullptr);
+		FFRRunRecord BestRecord;
+		const bool bHasBest = GetBestCourseRecord(BestRecord);
+		Title->SetBestRecord(bHasBest ? &BestRecord : nullptr);
 	}
 
 	// 일시정지 메뉴와 거기서 연 기록 화면 동안만 게임을 멈춘다. 타이틀은 출발 옥상 대기라 멈추지 않는다.
@@ -323,6 +339,19 @@ TArray<FFRRunRecord> AFRHUD::GetCourseRecords() const
 		}
 	}
 	return {};
+}
+
+bool AFRHUD::GetBestCourseRecord(FFRRunRecord& OutRecord) const
+{
+	if (const UGameInstance* GameInstance = GetGameInstance())
+	{
+		if (const UFRRecordSubsystem* RecordSubsystem = GameInstance->GetSubsystem<UFRRecordSubsystem>())
+		{
+			const FName CourseId(*UGameplayStatics::GetCurrentLevelName(this, true));
+			return RecordSubsystem->GetBestRecord(CourseId, OutRecord);
+		}
+	}
+	return false;
 }
 
 void AFRHUD::RefreshInputMode()
