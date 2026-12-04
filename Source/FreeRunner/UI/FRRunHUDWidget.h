@@ -99,6 +99,8 @@ private:
 	void SetTimeChar(int32 Index, TCHAR Char);
 
 	TWeakObjectPtr<UFRRunSubsystem> RunSubsystem;
+	FDelegateHandle DebugRunChangedHandle;
+	EFRRunState CachedRunState = EFRRunState::Ready;
 	/** 마지막으로 표시한 시간 (1/100초). 같으면 글자를 다시 만들지 않는다. */
 	int32 ShownCentiseconds = INDEX_NONE;
 	/** 칸마다 지금 보이는 글자. 바뀐 칸만 SetText한다. */

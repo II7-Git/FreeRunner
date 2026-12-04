@@ -3,6 +3,7 @@
 #include "World/FRElevator.h"
 #include "Character/FRRunnerCharacter.h"
 #include "Core/FRLogChannels.h"
+#include "Core/FRTypes.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -24,8 +25,6 @@ namespace FRElevator
 	constexpr float TriggerHeight = 60.f;
 	/** 너무 짧은 거리라도 이 시간 (초)보다는 천천히 움직인다. */
 	constexpr float MinMoveDuration = 0.5f;
-	/** 벽 동작 제외 태그. UFRCharacterMovementComponent::NoWallRunTag 기본값과 같아야 한다. */
-	const FName NoWallActionTag(TEXT("NoWallRun"));
 
 	void SetupTrigger(UBoxComponent* Box)
 	{
@@ -50,7 +49,7 @@ AFRElevator::AFRElevator()
 	// 이동하는 동안에만 켠다.
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
-	Tags.Add(FRElevator::NoWallActionTag);
+	Tags.Add(FRTags::NoWallRun());
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(FRElevator::CubeMeshPath);
 	UStaticMesh* Cube = CubeFinder.Succeeded() ? CubeFinder.Object : nullptr;
@@ -153,8 +152,8 @@ void AFRElevator::HandlePlatformButton(UPrimitiveComponent* OverlappedComponent,
 	}
 	bDeparting = true;
 	UpdateButtonVisuals();
-	GetWorldTimerManager().SetTimer(DepartTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { Depart(); }),
-		FMath::Max(DepartDelay, KINDA_SMALL_NUMBER), false);
+	GetWorldTimerManager().SetTimer(
+		DepartTimer, this, &AFRElevator::Depart, FMath::Max(DepartDelay, KINDA_SMALL_NUMBER), false);
 }
 
 void AFRElevator::HandleBottomCallButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,

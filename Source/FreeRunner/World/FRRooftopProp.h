@@ -93,7 +93,7 @@ private:
 	/** 모든 조각에 SurfaceMaterial을 씌우고, 겉모습 메시가 있으면 조각을 숨긴다. */
 	void ApplySurfaceMaterial() const;
 	/** VisualSet에서 키에 맞는 후보를 골라 겉모습 메시를 배치한다. @return 메시를 하나라도 놓았으면 true */
-	bool BuildVisual();
+	bool BuildVisual(const FVector& PropSize);
 	/** 지금 쓸 겉모습 키 (VisualKey, 비면 PropType 이름). */
 	FName GetEffectiveVisualKey() const;
 
@@ -104,7 +104,7 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Prop")
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> VisualMeshes;
 	/** 경사로: 첫 조각 하나를 수평 거리·높이에 맞게 기울인 판자로 만든다. */
-	void SetupRamp(UClass* BlockClass);
+	void SetupRamp(UClass* BlockClass, const FVector& Size);
 
 	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Prop")
 	TObjectPtr<USceneComponent> Root;

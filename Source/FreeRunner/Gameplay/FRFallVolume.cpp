@@ -33,6 +33,12 @@ void AFRFallVolume::BeginPlay()
 	Volume->OnComponentBeginOverlap.AddDynamic(this, &AFRFallVolume::HandleBeginOverlap);
 }
 
+void AFRFallVolume::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	Volume->OnComponentBeginOverlap.RemoveDynamic(this, &AFRFallVolume::HandleBeginOverlap);
+	Super::EndPlay(EndPlayReason);
+}
+
 void AFRFallVolume::HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {

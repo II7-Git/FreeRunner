@@ -38,6 +38,7 @@ void UFRRunHUDWidget::NativeOnInitialized()
 		Run->OnBonusCollected.AddDynamic(this, &UFRRunHUDWidget::HandleBonusCollected);
 		Run->OnPenaltyAdded.AddDynamic(this, &UFRRunHUDWidget::HandlePenaltyAdded);
 		Run->OnFallPresentationChanged.AddDynamic(this, &UFRRunHUDWidget::HandleFallPresentationChanged);
+		DebugRunChangedHandle = Run->OnDebugRunChanged.AddUObject(this, &UFRRunHUDWidget::RefreshStats);
 	}
 
 	GlyphTexts.Reset();
@@ -74,7 +75,9 @@ void UFRRunHUDWidget::NativeDestruct()
 		Run->OnBonusCollected.RemoveAll(this);
 		Run->OnPenaltyAdded.RemoveAll(this);
 		Run->OnFallPresentationChanged.RemoveAll(this);
+		Run->OnDebugRunChanged.Remove(DebugRunChangedHandle);
 	}
+	DebugRunChangedHandle.Reset();
 	RunSubsystem.Reset();
 	Super::NativeDestruct();
 }
@@ -82,7 +85,11 @@ void UFRRunHUDWidget::NativeDestruct()
 void UFRRunHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
-	RefreshTime(false);
+	// 주행 중일 때만 시간이 흐른다 (Ready·Finished·보너스·패널티 전환은 이벤트에서 강제 갱신한다).
+	if (CachedRunState == EFRRunState::Running)
+	{
+		RefreshTime(false);
+	}
 }
 
 void UFRRunHUDWidget::RefreshTime(bool bForce)
@@ -119,13 +126,22 @@ void UFRRunHUDWidget::RefreshTime(bool bForce)
 void UFRRunHUDWidget::SetTimeChar(int32 Index, TCHAR Char)
 {
 	ShownChars[Index] = Char;
-	for (int32 g = 0; g < GlyphTexts.Num(); ++g)
+	int32 GlyphIndex = INDEX_NONE;
+	if (Char >= TEXT('0') && Char <= TEXT('9'))
 	{
-		if (FRRunHUD::Glyphs[g] == Char)
-		{
-			TimeChars[Index]->SetText(GlyphTexts[g]);
-			return;
-		}
+		GlyphIndex = Char - TEXT('0');
+	}
+	else if (Char == TEXT(':'))
+	{
+		GlyphIndex = 10;
+	}
+	else if (Char == TEXT('.'))
+	{
+		GlyphIndex = 11;
+	}
+	if (GlyphTexts.IsValidIndex(GlyphIndex))
+	{
+		TimeChars[Index]->SetText(GlyphTexts[GlyphIndex]);
 	}
 }
 
@@ -146,6 +162,7 @@ void UFRRunHUDWidget::RefreshStats()
 
 void UFRRunHUDWidget::HandleRunStateChanged(EFRRunState NewState)
 {
+	CachedRunState = NewState;
 	ReadyText->SetVisibility(
 		NewState == EFRRunState::Ready ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	if (NewState == EFRRunState::Ready)

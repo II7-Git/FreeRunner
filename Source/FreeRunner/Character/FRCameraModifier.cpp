@@ -3,6 +3,7 @@
 #include "Character/FRCameraModifier.h"
 #include "Character/FRMovementFeedbackComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
@@ -28,8 +29,14 @@ void UFRCameraModifier::ModifyCamera(float DeltaTime, FVector ViewLocation, FRot
 	{
 		return;
 	}
-	// 낙하 슬로우 모션 중에도 연출이 느려지지 않게 실제 프레임 시간으로 갱신한다.
-	Feedback->UpdateFeedback(static_cast<float>(FApp::GetDeltaTime()));
+	const UWorld* World = GetWorld();
+	const bool bPaused = World && World->IsPaused();
+	Feedback->SetPaused(bPaused);
+	if (!bPaused)
+	{
+		// 낙하 슬로우 모션 중에도 연출이 느려지지 않게 실제 프레임 시간으로 갱신한다.
+		Feedback->UpdateFeedback(static_cast<float>(FApp::GetDeltaTime()));
+	}
 
 	NewFOV += Feedback->GetFOVBonus();
 	NewViewRotation.Roll += Feedback->GetRoll();

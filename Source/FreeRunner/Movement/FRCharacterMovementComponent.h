@@ -211,9 +211,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
 	float WallRunDetachSpeed = 100.f;
 
-	/** 이 태그가 붙은 액터에는 벽 동작(오르기·벽 달리기)을 하지 않는다. */
+	/** 이 태그가 붙은 액터에는 벽 동작(오르기·벽 달리기)을 하지 않는다. 생성자에서 FRTags::NoWallRun()으로 초기화한다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun")
-	FName NoWallRunTag = TEXT("NoWallRun");
+	FName NoWallRunTag;
 
 	// ---- 공중 조향 (2026-12-01) ----
 	// 일반 점프·낙하(MOVE_Falling)에서 엔진 AirControl 대신 쓴다. 수평 속도의 방향만 입력 쪽으로 틀고 빠르기는 유지해
@@ -358,6 +358,7 @@ public:
 	virtual float GetMaxSpeed() const override;
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void PhysCustom(float DeltaTime, int32 Iterations) override;
 	/** 공중 이동 뒤 벽에 닿아 있으면 벽 동작을 시작한다. */
 	virtual void PhysFalling(float DeltaTime, int32 Iterations) override;
@@ -476,7 +477,12 @@ private:
 	/** 이번 공중 이동에서 캡슐이 부딪힌 벽. PhysFalling 끝에서 쓰고 지운다. */
 	FHitResult PendingWallImpact;
 	bool bHasPendingWallImpact = false;
-	/** LedgeActorClass를 처음 쓸 때 한 번 로드해 둔다. */
+	/** LedgeActorClass를 BeginPlay에서 미리 로드해 둔다. */
 	UPROPERTY(Transient)
 	TObjectPtr<UClass> CachedLedgeActorClass;
+	/** EditDefaultsOnly 각도 설정의 삼각함수 캐시 (BeginPlay에서 계산, Hot Path의 Acos/Sin/Cos 제거). */
+	float CosWallClimbMaxCameraAngle = 0.f;
+	float CosWallRunMaxCameraAngle = 0.f;
+	float CosAirMaxTurnAngle = 0.f;
+	float SinAirMaxTurnAngle = 0.f;
 };

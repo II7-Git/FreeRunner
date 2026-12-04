@@ -1,6 +1,7 @@
 ﻿// Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "World/FRGoalBeacon.h"
+#include "Core/FRTypes.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -16,14 +17,12 @@ namespace FRGoalBeacon
 	constexpr float LightHeight = 300.f;
 	const FName ColorParam(TEXT("Color"));
 	const FName IntensityParam(TEXT("Intensity"));
-	/** 벽 동작 제외 태그. UFRCharacterMovementComponent::NoWallRunTag 기본값과 같아야 한다. */
-	const FName NoWallActionTag(TEXT("NoWallRun"));
 }
 
 AFRGoalBeacon::AFRGoalBeacon()
 {
 	PrimaryActorTick.bCanEverTick = false;
-	Tags.Add(FRGoalBeacon::NoWallActionTag);
+	Tags.Add(FRTags::NoWallRun());
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(FRGoalBeacon::CylinderMeshPath);
 

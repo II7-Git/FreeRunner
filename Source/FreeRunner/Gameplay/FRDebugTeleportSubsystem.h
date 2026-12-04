@@ -11,7 +11,7 @@ class APlayerController;
 
 /**
  * 레벨의 개발용 순간이동 지점을 관리한다. 지점은 BeginPlay/EndPlay에서 스스로 등록·해제하므로
- * 액터를 매번 검색하지 않는다. (지점은 최대 9개라 배열 선형 검색으로 충분하다)
+ * 액터를 매번 검색하지 않는다. (지점은 최대 10개라 배열 선형 검색으로 충분하다)
  */
 UCLASS()
 class FREERUNNER_API UFRDebugTeleportSubsystem : public UWorldSubsystem
@@ -36,5 +36,5 @@ protected:
 private:
 	AFRDebugTeleportPoint* FindPoint(int32 SlotIndex) const;
 
-	TArray<TWeakObjectPtr<AFRDebugTeleportPoint>, TInlineAllocator<9>> Points;
+	TArray<TWeakObjectPtr<AFRDebugTeleportPoint>, TInlineAllocator<10>> Points;
 };

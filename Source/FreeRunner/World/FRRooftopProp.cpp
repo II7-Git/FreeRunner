@@ -20,8 +20,6 @@ namespace FRRooftopProp
 	constexpr float RampWarnAngleDeg = 35.f;
 	/** 판자 아래 받침 단 수. 받침과 판자 사이 틈이 높이의 1/(N+1) 이하라 캐릭터가 들어가지 못한다. */
 	constexpr int32 RampSupportSteps = 3;
-	/** 벽 동작을 막는 태그. UFRCharacterMovementComponent::NoWallRunTag 기본값과 같아야 한다. */
-	const FName NoWallActionTag(TEXT("NoWallRun"));
 	const TCHAR* DefaultSolidClass = TEXT("/Game/Levels/LevelPrototyping/LevelBlock.LevelBlock_C");
 	// 샘플 LevelBlock_Traversable의 자식. 늘린 블록에서 가장자리 지점을 cm 단위로 계산하도록 GetLedgeTransforms를 고쳤다.
 	const TCHAR* DefaultTraversableClass =
@@ -145,6 +143,40 @@ namespace FRRooftopProp
 		}
 		return Max;
 	}
+
+	void ApplyTagsToParts(
+		const TArray<TObjectPtr<UChildActorComponent>>& Parts, EFRRooftopPropType PropType, const FPartList& PartList)
+	{
+		const FName& NoWallTag = FRTags::NoWallRun();
+		// 경사로는 판자 1장 + 계단식 받침 3단 모두 벽 동작을 막는다.
+		if (PropType == EFRRooftopPropType::Ramp)
+		{
+			for (int32 Index = 0; Index < Parts.Num() && Index <= RampSupportSteps; ++Index)
+			{
+				if (AActor* Child = Parts[Index]->GetChildActor(); IsValid(Child))
+				{
+					Child->Tags.AddUnique(NoWallTag);
+				}
+			}
+			return;
+		}
+		for (int32 Index = 0; Index < Parts.Num() && Index < PartList.Num(); ++Index)
+		{
+			AActor* Child = Parts[Index]->GetChildActor();
+			if (!IsValid(Child))
+			{
+				continue;
+			}
+			if (PartList[Index].bAllowWallAction)
+			{
+				Child->Tags.Remove(NoWallTag);
+			}
+			else
+			{
+				Child->Tags.AddUnique(NoWallTag);
+			}
+		}
+	}
 }
 
 AFRRooftopProp::AFRRooftopProp()
@@ -208,7 +240,7 @@ bool AFRRooftopProp::HasVisual() const
 	return false;
 }
 
-bool AFRRooftopProp::BuildVisual()
+bool AFRRooftopProp::BuildVisual(const FVector& PropSize)
 {
 	for (UInstancedStaticMeshComponent* Visual : VisualMeshes)
 	{
@@ -224,7 +256,6 @@ bool AFRRooftopProp::BuildVisual()
 	}
 	// 같은 오브젝트는 다시 조립해도 같은 후보가 나오도록 이름으로 고른다.
 	const FFRPropVisualVariant& Variant = Entry->Variants[GetTypeHash(GetFName()) % Entry->Variants.Num()];
-	const FVector PropSize = GetPropSize();
 
 	bool bPlaced = false;
 	for (int32 Index = 0; Index < Variant.Pieces.Num() && Index < VisualMeshes.Num(); ++Index)
@@ -306,9 +337,11 @@ void AFRRooftopProp::OnConstruction(const FTransform& Transform)
 	}
 
 	FRRooftopProp::FPartList PartList;
+	FVector Size = FVector::ZeroVector;
 	FVector Scale = FVector::OneVector;
 	if (PropType == EFRRooftopPropType::Custom)
 	{
+		Size = CustomSize;
 		PartList.Add(
 			{FVector::ZeroVector, CustomSize.ComponentMax(FVector(1.f)), bCustomTraversable, bCustomAllowWallAction});
 	}
@@ -316,16 +349,17 @@ void AFRRooftopProp::OnConstruction(const FTransform& Transform)
 	{
 		FRRooftopProp::GetDefaultParts(PropType, PartList);
 		const FVector Default = FRRooftopProp::GetBounds(PartList);
-		const FVector Size = GetPropSize();
+		Size = FVector(SizeOverride.X > 0.f ? SizeOverride.X : Default.X,
+			SizeOverride.Y > 0.f ? SizeOverride.Y : Default.Y, SizeOverride.Z > 0.f ? SizeOverride.Z : Default.Z);
 		Scale = FVector(Default.X > 0.f ? Size.X / Default.X : 1.f, Default.Y > 0.f ? Size.Y / Default.Y : 1.f,
 			Default.Z > 0.f ? Size.Z / Default.Z : 1.f);
 	}
 
 	if (PropType == EFRRooftopPropType::Ramp)
 	{
-		SetupRamp(SolidClass);
-		ApplyPartTags();
-		BuildVisual();
+		SetupRamp(SolidClass, Size);
+		FRRooftopProp::ApplyTagsToParts(Parts, PropType, PartList);
+		BuildVisual(Size);
 		ApplySurfaceMaterial();
 		return;
 	}
@@ -349,8 +383,8 @@ void AFRRooftopProp::OnConstruction(const FTransform& Transform)
 		Component->SetRelativeLocationAndRotation(Part.Offset * Scale, FRotator::ZeroRotator);
 		Component->SetRelativeScale3D(Part.Size * Scale / FRRooftopProp::BlockUnit);
 	}
-	ApplyPartTags();
-	BuildVisual();
+	FRRooftopProp::ApplyTagsToParts(Parts, PropType, PartList);
+	BuildVisual(Size);
 	ApplySurfaceMaterial();
 }
 
@@ -363,10 +397,14 @@ void AFRRooftopProp::PostRegisterAllComponents()
 void AFRRooftopProp::ApplySurfaceMaterial() const
 {
 	// 겉모습 메시가 있으면 블록 조각은 보이지 않게만 한다 (충돌·Traversal 판정은 그대로).
+	// 숨길 블록에는 SetMaterial을 생략해 대량 프롭 로드·PIE 시작 시 불필요한 렌더 상태 갱신을 줄인다.
 	const bool bShowBlocks = !HasVisual();
 	for (const UChildActorComponent* Part : Parts)
 	{
-		FRSurfaceMaterial::ApplyToChild(Part, SurfaceMaterial);
+		if (bShowBlocks)
+		{
+			FRSurfaceMaterial::ApplyToChild(Part, SurfaceMaterial);
+		}
 		const AActor* Child = IsValid(Part) ? Part->GetChildActor() : nullptr;
 		if (!IsValid(Child))
 		{
@@ -375,16 +413,29 @@ void AFRRooftopProp::ApplySurfaceMaterial() const
 		TInlineComponentArray<UStaticMeshComponent*> Meshes(Child);
 		for (UStaticMeshComponent* Mesh : Meshes)
 		{
-			Mesh->SetVisibility(bShowBlocks);
+			if (Mesh->IsVisible() != bShowBlocks)
+			{
+				Mesh->SetVisibility(bShowBlocks);
+			}
+		}
+		if (!bShowBlocks)
+		{
+			TInlineComponentArray<UTextRenderComponent*> Texts(Child);
+			for (UTextRenderComponent* Text : Texts)
+			{
+				if (Text->IsVisible())
+				{
+					Text->SetVisibility(false);
+				}
+			}
 		}
 	}
 }
 
-void AFRRooftopProp::SetupRamp(UClass* BlockClass)
+void AFRRooftopProp::SetupRamp(UClass* BlockClass, const FVector& Size)
 {
 	// 윗면이 (0, ·, 0)에서 시작해 (수평 거리, ·, 높이)에서 끝나도록 판자를 기울인다. 블록 기준점은 아래 모서리라서
 	// 두께만큼 기울어진 방향으로 기준점을 옮긴다.
-	const FVector Size = GetPropSize();
 	const float Run = FMath::Max(Size.X, 1.f);
 	const float Rise = FMath::Max(Size.Z, 0.f);
 	const float AngleRad = FMath::Atan2(Rise, Run);
@@ -441,24 +492,9 @@ void AFRRooftopProp::ApplyPartTags() const
 	{
 		PartList.Add({FVector::ZeroVector, CustomSize, bCustomTraversable, bCustomAllowWallAction});
 	}
-	else
+	else if (PropType != EFRRooftopPropType::Ramp)
 	{
 		FRRooftopProp::GetDefaultParts(PropType, PartList);
 	}
-	for (int32 Index = 0; Index < Parts.Num() && Index < PartList.Num(); ++Index)
-	{
-		AActor* Child = Parts[Index]->GetChildActor();
-		if (!IsValid(Child))
-		{
-			continue;
-		}
-		if (PartList[Index].bAllowWallAction)
-		{
-			Child->Tags.Remove(FRRooftopProp::NoWallActionTag);
-		}
-		else
-		{
-			Child->Tags.AddUnique(FRRooftopProp::NoWallActionTag);
-		}
-	}
+	FRRooftopProp::ApplyTagsToParts(Parts, PropType, PartList);
 }
