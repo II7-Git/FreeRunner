@@ -3,6 +3,8 @@
 #include "World/FRElevator.h"
 #include "Character/FRRunnerCharacter.h"
 #include "Core/FRLogChannels.h"
+#include "Core/FRSoundSet.h"
+#include "Components/AudioComponent.h"
 #include "Core/FRTypes.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -151,6 +153,7 @@ AFRElevator::AFRElevator()
 	FrameMaterial = FrameMatFinder.Succeeded() ? FrameMatFinder.Object : nullptr;
 	ButtonBaseMaterial = BaseMatFinder.Succeeded() ? BaseMatFinder.Object : nullptr;
 	ButtonMaterial = ButtonMatFinder.Succeeded() ? ButtonMatFinder.Object : nullptr;
+	SoundSet = TSoftObjectPtr<UFRSoundSet>(FSoftObjectPath(FRSound::DefaultSoundSetPath));
 }
 
 void AFRElevator::OnConstruction(const FTransform& Transform)
@@ -245,6 +248,8 @@ void AFRElevator::BeginPlay()
 	// 동적 재질은 Transient라 레벨 로드·PIE 복제 뒤에는 비어 있으므로 다시 만든다.
 	EnsureButtonMaterials();
 	UpdateButtonVisuals();
+	// 효과음 목록은 이미 로드돼 있으면 바로 돌아온다 (캐릭터·HUD와 같은 에셋).
+	Sounds = SoundSet.IsNull() ? nullptr : SoundSet.LoadSynchronous();
 	PlatformButtonTrigger->OnComponentBeginOverlap.AddDynamic(this, &AFRElevator::HandlePlatformButton);
 	BottomCallTrigger->OnComponentBeginOverlap.AddDynamic(this, &AFRElevator::HandleBottomCallButton);
 	TopCallTrigger->OnComponentBeginOverlap.AddDynamic(this, &AFRElevator::HandleTopCallButton);
@@ -258,6 +263,13 @@ void AFRElevator::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(DepartTimer);
+	}
+	if (IsValid(MotorAudio))
+	{
+		MotorAudio->OnAudioFinished.RemoveAll(this);
+		MotorAudio->Stop();
+		MotorAudio->DestroyComponent();
+		MotorAudio = nullptr;
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -276,6 +288,10 @@ void AFRElevator::HandlePlatformButton(UPrimitiveComponent* OverlappedComponent,
 	}
 	bDeparting = true;
 	UpdateButtonVisuals();
+	if (IsValid(Sounds))
+	{
+		PlaySoundAt(Sounds->ElevatorButton, PlatformButton);
+	}
 	GetWorldTimerManager().SetTimer(
 		DepartTimer, this, &AFRElevator::Depart, FMath::Max(DepartDelay, KINDA_SMALL_NUMBER), false);
 }
@@ -283,18 +299,18 @@ void AFRElevator::HandlePlatformButton(UPrimitiveComponent* OverlappedComponent,
 void AFRElevator::HandleBottomCallButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-	if (IsRunner(OtherActor))
+	if (IsRunner(OtherActor) && RequestMoveTo(false) && IsValid(Sounds))
 	{
-		RequestMoveTo(false);
+		PlaySoundAt(Sounds->ElevatorButton, BottomCallButton);
 	}
 }
 
 void AFRElevator::HandleTopCallButton(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-	if (IsRunner(OtherActor))
+	if (IsRunner(OtherActor) && RequestMoveTo(true) && IsValid(Sounds))
 	{
-		RequestMoveTo(true);
+		PlaySoundAt(Sounds->ElevatorButton, TopCallButton);
 	}
 }
 
@@ -316,6 +332,7 @@ bool AFRElevator::RequestMoveTo(bool bToTop)
 	MoveElapsed = 0.f;
 	SetState(bToTop ? EFRElevatorState::MovingUp : EFRElevatorState::MovingDown);
 	SetActorTickEnabled(true);
+	StartMotorSound();
 	UE_LOG(LogFRGameplay, Verbose, TEXT("%s: %s (%.1f초)"), *GetName(),
 		bToTop ? TEXT("위로 출발") : TEXT("아래로 출발"), MoveDuration);
 	return true;
@@ -335,6 +352,58 @@ void AFRElevator::Tick(float DeltaSeconds)
 	{
 		SetActorTickEnabled(false);
 		SetState(State == EFRElevatorState::MovingUp ? EFRElevatorState::AtTop : EFRElevatorState::AtBottom);
+		StopMotorSound();
+		if (IsValid(Sounds))
+		{
+			PlaySoundAt(Sounds->ElevatorArrive, Carriage);
+		}
+	}
+}
+
+void AFRElevator::StartMotorSound()
+{
+	if (!IsValid(Sounds) || !Sounds->ElevatorMotorLoop.IsSet())
+	{
+		return;
+	}
+	if (!IsValid(MotorAudio))
+	{
+		MotorAudio = NewObject<UAudioComponent>(this, TEXT("FRMotorAudio"));
+		MotorAudio->bAutoActivate = false;
+		MotorAudio->SetupAttachment(Carriage);
+		MotorAudio->RegisterComponent();
+		MotorAudio->OnAudioFinished.AddDynamic(this, &AFRElevator::HandleMotorSoundFinished);
+	}
+	const FFRSoundCue& Cue = Sounds->ElevatorMotorLoop;
+	MotorAudio->SetSound(Cue.Sound);
+	MotorAudio->AttenuationSettings = Sounds->ElevatorAttenuation;
+	MotorAudio->SetVolumeMultiplier(Cue.Volume);
+	MotorAudio->SetPitchMultiplier(Cue.Pitch);
+	MotorAudio->Play();
+}
+
+void AFRElevator::StopMotorSound()
+{
+	if (IsValid(MotorAudio))
+	{
+		MotorAudio->Stop();
+	}
+}
+
+void AFRElevator::HandleMotorSoundFinished()
+{
+	// Stop()도 이 이벤트를 부르므로 움직이는 중일 때만 다시 튼다.
+	if (IsMoving() && IsValid(MotorAudio))
+	{
+		MotorAudio->Play();
+	}
+}
+
+void AFRElevator::PlaySoundAt(const FFRSoundCue& Cue, const USceneComponent* At) const
+{
+	if (IsValid(Sounds) && IsValid(At))
+	{
+		FRSound::PlayAtLocation(this, Cue, At->GetComponentLocation(), Sounds->ElevatorAttenuation);
 	}
 }
 

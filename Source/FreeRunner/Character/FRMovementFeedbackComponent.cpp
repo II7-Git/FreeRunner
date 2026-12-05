@@ -4,6 +4,7 @@
 #include "Character/FRRunnerCharacter.h"
 #include "Movement/FRCharacterMovementComponent.h"
 #include "Gameplay/FRRunSubsystem.h"
+#include "Core/FRSoundSet.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -31,6 +32,7 @@ UFRMovementFeedbackComponent::UFRMovementFeedbackComponent()
 {
 	// 매 프레임 계산은 카메라 수정자(UFRCameraModifier)가 UpdateFeedback으로 맡는다.
 	PrimaryComponentTick.bCanEverTick = false;
+	SoundSet = TSoftObjectPtr<UFRSoundSet>(FSoftObjectPath(FRSound::DefaultSoundSetPath));
 }
 
 void UFRMovementFeedbackComponent::BeginPlay()
@@ -47,6 +49,18 @@ void UFRMovementFeedbackComponent::BeginPlay()
 	if (UWorld* World = GetWorld())
 	{
 		RunSubsystem = World->GetSubsystem<UFRRunSubsystem>();
+	}
+
+	// 효과음 목록은 작은 데이터 에셋이라 시작할 때 한 번 동기 로드한다.
+	Sounds = SoundSet.IsNull() ? nullptr : SoundSet.LoadSynchronous();
+	if (UFRCharacterMovementComponent* Movement = Owner->GetFRMovementComponent())
+	{
+		BoundMovement = Movement;
+		Movement->OnWallRunStarted.AddUObject(this, &UFRMovementFeedbackComponent::HandleWallRunStarted);
+		Movement->OnWallRunUpStarted.AddUObject(this, &UFRMovementFeedbackComponent::HandleWallRunUpStarted);
+		Movement->OnWallRunUpBoosted.AddUObject(this, &UFRMovementFeedbackComponent::HandleWallRunUpBoosted);
+		Movement->OnWallJumped.AddUObject(this, &UFRMovementFeedbackComponent::HandleWallJumped);
+		Movement->OnParapetJumped.AddUObject(this, &UFRMovementFeedbackComponent::HandleParapetJumped);
 	}
 
 	if (IsValid(SpeedLinesMaterial))
@@ -74,6 +88,14 @@ void UFRMovementFeedbackComponent::EndPlay(const EEndPlayReason::Type EndPlayRea
 	if (AFRRunnerCharacter* Owner = Runner.Get())
 	{
 		Owner->LandedDelegate.RemoveDynamic(this, &UFRMovementFeedbackComponent::HandleLanded);
+	}
+	if (UFRCharacterMovementComponent* Movement = BoundMovement.Get())
+	{
+		Movement->OnWallRunStarted.RemoveAll(this);
+		Movement->OnWallRunUpStarted.RemoveAll(this);
+		Movement->OnWallRunUpBoosted.RemoveAll(this);
+		Movement->OnWallJumped.RemoveAll(this);
+		Movement->OnParapetJumped.RemoveAll(this);
 	}
 	if (IsValid(WindAudio))
 	{
@@ -219,5 +241,53 @@ void UFRMovementFeedbackComponent::HandleWindFinished()
 	if (IsValid(WindAudio) && Runner.IsValid())
 	{
 		WindAudio->Play();
+	}
+}
+
+void UFRMovementFeedbackComponent::PlayMovementSound(const FFRSoundCue& Cue) const
+{
+	if (IsValid(Sounds) && !IsFallPresentationActive())
+	{
+		FRSound::Play2D(this, Cue, false);
+	}
+}
+
+void UFRMovementFeedbackComponent::HandleWallRunStarted(EFRWallSide Side)
+{
+	if (IsValid(Sounds))
+	{
+		PlayMovementSound(Sounds->WallRunStart);
+	}
+}
+
+void UFRMovementFeedbackComponent::HandleWallRunUpStarted()
+{
+	if (IsValid(Sounds))
+	{
+		PlayMovementSound(Sounds->WallClimbStart);
+	}
+}
+
+void UFRMovementFeedbackComponent::HandleWallRunUpBoosted()
+{
+	if (IsValid(Sounds))
+	{
+		PlayMovementSound(Sounds->WallClimbBoost);
+	}
+}
+
+void UFRMovementFeedbackComponent::HandleWallJumped()
+{
+	if (IsValid(Sounds))
+	{
+		PlayMovementSound(Sounds->WallJump);
+	}
+}
+
+void UFRMovementFeedbackComponent::HandleParapetJumped()
+{
+	if (IsValid(Sounds))
+	{
+		PlayMovementSound(Sounds->ParapetJump);
 	}
 }

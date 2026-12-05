@@ -4,10 +4,13 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Core/FRTypes.h"
 #include "FRMovementFeedbackComponent.generated.h"
 
 class AFRRunnerCharacter;
 class UAudioComponent;
+class UFRCharacterMovementComponent;
+class UFRSoundSet;
 class UFRRunSubsystem;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
@@ -15,6 +18,7 @@ class USoundBase;
 
 /**
  * 이동 속도감 연출의 설정과 상태 (2026-12-01): 질주 시야각, 벽 달리기 카메라 기울임, 큰 낙하 착지 흔들림, 속도선, 바람 소리.
+ * 벽 동작·박차기 점프 효과음(2026-12-05)도 이동 컴포넌트 이벤트를 받아 여기서 낸다.
  * 스스로 Tick하지 않는다. 플레이어 카메라 수정자(UFRCameraModifier)가 카메라를 갱신할 때마다 UpdateFeedback을 불러
  * 매 프레임 계산을 한 곳에서만 한다. 모든 보간은 실제 시간 기준이라 낙하 슬로우 모션 중에도 느려지지 않는다.
  */
@@ -128,6 +132,12 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Wind", meta = (ClampMin = "0"))
 	float WindInterpSpeed = 3.f;
 
+	// ---- 효과음 ----
+
+	/** 효과음 목록. 비어 있으면 벽 동작 효과음을 내지 않는다 (샘플 폴리 발소리는 그대로). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Sound")
+	TSoftObjectPtr<UFRSoundSet> SoundSet;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -139,11 +149,23 @@ private:
 	UFUNCTION()
 	void HandleWindFinished();
 
+	void HandleWallRunStarted(EFRWallSide Side);
+	void HandleWallRunUpStarted();
+	void HandleWallRunUpBoosted();
+	void HandleWallJumped();
+	void HandleParapetJumped();
+	/** 낙하 연출 중이 아니면 효과음을 낸다. 일시정지하면 함께 멈추도록 UI 소리가 아니다. */
+	void PlayMovementSound(const struct FFRSoundCue& Cue) const;
+
 	/** 낙하 연출(랙돌·슬로우 모션) 중인지. 연출 중에는 속도감 효과를 끈다. */
 	bool IsFallPresentationActive() const;
 
 	TWeakObjectPtr<AFRRunnerCharacter> Runner;
 	TWeakObjectPtr<UFRRunSubsystem> RunSubsystem;
+	TWeakObjectPtr<UFRCharacterMovementComponent> BoundMovement;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UFRSoundSet> Sounds;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> WindAudio;

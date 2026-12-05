@@ -21,6 +21,9 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FFROnWallRunStartedSignature, EFRWallSide /*
 DECLARE_MULTICAST_DELEGATE_OneParam(FFROnWallRunEndedSignature, EFRWallRunEndReason /*Reason*/);
 /** 슬라이딩을 시작하거나 끝냈을 때. */
 DECLARE_MULTICAST_DELEGATE_OneParam(FFROnSlideChangedSignature, bool /*bIsSliding*/);
+/** 벽 차고 점프·난간 박차기 점프처럼 이동 컴포넌트가 직접 띄우는 점프 (효과음 등 연출용). */
+DECLARE_MULTICAST_DELEGATE(FFROnWallJumpedSignature);
+DECLARE_MULTICAST_DELEGATE(FFROnParapetJumpedSignature);
 
 /**
  * FreeRunner 이동 컴포넌트. 파쿠르 동작을 확장한다.
@@ -180,6 +183,10 @@ public:
 
 	FFROnWallRunStartedSignature OnWallRunStarted;
 	FFROnWallRunEndedSignature OnWallRunEnded;
+	/** 벽 달리기 중 벽을 차고 뛰었다. */
+	FFROnWallJumpedSignature OnWallJumped;
+	/** Vault 도중 난간을 박차고 앞으로 뛰었다 (LaunchParapetJump 성공). */
+	FFROnParapetJumpedSignature OnParapetJumped;
 
 	/** 벽 달리기 최소 속도 (cm/s). 진입 속도가 이보다 느려도 이 속도로 달린다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))

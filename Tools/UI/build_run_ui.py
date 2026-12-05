@@ -289,6 +289,10 @@ def build_run_hud():
 
 # ---------------------------------------------------------------- WBP_Finish
 
+BUTTON_HOVER_SOUND = '/Game/Free_UI/CUE/Minimalist3_Cue'
+BUTTON_PRESS_SOUND = '/Game/Free_UI/CUE/Modern2_Cue'
+
+
 def _button(bp, name, parent, label, color, size=60):
     btn = _add(bp, unreal.Button, name, parent)
     style = btn.get_editor_property('widget_style')
@@ -296,6 +300,13 @@ def _button(bp, name, parent, label, color, size=60):
         brush = style.get_editor_property(state)
         brush.set_editor_property('tint_color', unreal.SlateColor(unreal.LinearColor(1, 1, 1, 0.08 + tint)))
         style.set_editor_property(state, brush)
+    # 메뉴 버튼 소리 (Tools/Audio/build_sounds.py 표, UI 소리라 일시정지 중에도 난다)
+    for prop, path in (('hovered_slate_sound', BUTTON_HOVER_SOUND), ('pressed_slate_sound', BUTTON_PRESS_SOUND)):
+        sound = eal.load_asset(path)
+        if sound is not None:
+            slate_sound = unreal.SlateSound()
+            slate_sound.set_editor_property('resource_object', sound)
+            style.set_editor_property(prop, slate_sound)
     btn.set_editor_property('widget_style', style)
     _text(bp, name + 'Label', btn, label, size, color, outline=5, justify='center')
     return btn

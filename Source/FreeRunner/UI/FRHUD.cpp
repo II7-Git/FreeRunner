@@ -10,6 +10,7 @@
 #include "Gameplay/FRRecordSubsystem.h"
 #include "Gameplay/FRRunSubsystem.h"
 #include "Core/FRLogChannels.h"
+#include "Core/FRSoundSet.h"
 #include "Components/Button.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/Pawn.h"
@@ -20,6 +21,7 @@
 AFRHUD::AFRHUD()
 {
 	PrimaryActorTick.bCanEverTick = false;
+	SoundSet = TSoftObjectPtr<UFRSoundSet>(FSoftObjectPath(FRSound::DefaultSoundSetPath));
 }
 
 template <typename TWidget> TWidget* AFRHUD::CreateMenu(TSubclassOf<TWidget> Class, const TCHAR* ClassPropertyName)
@@ -64,7 +66,12 @@ void AFRHUD::BeginPlay()
 	{
 		Run->OnRunStateChanged.AddDynamic(this, &AFRHUD::HandleRunStateChanged);
 		Run->OnRunFinished.AddDynamic(this, &AFRHUD::HandleRunFinished);
+		Run->OnBonusCollected.AddDynamic(this, &AFRHUD::HandleBonusCollected);
+		Run->OnFallPresentationChanged.AddDynamic(this, &AFRHUD::HandleFallPresentationChanged);
+		LastRunState = Run->GetRunState();
 	}
+	// 효과음 목록은 작은 데이터 에셋이라 시작할 때 한 번 동기 로드한다.
+	Sounds = SoundSet.IsNull() ? nullptr : SoundSet.LoadSynchronous();
 
 	if (RunHUDClass)
 	{
@@ -119,6 +126,8 @@ void AFRHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		Run->OnRunStateChanged.RemoveAll(this);
 		Run->OnRunFinished.RemoveAll(this);
+		Run->OnBonusCollected.RemoveAll(this);
+		Run->OnFallPresentationChanged.RemoveAll(this);
 	}
 	if (AFRPlayerController* FRPC = FRController.Get())
 	{
@@ -154,6 +163,12 @@ void AFRHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AFRHUD::HandleRunStateChanged(EFRRunState NewState)
 {
+	// 출발 옥상을 벗어난 순간만 (재시작으로 Ready가 되는 것은 소리 없음).
+	if (LastRunState == EFRRunState::Ready && NewState == EFRRunState::Running && IsValid(Sounds))
+	{
+		FRSound::Play2D(this, Sounds->RunStart, true);
+	}
+	LastRunState = NewState;
 	// 재시작(R 키 포함)이나 다른 상태로 바뀌면 도착 화면을 닫는다.
 	if (NewState != EFRRunState::Finished)
 	{
@@ -163,6 +178,11 @@ void AFRHUD::HandleRunStateChanged(EFRRunState NewState)
 
 void AFRHUD::HandleRunFinished(const FFRRunResult& Result)
 {
+	if (IsValid(Sounds))
+	{
+		const bool bNewBest = !Result.bDebugRun && Result.Rank == 1 && Sounds->NewBest.IsSet();
+		FRSound::Play2D(this, bNewBest ? Sounds->NewBest : Sounds->Finish, true);
+	}
 	if (!IsValid(Finish))
 	{
 		return;
@@ -174,6 +194,30 @@ void AFRHUD::HandleRunFinished(const FFRRunResult& Result)
 	Finish->ShowIntro(Result, bHasBest ? &BestRecord : nullptr);
 
 	GetWorldTimerManager().SetTimer(FinishChoiceTimer, this, &AFRHUD::ShowFinishChoice, FinishChoiceDelay, false);
+}
+
+void AFRHUD::HandleBonusCollected(float Seconds)
+{
+	const UWorld* World = GetWorld();
+	if (!IsValid(Sounds) || !World)
+	{
+		return;
+	}
+	const double Now = World->GetRealTimeSeconds();
+	if (LastBonusSoundTime >= 0.0 && Now - LastBonusSoundTime < BonusSoundCooldown)
+	{
+		return;
+	}
+	LastBonusSoundTime = Now;
+	FRSound::Play2D(this, Sounds->Bonus, true);
+}
+
+void AFRHUD::HandleFallPresentationChanged(bool bActive)
+{
+	if (bActive && IsValid(Sounds))
+	{
+		FRSound::Play2D(this, Sounds->Fall, true);
+	}
 }
 
 void AFRHUD::HandlePossessedPawnChanged(APawn* OldPawn, APawn* NewPawn)

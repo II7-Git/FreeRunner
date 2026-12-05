@@ -14,6 +14,7 @@ class UFRPauseWidget;
 class UFRRecordsWidget;
 class UFRRunHUDWidget;
 class UFRRunSubsystem;
+class UFRSoundSet;
 class UFRTitleWidget;
 
 /** 지금 열린 메뉴 화면. 한 번에 하나만 열린다. */
@@ -75,12 +76,26 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI")
 	int32 MenuZOrder = 20;
 
+	/** 주행 효과음(출발·보너스·낙하·도착) 목록. 비어 있으면 소리를 내지 않는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|Sound")
+	TSoftObjectPtr<UFRSoundSet> SoundSet;
+
+	/** 보너스를 연달아 먹어도 이 간격(실제 초) 안에서는 한 번만 소리를 낸다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|Sound", meta = (ClampMin = "0"))
+	float BonusSoundCooldown = 0.08f;
+
 private:
 	UFUNCTION()
 	void HandleRunStateChanged(EFRRunState NewState);
 
 	UFUNCTION()
 	void HandleRunFinished(const FFRRunResult& Result);
+
+	UFUNCTION()
+	void HandleBonusCollected(float Seconds);
+
+	UFUNCTION()
+	void HandleFallPresentationChanged(bool bActive);
 
 	/** HUD가 폰 빙의보다 먼저 시작하므로, 메뉴가 열린 채 빙의한 폰의 입력도 막는다. */
 	UFUNCTION()
@@ -125,6 +140,13 @@ private:
 
 	TWeakObjectPtr<UFRRunSubsystem> RunSubsystem;
 	TWeakObjectPtr<AFRPlayerController> FRController;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UFRSoundSet> Sounds;
+	/** 직전 주행 상태 (Ready → Running 전환에서만 출발 소리). */
+	EFRRunState LastRunState = EFRRunState::Ready;
+	/** 마지막 보너스 소리를 낸 실제 시간. */
+	double LastBonusSoundTime = -1.0;
 	FTimerHandle FinishChoiceTimer;
 
 	EFRMenuScreen Screen = EFRMenuScreen::None;
