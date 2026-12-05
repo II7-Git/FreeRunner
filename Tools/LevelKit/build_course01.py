@@ -1732,6 +1732,8 @@ def build_world_materials():
         mat = unreal.load_asset(path)
         MEL.delete_all_material_expressions(mat)
         mat.set_editor_property('tangent_space_normal', False)
+        # 옥상 오브젝트 충돌 상자(SolidPieces)가 ISM이라 필요. 없으면 패키징·PIE 첫 렌더에서 기본 재질로 나온다.
+        mat.set_editor_property('used_with_instanced_static_meshes', True)
         y = [0]
 
         def node(cls, x=-1600):
@@ -2353,6 +2355,8 @@ def build_street_materials():
     EAL = unreal.EditorAssetLibrary
     if not EAL.does_asset_exist(PAVING_MAT):
         mat = AT.create_asset('M_FR_Paving', MAT_DIR.rstrip('/'), unreal.Material, unreal.MaterialFactoryNew())
+        # 노면 표시가 PCG 인스턴스(ISM)로 그려지므로 필요.
+        mat.set_editor_property('used_with_instanced_static_meshes', True)
 
         def node(cls, x, y):
             return MEL.create_material_expression(mat, cls, x, y)
