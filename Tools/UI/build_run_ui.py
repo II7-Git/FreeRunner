@@ -4,8 +4,12 @@
 만드는 것 (/Game/FreeRunner/UI):
   WBP_RunHUD  (부모 UFRRunHUDWidget) - 오른쪽 아래 기록 시간, 대기 안내, 낙하 배너, 보너스 팝업
   WBP_Finish  (부모 UFRFinishWidget) - FINISH! + 기록, 결과 창 + BACK TO START? YES / NO
-  BP_FRHUD    (부모 AFRHUD)         - 위 두 위젯 클래스를 지정
-그리고 GM_FR의 HUD 클래스를 BP_FRHUD로 바꾼다.
+  WBP_Title   (부모 UFRTitleWidget) - FREE RUNNER + 최고 기록, START / RECORDS / QUIT
+  WBP_Pause   (부모 UFRPauseWidget) - PAUSED, RESUME / RESTART / RECORDS / TITLE
+  WBP_Records (부모 UFRRecordsWidget) - 코스 상위 10개 표 (Rec{i}_*), 기록 없음 안내, BACK
+  BP_FRHUD    (부모 AFRHUD)         - 위 위젯 클래스를 지정
+그리고 GM_FR의 HUD 클래스를 BP_FRHUD로 바꾸고, 일시정지 입력 IA_FRPause(Esc·P·패드 Start)를 IMC_FR·PC_FR에 넣는다.
+메뉴만 다시 만들 때는 build_menus().
 
 위젯 이름은 C++ BindWidget / BindWidgetAnim 이름과 같아야 한다.
 다시 실행하면 위젯 블루프린트를 지우고 새로 만든다 (WBP를 에디터에서 직접 고치지 않는다).
@@ -285,15 +289,26 @@ def build_run_hud():
 
 # ---------------------------------------------------------------- WBP_Finish
 
-def _button(bp, name, parent, label, color):
+BUTTON_HOVER_SOUND = '/Game/Free_UI/CUE/Minimalist3_Cue'
+BUTTON_PRESS_SOUND = '/Game/Free_UI/CUE/Modern2_Cue'
+
+
+def _button(bp, name, parent, label, color, size=60):
     btn = _add(bp, unreal.Button, name, parent)
     style = btn.get_editor_property('widget_style')
     for state, tint in (('normal', 0.0), ('hovered', 0.35), ('pressed', 0.6)):
         brush = style.get_editor_property(state)
         brush.set_editor_property('tint_color', unreal.SlateColor(unreal.LinearColor(1, 1, 1, 0.08 + tint)))
         style.set_editor_property(state, brush)
+    # 메뉴 버튼 소리 (Tools/Audio/build_sounds.py 표, UI 소리라 일시정지 중에도 난다)
+    for prop, path in (('hovered_slate_sound', BUTTON_HOVER_SOUND), ('pressed_slate_sound', BUTTON_PRESS_SOUND)):
+        sound = eal.load_asset(path)
+        if sound is not None:
+            slate_sound = unreal.SlateSound()
+            slate_sound.set_editor_property('resource_object', sound)
+            style.set_editor_property(prop, slate_sound)
     btn.set_editor_property('widget_style', style)
-    _text(bp, name + 'Label', btn, label, 60, color, outline=5, justify='center')
+    _text(bp, name + 'Label', btn, label, size, color, outline=5, justify='center')
     return btn
 
 
@@ -359,6 +374,189 @@ def build_finish():
     return bp
 
 
+# ---------------------------------------------------------------- 메뉴 (WBP_Title / WBP_Pause / WBP_Records)
+
+def _menu_buttons(bp, parent, buttons, size=64):
+    """세로 버튼 줄. buttons: [(이름, 글자, 색)]"""
+    col = _add(bp, unreal.VerticalBox, 'MenuButtons', parent)
+    for name, label, color in buttons:
+        btn = _button(bp, name, col, label, color, size)
+        _box_slot(btn, 'fill', pad=(0, 4, 0, 4))
+    return col
+
+
+def _open_anim(bp, widget, from_y=60):
+    """메뉴 등장: 아래에서 튀어 오르며 나타남 (OpenAnim, UFRMenuWidget이 연다)."""
+    L = 0.3
+    a = _anim(bp, 'OpenAnim', L)
+    b = _bind(bp, a, widget)
+    _transform_track(b, L, translation_y=[(0, from_y), (0.2, -6), (L, 0)],
+                     **_scale([(0, 0.85), (0.2, 1.03), (L, 1.0)]))
+    _opacity_track(b, L, [(0, 0.0), (0.12, 1.0)])
+
+
+def build_title():
+    bp = _new_wbp('WBP_Title', unreal.load_class(None, '/Script/FreeRunner.FRTitleWidget'))
+    root = _add(bp, unreal.CanvasPanel, 'Root')
+    dim = _add(bp, unreal.Border, 'Dim', root)
+    _fill_slot(dim)
+    dim.set_editor_property('brush_color', unreal.LinearColor(0, 0, 0, 0.3))
+
+    box = _add(bp, unreal.VerticalBox, 'TitleBox', root)
+    _canvas_slot(box, (0.5, 0.5), (0.5, 0.5))
+    _pivot_center(box)
+    logo = _text(bp, 'LogoText', box, 'FREE RUNNER', 180, 'yellow', outline=9, justify='center', angle=-5.0)
+    _box_slot(logo, 'center')
+    sub = _text(bp, 'SubText', box, 'ROOFTOP RUN TO THE BEACON!', 40, 'cyan', outline=4, justify='center', angle=2.0)
+    _box_slot(sub, 'center', pad=(0, -24, 0, 4))
+    best = _text(bp, 'BestText', box, 'BEST 03:58.12', 44, 'magenta', outline=4, justify='center', angle=-2.0)
+    _box_slot(best, 'center', pad=(0, 0, 0, 18))
+    btns = _menu_buttons(bp, box, [('StartButton', 'START', 'green'), ('RecordsButton', 'RECORDS', 'cyan'),
+                                   ('QuitButton', 'QUIT', 'red')])
+    _box_slot(btns, 'center')
+
+    hint = _text(bp, 'HintText', root, 'ESC / P  PAUSE      R  RESTART', 28, 'white', outline=3, justify='center')
+    _canvas_slot(hint, (0.5, 1.0), (0.5, 1.0), (0, -36))
+
+    if not wbs.compile_widget_blueprint(bp):
+        raise RuntimeError('WBP_Title 컴파일 실패')
+    _open_anim(bp, box)
+    if not wbs.compile_widget_blueprint(bp):
+        raise RuntimeError('WBP_Title 컴파일 실패 (애니메이션)')
+    eal.save_asset(UI_DIR + '/WBP_Title', False)
+    return bp
+
+
+def build_pause():
+    bp = _new_wbp('WBP_Pause', unreal.load_class(None, '/Script/FreeRunner.FRPauseWidget'))
+    root = _add(bp, unreal.CanvasPanel, 'Root')
+    dim = _add(bp, unreal.Border, 'Dim', root)
+    _fill_slot(dim)
+    dim.set_editor_property('brush_color', _lc('dim'))
+
+    panel = _add(bp, unreal.Border, 'PausePanel', root)
+    _canvas_slot(panel, (0.5, 0.5), (0.5, 0.5))
+    panel.set_editor_property('brush_color', _lc('panel'))
+    panel.set_editor_property('padding', unreal.Margin(80, 24, 80, 36))
+    _pivot_center(panel)
+    col = _add(bp, unreal.VerticalBox, 'PauseBox', panel)
+    title = _text(bp, 'PauseTitleText', col, 'PAUSED', 120, 'magenta', outline=7, justify='center', angle=-4.0)
+    _box_slot(title, 'center', pad=(0, 0, 0, 12))
+    btns = _menu_buttons(bp, col, [('ResumeButton', 'RESUME', 'green'), ('RestartButton', 'RESTART', 'yellow'),
+                                   ('RecordsButton', 'RECORDS', 'cyan'), ('TitleButton', 'TITLE', 'red')], 56)
+    _box_slot(btns, 'fill')
+
+    if not wbs.compile_widget_blueprint(bp):
+        raise RuntimeError('WBP_Pause 컴파일 실패')
+    _open_anim(bp, panel)
+    if not wbs.compile_widget_blueprint(bp):
+        raise RuntimeError('WBP_Pause 컴파일 실패 (애니메이션)')
+    eal.save_asset(UI_DIR + '/WBP_Pause', False)
+    return bp
+
+
+# 기록 표 칸: (이름 꼬리, 머리글, 폭 px, 글자 크기, 색). 줄 i의 칸 이름은 Rec{i}_{꼬리} (UFRRecordsWidget이 찾음).
+RECORD_COLS = [
+    ('Rank', '#', 90, 40, 'magenta'),
+    ('Total', 'TIME', 230, 44, 'yellow'),
+    ('Run', 'RUN', 200, 34, 'white'),
+    ('Falls', 'FALLS', 130, 34, 'white'),
+    ('Bonus', 'BONUS', 130, 34, 'white'),
+    ('Date', 'DATE', 220, 30, 'cyan'),
+]
+RECORD_ROWS = 10
+
+
+def _record_cell(bp, row, name, text, width, size, color):
+    cell = _add(bp, unreal.SizeBox, name + 'Cell', row)
+    cell.set_width_override(width)
+    s = cell.get_editor_property('slot')
+    s.set_vertical_alignment(unreal.VerticalAlignment.V_ALIGN_CENTER)
+    t = _text(bp, name, cell, text, size, color, outline=3, justify='center', shadow=False)
+    t.get_editor_property('slot').set_horizontal_alignment(unreal.HorizontalAlignment.H_ALIGN_CENTER)
+    return t
+
+
+def build_records():
+    bp = _new_wbp('WBP_Records', unreal.load_class(None, '/Script/FreeRunner.FRRecordsWidget'))
+    root = _add(bp, unreal.CanvasPanel, 'Root')
+    dim = _add(bp, unreal.Border, 'Dim', root)
+    _fill_slot(dim)
+    dim.set_editor_property('brush_color', _lc('dim'))
+
+    panel = _add(bp, unreal.Border, 'RecordsPanel', root)
+    _canvas_slot(panel, (0.5, 0.5), (0.5, 0.5))
+    panel.set_editor_property('brush_color', _lc('panel'))
+    panel.set_editor_property('padding', unreal.Margin(56, 20, 56, 28))
+    _pivot_center(panel)
+    col = _add(bp, unreal.VerticalBox, 'RecordsBox', panel)
+    title = _text(bp, 'RecordsTitleText', col, 'RECORDS', 110, 'yellow', outline=7, justify='center', angle=-3.0)
+    _box_slot(title, 'center', pad=(0, 0, 0, 6))
+
+    table = _add(bp, unreal.VerticalBox, 'RecordTable', col)
+    _box_slot(table, 'center')
+    head = _add(bp, unreal.HorizontalBox, 'RecHeader', table)
+    _box_slot(head, pad=(0, 0, 0, 6))
+    for key, label, width, size, color in RECORD_COLS:
+        _record_cell(bp, head, 'Head_' + key, label, width, 30, 'cyan')
+    for i in range(RECORD_ROWS):
+        row = _add(bp, unreal.HorizontalBox, 'RecRow_%d' % i, table)
+        for key, label, width, size, color in RECORD_COLS:
+            text = '#%d' % (i + 1) if key == 'Rank' else {'Total': '03:58.12', 'Run': '04:10.12', 'Falls': '1',
+                                                         'Bonus': '4', 'Date': '2026.12.03'}[key]
+            _record_cell(bp, row, 'Rec%d_%s' % (i, key), text, width, size, color)
+
+    empty = _text(bp, 'EmptyText', col, 'NO RECORDS YET - GO RUN!', 56, 'magenta', outline=5, justify='center',
+                  angle=-2.0)
+    _box_slot(empty, 'center', pad=(0, 20, 0, 20))
+
+    back = _button(bp, 'BackButton', col, 'BACK', 'green', 56)
+    _box_slot(back, 'center', pad=(0, 14, 0, 0))
+
+    if not wbs.compile_widget_blueprint(bp):
+        raise RuntimeError('WBP_Records 컴파일 실패')
+    _open_anim(bp, panel)
+    if not wbs.compile_widget_blueprint(bp):
+        raise RuntimeError('WBP_Records 컴파일 실패 (애니메이션)')
+    eal.save_asset(UI_DIR + '/WBP_Records', False)
+    return bp
+
+
+# ---------------------------------------------------------------- 일시정지 입력 (IA_FRPause, IMC_FR, PC_FR)
+
+INPUT_DIR = '/Game/FreeRunner/Input'
+PLAYER_CONTROLLER = '/Game/FreeRunner/Blueprints/PC_FR'
+# PIE에서는 Esc가 플레이 종료 단축키라 P도 함께 묶는다. 패드는 Start(오른쪽 특수 버튼).
+PAUSE_KEYS = ['Escape', 'P', 'Gamepad_Special_Right']
+
+
+def build_pause_input():
+    path = INPUT_DIR + '/IA_FRPause'
+    if not eal.does_asset_exist(path):
+        unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            'IA_FRPause', INPUT_DIR, unreal.InputAction, unreal.InputAction_Factory())
+    ia = unreal.load_asset(path)
+    ia.set_editor_property('value_type', unreal.InputActionValueType.BOOLEAN)
+    ia.set_editor_property('trigger_when_paused', True)  # 일시정지 중에도 다시 눌러 풀 수 있게
+    eal.save_asset(path, False)
+
+    imc = unreal.load_asset(INPUT_DIR + '/IMC_FR')
+    imc.unmap_all_keys_from_action(ia)
+    for name in PAUSE_KEYS:
+        key = unreal.Key()
+        key.set_editor_property('key_name', name)
+        imc.map_key(ia, key)
+    eal.save_asset(INPUT_DIR + '/IMC_FR', False)
+
+    pc = unreal.load_asset(PLAYER_CONTROLLER)
+    cdo = unreal.get_default_object(eal.load_blueprint_class(PLAYER_CONTROLLER))
+    cdo.set_editor_property('pause_action', ia)
+    unreal.BlueprintEditorLibrary.compile_blueprint(pc)
+    eal.save_asset(PLAYER_CONTROLLER, False)
+    return [str(m.get_editor_property('key').get_editor_property('key_name'))
+            for m in imc.get_editor_property('default_key_mappings').get_editor_property('mappings')]
+
+
 # ---------------------------------------------------------------- BP_FRHUD, GM_FR
 
 def build_hud_bp():
@@ -371,6 +569,9 @@ def build_hud_bp():
     cdo = unreal.get_default_object(unreal.EditorAssetLibrary.load_blueprint_class(path))
     cdo.set_editor_property('run_hud_class', eal.load_blueprint_class(UI_DIR + '/WBP_RunHUD'))
     cdo.set_editor_property('finish_class', eal.load_blueprint_class(UI_DIR + '/WBP_Finish'))
+    for prop, name in (('title_class', 'WBP_Title'), ('pause_class', 'WBP_Pause'), ('records_class', 'WBP_Records')):
+        if eal.does_asset_exist(UI_DIR + '/' + name):
+            cdo.set_editor_property(prop, eal.load_blueprint_class(UI_DIR + '/' + name))
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
     eal.save_asset(path, False)
 
@@ -382,10 +583,19 @@ def build_hud_bp():
     return gm_cdo.get_editor_property('hud_class').get_name()
 
 
+def build_menus():
+    """타이틀·일시정지·기록 화면과 일시정지 입력만 다시 만든다 (BP_FRHUD를 다시 잇는다)."""
+    build_title()
+    build_pause()
+    build_records()
+    keys = build_pause_input()
+    return build_hud_bp(), keys
+
+
 def build_all():
     build_run_hud()
     build_finish()
-    return build_hud_bp()
+    return build_menus()
 
 
 def rebuild_run_hud():

@@ -5,6 +5,24 @@
 #include "CoreMinimal.h"
 #include "FRTypes.generated.h"
 
+/** 모듈 전체에서 공유하는 액터·컴포넌트 태그. 문자열 중복을 막기 위해 한곳에 둔다. */
+namespace FRTags
+{
+	/** 이 태그가 붙은 액터에는 벽 동작(벽 타고 오르기·벽 달리기)을 하지 않는다. */
+	inline const FName& NoWallRun()
+	{
+		static const FName Tag(TEXT("NoWallRun"));
+		return Tag;
+	}
+
+	/** 배경 건물 표시. PCG가 만든 메시 컴포넌트나 그 액터에 붙인다. */
+	inline const FName& Background()
+	{
+		static const FName Tag(TEXT("FRBackground"));
+		return Tag;
+	}
+}
+
 /**
  * FreeRunner 커스텀 이동 모드. CMC의 MOVE_Custom과 함께 CustomMovementMode 값으로 쓴다.
  * 새 파쿠르 동작(슬라이딩, 벽 달리기 등)은 단계별로 여기에 추가한다.

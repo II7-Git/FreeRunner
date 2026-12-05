@@ -9,6 +9,7 @@
 
 class UFRCharacterMovementComponent;
 class UFRMovementFeedbackComponent;
+class UFRRunSubsystem;
 class UPostProcessComponent;
 class UInputAction;
 
@@ -253,4 +254,6 @@ private:
 	FTransform SavedMeshRelativeTransform;
 	FName SavedMeshCollisionProfile;
 	ECollisionEnabled::Type SavedCapsuleCollision = ECollisionEnabled::QueryAndPhysics;
+	/** 매 착지마다 GetSubsystem 조회를 피하기 위해 BeginPlay에서 캐시한다. */
+	TWeakObjectPtr<UFRRunSubsystem> RunSubsystem;
 };

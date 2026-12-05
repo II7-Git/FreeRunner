@@ -70,6 +70,11 @@ void AFRRunnerCharacter::BeginPlay()
 	WallRunUpEndedHandle = Movement->OnWallRunUpEnded.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpEnded);
 	WallRunStartedHandle = Movement->OnWallRunStarted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunStarted);
 	WallRunEndedHandle = Movement->OnWallRunEnded.AddUObject(this, &AFRRunnerCharacter::HandleWallRunEnded);
+
+	if (UWorld* World = GetWorld())
+	{
+		RunSubsystem = World->GetSubsystem<UFRRunSubsystem>();
+	}
 }
 
 void AFRRunnerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -127,14 +132,20 @@ const UAnimMontage* AFRRunnerCharacter::GetSampleTraversalMontage(float& OutProg
 
 bool AFRRunnerCharacter::HasFloorAhead() const
 {
-	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const UWorld* World = GetWorld();
+	const UCapsuleComponent* Capsule = GetCapsuleComponent();
+	if (!IsValid(World) || !IsValid(Capsule))
+	{
+		return false;
+	}
+	const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
 	const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, HalfHeight);
 	const FVector Start = Feet + GetActorForwardVector().GetSafeNormal2D() * ParapetJumpEdgeProbeForward +
 		FVector(0.f, 0.f, FRRunnerCharacter::ParapetJumpProbeLift);
 	const FVector End = Start - FVector(0.f, 0.f, FRRunnerCharacter::ParapetJumpProbeLift + ParapetJumpEdgeProbeDepth);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FRParapetJumpFloor), false, this);
 	FHitResult Hit;
-	return GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+	return World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
 }
 
 bool AFRRunnerCharacter::IsParapetJumpAvailable() const
@@ -149,13 +160,18 @@ bool AFRRunnerCharacter::IsParapetJumpAvailable() const
 
 bool AFRRunnerCharacter::TryParapetJump()
 {
-	if (!IsParapetJumpAvailable())
+	float Progress = 0.f;
+	const UAnimMontage* Montage = GetSampleTraversalMontage(Progress);
+	if (bInFallRagdoll || bParapetJumpUsed || !Montage || Progress < ParapetJumpWindowStart ||
+		Progress > ParapetJumpWindowEnd || HasFloorAhead())
 	{
 		return false;
 	}
-	float Progress = 0.f;
-	const UAnimMontage* Montage = GetSampleTraversalMontage(Progress);
-	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	if (!AnimInstance)
+	{
+		return false;
+	}
 	bParapetJumpUsed = true;
 	GetWorldTimerManager().ClearTimer(ParapetJumpTimer);
 
@@ -330,6 +346,7 @@ void AFRRunnerCharacter::EnterFallRagdoll()
 		return;
 	}
 	bInFallRagdoll = true;
+	GetWorldTimerManager().ClearTimer(LedgeMountCheckTimer);
 	CancelParapetJump();
 
 	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
@@ -406,7 +423,6 @@ void AFRRunnerCharacter::Jump()
 	// 슬라이딩 점프: 웅크린 상태로는 점프할 수 없으므로 바로 일어서고, 미끄러지던 속도를 그대로 가지고 뛴다.
 	if (Movement->IsSliding())
 	{
-		Movement->EndSlide();
 		UnCrouch();
 		Movement->UnCrouch(false);
 		Super::Jump();
@@ -439,8 +455,13 @@ void AFRRunnerCharacter::UnCrouch(bool bClientSimulation)
 void AFRRunnerCharacter::HandleWallRunUpReachedLedge()
 {
 	// 이동 컴포넌트 갱신 도중이므로, 샘플 Traversal(몽타주·이동 모드 변경)은 다음 틱에 요청한다.
-	GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+	// 핸들을 LedgeMountCheckTimer에 보관해 같은 프레임의 리스폰·랙돌·종료 시 함께 취소되게 한다.
+	LedgeMountCheckTimer = GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
 	{
+		if (bInFallRagdoll)
+		{
+			return;
+		}
 		RequestSampleTraversal();
 		// 샘플이 이 모양을 못 오르면(지붕 끝 얇은 난간 등) 아무 동작 없이 떨어지므로, 잠시 뒤 확인해 보조 올라서기로 넘긴다.
 		GetWorldTimerManager().SetTimer(LedgeMountCheckTimer, this, &AFRRunnerCharacter::CheckSampleLedgeMount,
@@ -510,7 +531,13 @@ void AFRRunnerCharacter::ResetForRespawn(const FTransform& FeetTransform)
 
 void AFRRunnerCharacter::FellOutOfWorld(const UDamageType& DmgType)
 {
-	if (UFRRunSubsystem* Run = GetWorld()->GetSubsystem<UFRRunSubsystem>())
+	UFRRunSubsystem* Run = RunSubsystem.Get();
+	if (!IsValid(Run) && GetWorld())
+	{
+		Run = GetWorld()->GetSubsystem<UFRRunSubsystem>();
+		RunSubsystem = Run;
+	}
+	if (IsValid(Run))
 	{
 		Run->NotifyFell(this);
 		return;
@@ -534,14 +561,21 @@ void AFRRunnerCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, u
 	// 엔진 이동 컴포넌트가 Walking으로 들어올 때 바닥을 먼저 찾으므로 CurrentFloor는 새 바닥이다.
 	if (Movement && Movement->MovementMode == MOVE_Walking)
 	{
-		if (UFRRunSubsystem* Run = GetWorld()->GetSubsystem<UFRRunSubsystem>())
+		UFRRunSubsystem* Run = RunSubsystem.Get();
+		if (!IsValid(Run) && GetWorld())
+		{
+			Run = GetWorld()->GetSubsystem<UFRRunSubsystem>();
+			RunSubsystem = Run;
+		}
+		if (IsValid(Run))
 		{
 			const FHitResult& FloorHit = Movement->CurrentFloor.HitResult;
 			const UPrimitiveComponent* FloorComponent = FloorHit.GetComponent();
 			const AActor* FloorActor = FloorHit.GetActor();
+			const FName& BgTag = FRTags::Background();
 			const bool bOnBackground = Movement->CurrentFloor.bBlockingHit &&
-				((IsValid(FloorComponent) && FloorComponent->ComponentHasTag(UFRRunSubsystem::BackgroundTag)) ||
-					(IsValid(FloorActor) && FloorActor->ActorHasTag(UFRRunSubsystem::BackgroundTag)));
+				((IsValid(FloorComponent) && FloorComponent->ComponentHasTag(BgTag)) ||
+					(IsValid(FloorActor) && FloorActor->ActorHasTag(BgTag)));
 			if (bOnBackground)
 			{
 				Run->NotifyLandedOnBackground(this);

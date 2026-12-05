@@ -12,7 +12,7 @@ struct FInputActionValue;
 
 /**
  * FreeRunner 플레이어 컨트롤러의 C++ 기반 클래스. PC_FR(PC_Sandbox 복제본)이 부모로 쓴다.
- * 게임 루프 입력(재시작)을 FreeRunner 전용 입력 매핑으로 추가하고,
+ * 게임 루프 입력(재시작·일시정지)을 FreeRunner 전용 입력 매핑으로 추가하고,
  * 개발 빌드에서는 숫자 키 1~9로 AFRDebugTeleportPoint 지점에 순간이동한다.
  */
 UCLASS(Abstract)
@@ -20,7 +20,16 @@ class FREERUNNER_API AFRPlayerController : public APlayerController
 {
 	GENERATED_BODY()
 
+public:
+	/** 일시정지 키(Esc·P·패드 Start)를 눌렀다. 화면 처리는 구독한 HUD가 맡는다 (게임플레이 코드는 UI를 모른다). */
+	FSimpleMulticastDelegate OnPauseRequested;
+
+	/** 메뉴가 열린 동안 재시작·디버그 순간이동 키를 막는다. 일시정지 키는 막지 않는다. */
+	void SetRunInputBlocked(bool bBlocked) { bRunInputBlocked = bBlocked; }
+
 protected:
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
 
@@ -36,9 +45,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Input")
 	TSoftObjectPtr<UInputAction> RestartAction;
 
+	/** 일시정지 입력. 일시정지 중에도 들어오도록 입력 에셋의 bTriggerWhenPaused를 켠다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Input")
+	TSoftObjectPtr<UInputAction> PauseAction;
+
 private:
 	void HandleRestart(const FInputActionValue& Value);
+	void HandlePause(const FInputActionValue& Value);
 
 	/** 디버그 키 입력을 슬롯 번호로 바꿔 순간이동을 요청한다. */
 	void HandleDebugTeleportKey(FKey Key, FInputActionValue Value);
+
+	bool bRunInputBlocked = false;
 };

@@ -738,6 +738,7 @@ def build_base():
     ws.set_editor_property('default_game_mode', unreal.load_class(None, GAME_MODE))
     ws.set_editor_property('kill_z', -1000.0)
     build_lighting()   # own sun / sky / fog rig (2026-12-02), replaces the sample LevelVisuals
+    build_title_camera()   # title screen view; the player spawns on START (AFRGameMode::bDelayPlayerSpawn)
     (wx0, wx1), (wy0, wy1) = WORLD_X, WORLD_Y
     floor = _spawn(unreal.load_class(None, BODY_BLOCK), (wx0 * M, wy0 * M, -100))
     floor.set_actor_scale3d(unreal.Vector(wx1 - wx0, wy1 - wy0, 1)); floor.set_actor_label('Street_Floor'); floor.set_folder_path('Course01/Base')
@@ -1731,6 +1732,8 @@ def build_world_materials():
         mat = unreal.load_asset(path)
         MEL.delete_all_material_expressions(mat)
         mat.set_editor_property('tangent_space_normal', False)
+        # 옥상 오브젝트 충돌 상자(SolidPieces)가 ISM이라 필요. 없으면 패키징·PIE 첫 렌더에서 기본 재질로 나온다.
+        mat.set_editor_property('used_with_instanced_static_meshes', True)
         y = [0]
 
         def node(cls, x=-1600):
@@ -2352,6 +2355,8 @@ def build_street_materials():
     EAL = unreal.EditorAssetLibrary
     if not EAL.does_asset_exist(PAVING_MAT):
         mat = AT.create_asset('M_FR_Paving', MAT_DIR.rstrip('/'), unreal.Material, unreal.MaterialFactoryNew())
+        # 노면 표시가 PCG 인스턴스(ISM)로 그려지므로 필요.
+        mat.set_editor_property('used_with_instanced_static_meshes', True)
 
         def node(cls, x, y):
             return MEL.create_material_expression(mat, cls, x, y)
@@ -3131,3 +3136,72 @@ def build_bonus_orb_material():
     MEL.recompile_material(mat)
     EAL.save_asset(path, False)
     return path
+
+
+# Elevator buttons (AFRElevator loads this from its C++ constructor; colour/intensity are set per state through MIDs).
+ELEVATOR_BUTTON = dict(color=(0.1, 1.0, 0.2), intensity=3.0, base=0.3, roughness=0.35)
+
+
+def build_elevator_button_material():
+    """M_FR_ElevatorButton: lit, BaseColor = Color x base, Emissive = Color x Intensity."""
+    MEL = unreal.MaterialEditingLibrary
+    EAL = unreal.EditorAssetLibrary
+    path = MAT_DIR + 'M_FR_ElevatorButton'
+    B = ELEVATOR_BUTTON
+    if EAL.does_asset_exist(path):
+        # Same as the bonus orb: once the elevator's constructor loads it, it is rooted and must not be rebuilt.
+        mat = unreal.load_asset(path)
+        for e in [x for x in unreal.ObjectIterator(unreal.MaterialExpression) if x.get_outer() == mat]:
+            if isinstance(e, unreal.MaterialExpressionVectorParameter) and str(e.get_editor_property('parameter_name')) == 'Color':
+                e.set_editor_property('default_value', unreal.LinearColor(*B['color'], 1))
+            elif isinstance(e, unreal.MaterialExpressionScalarParameter) and str(e.get_editor_property('parameter_name')) == 'Intensity':
+                e.set_editor_property('default_value', B['intensity'])
+        MEL.recompile_material(mat)
+        EAL.save_asset(path, False)
+        return path
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        'M_FR_ElevatorButton', MAT_DIR.rstrip('/'), unreal.Material, unreal.MaterialFactoryNew())
+
+    def node(cls, x, y):
+        return MEL.create_material_expression(mat, cls, x, y)
+    color = node(unreal.MaterialExpressionVectorParameter, -700, 0)
+    color.set_editor_property('parameter_name', 'Color'); color.set_editor_property('default_value', unreal.LinearColor(*B['color'], 1))
+    inten = node(unreal.MaterialExpressionScalarParameter, -700, 250)
+    inten.set_editor_property('parameter_name', 'Intensity'); inten.set_editor_property('default_value', B['intensity'])
+    base = node(unreal.MaterialExpressionMultiply, -400, -100)
+    base.set_editor_property('const_b', B['base'])
+    MEL.connect_material_expressions(color, '', base, 'A')
+    MEL.connect_material_property(base, '', unreal.MaterialProperty.MP_BASE_COLOR)
+    glow = node(unreal.MaterialExpressionMultiply, -400, 150)
+    MEL.connect_material_expressions(color, '', glow, 'A'); MEL.connect_material_expressions(inten, '', glow, 'B')
+    MEL.connect_material_property(glow, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    rough = node(unreal.MaterialExpressionConstant, -400, 350)
+    rough.set_editor_property('r', B['roughness'])
+    MEL.connect_material_property(rough, '', unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.recompile_material(mat)
+    EAL.save_asset(path, False)
+    return path
+
+
+# Title screen camera (2026-12-05): AFRGameMode no longer spawns the runner at start, the controller views this
+# CameraActor (tag FRTitleCamera) until START. Metres: behind and above the start roof, looking east over district 1
+# toward the goal beacon.
+TITLE_CAMERA = dict(loc=(-22.0, -26.0, 40.0), look=(110.0, 40.0, 22.0), fov=75.0)
+TITLE_CAMERA_FOLDER = 'Course01/Base'
+
+
+def build_title_camera():
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    for a in list(sub.get_all_level_actors()):
+        if a.get_actor_label() == 'TitleCamera':
+            sub.destroy_actor(a)
+    T = TITLE_CAMERA
+    loc = unreal.Vector(*(v * M for v in T['loc']))
+    look = unreal.Vector(*(v * M for v in T['look']))
+    cam = _spawn(unreal.CameraActor, (loc.x, loc.y, loc.z))
+    cam.set_actor_rotation(unreal.MathLibrary.find_look_at_rotation(loc, look), False)
+    cam.get_component_by_class(unreal.CameraComponent).set_editor_property('field_of_view', T['fov'])
+    cam.tags = [unreal.Name('FRTitleCamera')]
+    cam.set_actor_label('TitleCamera')
+    cam.set_folder_path(TITLE_CAMERA_FOLDER)
+    return cam

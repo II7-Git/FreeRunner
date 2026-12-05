@@ -35,7 +35,18 @@ void UFRRunSubsystem::Deinitialize()
 	{
 		World->GetTimerManager().ClearTimer(RespawnTimer);
 		World->GetTimerManager().ClearTimer(FallSlowMoTimer);
+		if (bFallPresentationActive)
+		{
+			UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+		}
 	}
+	bFallPresentationActive = false;
+	StartZone.Reset();
+	CheckpointZone.Reset();
+	PendingRespawnRunner.Reset();
+	Zones.Reset();
+	Pickups.Reset();
+	OnDebugRunChanged.Clear();
 	Super::Deinitialize();
 }
 
@@ -49,7 +60,10 @@ float UFRRunSubsystem::GetElapsedRunTime() const
 	switch (RunState)
 	{
 	case EFRRunState::Running:
-		return GetNow() - RunStartTime - RunClockPausedTotal - (bRunClockPaused ? GetNow() - RunClockPausedAt : 0.f);
+	{
+		const float Now = GetNow();
+		return Now - RunStartTime - RunClockPausedTotal - (bRunClockPaused ? Now - RunClockPausedAt : 0.f);
+	}
 	case EFRRunState::Finished:
 		return FrozenRunTime;
 	default:
@@ -126,16 +140,62 @@ void UFRRunSubsystem::SetRunState(EFRRunState NewState)
 
 void UFRRunSubsystem::RegisterZone(AFRRooftopZone* Zone)
 {
-	if (IsValid(Zone))
+	if (!IsValid(Zone))
 	{
-		Zones.AddUnique(Zone);
+		return;
+	}
+	const FBox Bounds = Zone->GetWorldAreaBounds();
+	for (FFRZoneEntry& Entry : Zones)
+	{
+		if (Entry.Zone.Get() == Zone)
+		{
+			Entry.WorldBounds = Bounds;
+			if (Zone->RooftopRole == EFRRooftopRole::Start)
+			{
+				StartZone = Zone;
+			}
+			return;
+		}
+	}
+	Zones.Add({Zone, Bounds});
+	if (Zone->RooftopRole == EFRRooftopRole::Start)
+	{
+		StartZone = Zone;
 	}
 }
 
 void UFRRunSubsystem::UnregisterZone(AFRRooftopZone* Zone)
 {
-	Zones.RemoveAll(
-		[Zone](const TWeakObjectPtr<AFRRooftopZone>& Entry) { return !Entry.IsValid() || Entry.Get() == Zone; });
+	if (StartZone.Get() == Zone)
+	{
+		StartZone.Reset();
+	}
+	Zones.RemoveAll([Zone](const FFRZoneEntry& Entry) { return !Entry.Zone.IsValid() || Entry.Zone.Get() == Zone; });
+}
+
+void UFRRunSubsystem::RefreshZone(AFRRooftopZone* Zone)
+{
+	if (!IsValid(Zone))
+	{
+		return;
+	}
+	const FBox Bounds = Zone->GetWorldAreaBounds();
+	for (FFRZoneEntry& Entry : Zones)
+	{
+		if (Entry.Zone.Get() == Zone)
+		{
+			Entry.WorldBounds = Bounds;
+			break;
+		}
+	}
+	if (Zone->RooftopRole == EFRRooftopRole::Start)
+	{
+		StartZone = Zone;
+	}
+	else if (StartZone.Get() == Zone)
+	{
+		StartZone.Reset();
+	}
 }
 
 void UFRRunSubsystem::RegisterPickup(AFRTimeBonusPickup* Pickup)
@@ -154,22 +214,38 @@ void UFRRunSubsystem::UnregisterPickup(AFRTimeBonusPickup* Pickup)
 
 AFRRooftopZone* UFRRunSubsystem::FindZoneAt(const FVector& Location) const
 {
-	for (const TWeakObjectPtr<AFRRooftopZone>& Entry : Zones)
+	// 3구역 고층 타워는 셋백 층이 겹쳐 쌓여 아래 옥상 영역(지붕+5m)이 위 옥상(헬기장 Goal 포함)을 덮을 수 있다.
+	// 겹치는 영역이 여러 개면 바닥 높이(WorldBounds.Min.Z)가 가장 높은 영역이 실제로 밟은 옥상이다.
+	AFRRooftopZone* BestZone = nullptr;
+	double BestFloorZ = -TNumericLimits<double>::Max();
+	for (const FFRZoneEntry& Entry : Zones)
 	{
-		AFRRooftopZone* Zone = Entry.Get();
+		if (!Entry.WorldBounds.IsInsideOrOn(Location) || Entry.WorldBounds.Min.Z < BestFloorZ)
+		{
+			continue;
+		}
+		AFRRooftopZone* Zone = Entry.Zone.Get();
 		if (IsValid(Zone) && Zone->ContainsLocation(Location))
 		{
-			return Zone;
+			BestZone = Zone;
+			BestFloorZ = Entry.WorldBounds.Min.Z;
 		}
 	}
-	return nullptr;
+	return BestZone;
 }
 
 AFRRooftopZone* UFRRunSubsystem::FindStartZone() const
 {
-	for (const TWeakObjectPtr<AFRRooftopZone>& Entry : Zones)
+	if (AFRRooftopZone* Cached = StartZone.Get())
 	{
-		AFRRooftopZone* Zone = Entry.Get();
+		if (Cached->RooftopRole == EFRRooftopRole::Start)
+		{
+			return Cached;
+		}
+	}
+	for (const FFRZoneEntry& Entry : Zones)
+	{
+		AFRRooftopZone* Zone = Entry.Zone.Get();
 		if (IsValid(Zone) && Zone->RooftopRole == EFRRooftopRole::Start)
 		{
 			return Zone;
@@ -348,9 +424,10 @@ void UFRRunSubsystem::NotifyDebugTeleportUsed()
 {
 	// 낙하 연출 도중 순간이동하면 연출을 끝낸다 (캐릭터 쪽 랙돌은 ResetForRespawn이 이미 풀었다).
 	CancelFallPresentation();
-	if (RunState == EFRRunState::Running)
+	if (RunState == EFRRunState::Running && !bDebugRun)
 	{
 		bDebugRun = true;
+		OnDebugRunChanged.Broadcast();
 	}
 }
 
@@ -418,4 +495,27 @@ void UFRRunSubsystem::RestartRun()
 		Runner->ResetForRespawn(GetSafeRespawnTransform(Start, Runner));
 	}
 	UE_LOG(LogFRGameplay, Log, TEXT("재시작"));
+}
+
+void UFRRunSubsystem::StartRunFromTitle()
+{
+	UWorld* World = GetWorld();
+	AFRGameMode* GameMode = World ? World->GetAuthGameMode<AFRGameMode>() : nullptr;
+	if (IsValid(GameMode))
+	{
+		// 이미 캐릭터가 있으면(바로 스폰하는 설정) 스폰하지 않고 판만 초기화한다.
+		GameMode->SpawnRunner(World->GetFirstPlayerController());
+	}
+	RestartRun();
+}
+
+void UFRRunSubsystem::ReturnToTitle()
+{
+	// 낙하 연출·리스폰 타이머를 먼저 끝내야 없어진 캐릭터로 리스폰하지 않는다.
+	RestartRun();
+	UWorld* World = GetWorld();
+	if (AFRGameMode* GameMode = World ? World->GetAuthGameMode<AFRGameMode>() : nullptr)
+	{
+		GameMode->DespawnRunner(World->GetFirstPlayerController());
+	}
 }

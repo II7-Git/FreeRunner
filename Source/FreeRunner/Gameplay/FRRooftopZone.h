@@ -46,6 +46,12 @@ public:
 
 	UBoxComponent* GetArea() const { return Area; }
 
+	/** 옥상 역할을 바꾸고 출발 영역 여부에 따라 오버랩 판정을 켜거나 끈다. */
+	void SetRooftopRole(EFRRooftopRole NewRole);
+
+	/** 영역 박스의 월드 AABB. UFRRunSubsystem이 착지 탐색의 빠른 사전 필터로 쓴다. */
+	FBox GetWorldAreaBounds() const;
+
 	/**
 	 * 영역 크기와 리스폰 지점을 코드로 맞춘다 (AFRBuilding이 지붕 크기에 맞춰 부른다).
 	 * @param HalfExtent 영역 반 크기 (스케일 없이)
@@ -59,6 +65,9 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	/** 출발 영역(Start)만 오버랩 충돌을 켜고, 일반·도착 영역은 꺼서 물리 브로드페이즈 비용을 없앤다. */
+	void UpdateOverlapState();
+
 	UFUNCTION()
 	void HandleAreaEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);

@@ -21,6 +21,9 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FFROnWallRunStartedSignature, EFRWallSide /*
 DECLARE_MULTICAST_DELEGATE_OneParam(FFROnWallRunEndedSignature, EFRWallRunEndReason /*Reason*/);
 /** 슬라이딩을 시작하거나 끝냈을 때. */
 DECLARE_MULTICAST_DELEGATE_OneParam(FFROnSlideChangedSignature, bool /*bIsSliding*/);
+/** 벽 차고 점프·난간 박차기 점프처럼 이동 컴포넌트가 직접 띄우는 점프 (효과음 등 연출용). */
+DECLARE_MULTICAST_DELEGATE(FFROnWallJumpedSignature);
+DECLARE_MULTICAST_DELEGATE(FFROnParapetJumpedSignature);
 
 /**
  * FreeRunner 이동 컴포넌트. 파쿠르 동작을 확장한다.
@@ -48,6 +51,21 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "FreeRunner|Movement")
 	bool IsWallRunningUp() const { return IsInFRCustomMovementMode(EFRCustomMovementMode::WallRunUp); }
+
+	/**
+	 * 움직이는 바닥(엘리베이터 등) 위에 서 있는지. 애님 BP(ABP_FRRunner)가 이때 Foot Placement를 끈다:
+	 * 엔진 Foot Placement는 디딘 발을 월드에 고정하고 바닥 이동을 따라가지 않아, 오르는 동안 다리가 접힌다.
+	 */
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Movement", meta = (BlueprintThreadSafe))
+	bool IsOnMovingBase() const { return bOnMovingBase; }
+
+	/** 밟은 바닥이 이 속도 (cm/s)보다 빠르게 움직이면 움직이는 바닥으로 본다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Movement", meta = (ClampMin = "0"))
+	float MovingBaseSpeedThreshold = 10.f;
+
+	/** IsOnMovingBase 값. 애님 BP의 스레드 안전 갱신에서 변수로 읽으려고 UPROPERTY로 둔다 (매 틱 이동 컴포넌트가 갱신). */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "FreeRunner|Movement")
+	bool bOnMovingBase = false;
 
 	/**
 	 * 벽에 닿아 있으면 벽 동작을 시작한다. 카메라가 벽을 정면에 가깝게 보면(WallClimbMaxCameraAngle 이내) 벽 타고 오르기,
@@ -165,6 +183,10 @@ public:
 
 	FFROnWallRunStartedSignature OnWallRunStarted;
 	FFROnWallRunEndedSignature OnWallRunEnded;
+	/** 벽 달리기 중 벽을 차고 뛰었다. */
+	FFROnWallJumpedSignature OnWallJumped;
+	/** Vault 도중 난간을 박차고 앞으로 뛰었다 (LaunchParapetJump 성공). */
+	FFROnParapetJumpedSignature OnParapetJumped;
 
 	/** 벽 달리기 최소 속도 (cm/s). 진입 속도가 이보다 느려도 이 속도로 달린다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
@@ -211,9 +233,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
 	float WallRunDetachSpeed = 100.f;
 
-	/** 이 태그가 붙은 액터에는 벽 동작(오르기·벽 달리기)을 하지 않는다. */
+	/** 이 태그가 붙은 액터에는 벽 동작(오르기·벽 달리기)을 하지 않는다. 생성자에서 FRTags::NoWallRun()으로 초기화한다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun")
-	FName NoWallRunTag = TEXT("NoWallRun");
+	FName NoWallRunTag;
 
 	// ---- 공중 조향 (2026-12-01) ----
 	// 일반 점프·낙하(MOVE_Falling)에서 엔진 AirControl 대신 쓴다. 수평 속도의 방향만 입력 쪽으로 틀고 빠르기는 유지해
@@ -358,6 +380,10 @@ public:
 	virtual float GetMaxSpeed() const override;
 
 protected:
+	virtual void BeginPlay() override;
+	/** 이동 후 밟은 바닥의 이동 속도를 갱신한다 (IsOnMovingBase). */
+	virtual void TickComponent(
+		float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void PhysCustom(float DeltaTime, int32 Iterations) override;
 	/** 공중 이동 뒤 벽에 닿아 있으면 벽 동작을 시작한다. */
 	virtual void PhysFalling(float DeltaTime, int32 Iterations) override;
@@ -400,6 +426,8 @@ private:
 	bool WasWallUsed(const FHitResult& Hit) const;
 	/** 벽 동작을 시작한 벽을 기억한다. */
 	void RememberWall(const FHitResult& WallHit);
+	/** 맞은 액터나 컴포넌트에 NoWallRun 태그가 있는지. */
+	bool IsNoWallActionHit(const FHitResult& Hit) const;
 	/** 벽 동작에 쓸 수 있는 벽인지 (수직면, 제외 태그 없음, 착지 전 안 쓴 벽). */
 	bool CanUseWall(const FHitResult& Hit) const;
 	/** 캡슐 표면에서 벽면까지 거리 (cm). */
@@ -476,7 +504,18 @@ private:
 	/** 이번 공중 이동에서 캡슐이 부딪힌 벽. PhysFalling 끝에서 쓰고 지운다. */
 	FHitResult PendingWallImpact;
 	bool bHasPendingWallImpact = false;
-	/** LedgeActorClass를 처음 쓸 때 한 번 로드해 둔다. */
+	/** LedgeActorClass를 BeginPlay에서 미리 로드해 둔다. */
 	UPROPERTY(Transient)
 	TObjectPtr<UClass> CachedLedgeActorClass;
+	/** EditDefaultsOnly 각도 설정의 삼각함수 캐시 (BeginPlay에서 계산, Hot Path의 Acos/Sin/Cos 제거). */
+	float CosWallClimbMaxCameraAngle = 0.f;
+	float CosWallRunMaxCameraAngle = 0.f;
+	float CosAirMaxTurnAngle = 0.f;
+
+	/** 밟은 바닥의 이동 속도 (cm/s). 바닥이 바뀐 프레임에는 0. */
+	float MovingBaseSpeed = 0.f;
+	/** 직전 프레임에 밟은 바닥과 그 위치. 바닥이 움직인 거리를 재는 데 쓴다. */
+	TWeakObjectPtr<const UPrimitiveComponent> LastMovementBase;
+	FVector LastMovementBaseLocation = FVector::ZeroVector;
+	float SinAirMaxTurnAngle = 0.f;
 };
