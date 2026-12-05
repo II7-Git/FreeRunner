@@ -6,12 +6,15 @@
 #include "GameFramework/Actor.h"
 #include "FRElevator.generated.h"
 
+class UAudioComponent;
 class UBoxComponent;
+class UFRSoundSet;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UPrimitiveComponent;
 class UStaticMeshComponent;
+struct FFRSoundCue;
 
 /** 엘리베이터 상태. 정류장은 아래·위 두 곳이다. */
 UENUM(BlueprintType)
@@ -135,6 +138,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Visual", meta = (ClampMin = "0"))
 	float ButtonIdleIntensity = 0.f;
 
+	/** 버튼·모터·도착 효과음 목록 (ElevatorButton·ElevatorMotorLoop·ElevatorArrive). 비어 있으면 소리 없음. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Elevator|Sound")
+	TSoftObjectPtr<UFRSoundSet> SoundSet;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -155,6 +162,14 @@ private:
 	/** 우리 플레이어 캐릭터인지 (다른 액터는 버튼을 누르지 않는다). */
 	static bool IsRunner(const AActor* Actor);
 	void Depart();
+
+	/** 모터 소리: 움직이는 동안만 켜고, 소리가 끝나면 다시 튼다 (반복 설정 없는 소리도 쓰려고). */
+	void StartMotorSound();
+	void StopMotorSound();
+	UFUNCTION()
+	void HandleMotorSoundFinished();
+	void PlaySoundAt(const FFRSoundCue& Cue, const USceneComponent* At) const;
+	bool IsMoving() const { return State == EFRElevatorState::MovingUp || State == EFRElevatorState::MovingDown; }
 	void SetState(EFRElevatorState NewState);
 	/** 지금 누를 수 있는 버튼만 올라와 보이게 하고, 상태에 따라 버튼 색을 바꾼다. */
 	void UpdateButtonVisuals();
@@ -216,6 +231,13 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> TopCallButtonMID;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UFRSoundSet> Sounds;
+
+	/** 처음 움직일 때 만든다 (맵의 엘리베이터 대부분은 타지 않으므로). */
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> MotorAudio;
 
 	EFRElevatorState State = EFRElevatorState::AtBottom;
 	/** 가운데 버튼을 밟고 출발을 기다리는 중 (다시 밟아도 무시). */

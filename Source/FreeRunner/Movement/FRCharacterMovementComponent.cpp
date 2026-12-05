@@ -677,6 +677,7 @@ bool UFRCharacterMovementComponent::TryWallJump()
 	Velocity = WallRunDirection * AlongSpeed + WallRunNormal * AwaySpeed + FVector(0.f, 0.f, WallJumpUpSpeed);
 	bAirSteerBlockedUntilLanded = true;
 	UE_LOG(LogFRMovement, Verbose, TEXT("벽 차고 점프: 수평 %.0f"), FVector(Velocity.X, Velocity.Y, 0.f).Size());
+	OnWallJumped.Broadcast();
 	return true;
 }
 
@@ -736,6 +737,7 @@ bool UFRCharacterMovementComponent::LaunchParapetJump(const FVector& Direction)
 	SuppressAirSteering();
 	UE_LOG(LogFRMovement, Verbose, TEXT("난간 박차기 점프: 앞 %.0f, 위 %.0f (Traversal 직전 속도 %.0f)"), Forward,
 		ParapetJumpUpSpeed, PreTraversalGroundSpeed);
+	OnParapetJumped.Broadcast();
 	return true;
 }
 
