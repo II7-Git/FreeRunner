@@ -666,14 +666,38 @@ void UFRCharacterMovementComponent::EndWallRun(EFRWallRunEndReason Reason)
 	}
 }
 
+bool UFRCharacterMovementComponent::CanWallJump() const
+{
+	if (IsWallRunning())
+	{
+		return true;
+	}
+	return IsFalling() && WallRunEndTime >= 0.f && GetWorld()->GetTimeSeconds() - WallRunEndTime <= WallJumpGraceTime;
+}
+
+bool UFRCharacterMovementComponent::ShouldJumpBypassSampleTraversal() const
+{
+	if (CanWallJump())
+	{
+		return true;
+	}
+	return LastWallJumpTime >= 0.f && GetWorld()->GetTimeSeconds() - LastWallJumpTime <= WallJumpTraversalBlockTime;
+}
+
 bool UFRCharacterMovementComponent::TryWallJump()
 {
-	if (!IsWallRunning())
+	if (!CanWallJump())
 	{
 		return false;
 	}
-	PendingWallRunEndReason = EFRWallRunEndReason::Jumped;
-	SetMovementMode(MOVE_Falling);
+	// 벽 달리기가 막 끝난 뒤(이미 공중)라면 마지막 벽 방향·속도로 찬다.
+	if (IsWallRunning())
+	{
+		PendingWallRunEndReason = EFRWallRunEndReason::Jumped;
+		SetMovementMode(MOVE_Falling);
+	}
+	WallRunEndTime = -1.f;
+	LastWallJumpTime = GetWorld()->GetTimeSeconds();
 	// 벽에서 떨어지는 속도는 그대로 두고, 수평 속도 합이 상한을 넘으면 벽을 따라가는 속도를 줄인다.
 	// 연속 벽 점프로 속도가 쌓여 기본 점프보다 멀리 뛰는 것을 막는다.
 	const float AwaySpeed = FMath::Min(WallJumpAwaySpeed, WallJumpMaxHorizontalSpeed);
@@ -986,10 +1010,11 @@ void UFRCharacterMovementComponent::OnMovementModeChanged(EMovementMode Previous
 {
 	Super::OnMovementModeChanged(PreviousMovementMode, PreviousCustomMode);
 
-	// 착지·벽 동작·Traversal 등 공중을 벗어나면 벽 차고 점프의 조향 금지를 푼다.
+	// 착지·벽 동작·Traversal 등 공중을 벗어나면 벽 차고 점프의 조향 금지와 늦은 벽 차고 점프를 푼다.
 	if (MovementMode != MOVE_Falling)
 	{
 		bAirSteerBlockedUntilLanded = false;
+		WallRunEndTime = -1.f;
 	}
 	else if (PreviousMovementMode != MOVE_Falling)
 	{
@@ -1014,6 +1039,12 @@ void UFRCharacterMovementComponent::OnMovementModeChanged(EMovementMode Previous
 		PreviousCustomMode == static_cast<uint8>(EFRCustomMovementMode::WallRun) && !IsWallRunning())
 	{
 		UE_LOG(LogFRMovement, Verbose, TEXT("벽 달리기 끝: %s"), *UEnum::GetValueAsString(PendingWallRunEndReason));
+		// 벽이 끝났거나 시간이 다 된 순간에 누른 점프도 벽 차고 점프로 받는다 (착지·점프·취소 제외).
+		const bool bAllowLateWallJump = MovementMode == MOVE_Falling &&
+			PendingWallRunEndReason != EFRWallRunEndReason::Jumped &&
+			PendingWallRunEndReason != EFRWallRunEndReason::Landed &&
+			PendingWallRunEndReason != EFRWallRunEndReason::Cancelled;
+		WallRunEndTime = bAllowLateWallJump ? GetWorld()->GetTimeSeconds() : -1.f;
 		OnWallRunEnded.Broadcast(PendingWallRunEndReason);
 		PendingWallRunEndReason = EFRWallRunEndReason::Cancelled;
 	}
