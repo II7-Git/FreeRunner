@@ -167,7 +167,8 @@ void AFRPresentationCamera::ApplyOrbit(float Alpha, float ExtraYaw)
 	const FVector Location = Orbit.Pivot + FRotator(0.f, Yaw, 0.f).Vector() * Distance + FVector(0.f, 0.f, Height);
 
 	const FVector NearLook = Orbit.Pivot + FVector(0.f, 0.f, Orbit.NearLookHeight);
-	const float LookBlend = FMath::Lerp(Orbit.StartLookBlend, Orbit.EndLookBlend, T);
+	const float LookT = Orbit.LookBlendStartAlpha > 0.f ? FMath::SmoothStep(Orbit.LookBlendStartAlpha, 1.f, T) : T;
+	const float LookBlend = FMath::Lerp(Orbit.StartLookBlend, Orbit.EndLookBlend, LookT);
 	// 끝난 뒤 더 돈 만큼 먼 점도 함께 돌려, 원경 구도가 유지된 채 천천히 돌게 한다.
 	const FVector FarLook = Orbit.Pivot + FRotator(0.f, ExtraYaw, 0.f).RotateVector(Orbit.FarLookPoint - Orbit.Pivot);
 	const FVector Target = FMath::Lerp(NearLook, FarLook, LookBlend);

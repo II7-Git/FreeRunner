@@ -62,10 +62,23 @@ namespace FRPresentationDefaults
 	 */
 	constexpr float IntroFrameEdgeFOVScale = 0.8f;
 	constexpr float IntroFrameClearDistance = 400.f;
-	/** 시작 숏 후보 등급 점수: 걷기 결과 등급(출발 방향 2 + 화면 밖 시작 1)에서 출발 방향을 화면 가장자리보다 앞에 둔다. */
-	constexpr int32 IntroRankFacing = 4;
+	/**
+	 * 시작 숏 후보 등급 점수: 출발 방향 > 들어오는 쪽(화면 왼쪽, 2026-12-08) > 화면 가장자리 트임 > 화면 밖 시작.
+	 * 걷기 결과 등급(FindWalkInStart)은 곧게 8 + 출발 방향 4 + 들어오는 쪽 2 + 화면 밖 시작 1.
+	 * 곧게: 출발 지점 바로 뒤에서 출발 방향 그대로 걸어와 출발 지점에서 방향을 꺾지 않는다 (2026-12-08 사용자 피드백 —
+	 * 비스듬히 걸어와 출발 지점에서 40도 꺾였다). 숏은 곧게를 빼고 예전 기준으로 고르고(곧게를 숏 등급에 넣으니 카메라 각도가
+	 * 40도 바뀌었다), 고른 숏에서 걸어올 자리만 곧게를 먼저 찾는다. 막혀 있을 때만 비스듬한 후보를 쓴다.
+	 */
+	constexpr int32 WalkRankStraight = 8;
+	constexpr int32 WalkRankFacing = 4;
+	constexpr int32 WalkRankSide = 2;
+	constexpr int32 WalkRankHidden = 1;
+	constexpr int32 IntroRankFacing = 8;
+	constexpr int32 IntroRankSide = 4;
 	constexpr int32 IntroRankFrameClear = 2;
 	constexpr int32 IntroRankHidden = 1;
+	/** 걷기 시작점이 출발 지점보다 화면 옆으로 이만큼(cm) 넘게 비켜 있어야 그쪽에서 들어온다고 본다. */
+	constexpr float WalkInMinSideOffset = 100.f;
 	/** 비행 경로 확인: 곡선을 나누는 구간 수, 확인 구 반지름 (cm), 막히면 곡선을 올리는 단위 (cm). */
 	constexpr int32 FlightPathSegments = 16;
 	constexpr float FlightProbeRadius = 40.f;
@@ -81,6 +94,12 @@ namespace FRPresentationDefaults
 	constexpr float OutroCloseBlendTime = 0.5f;
 	/** 블렌드 곡선 지수 (VTBlend_EaseInOut). */
 	constexpr float BlendExponent = 2.f;
+	/**
+	 * 엔딩 원경: 정면(출발 쪽)에서 등 뒤로 반 바퀴 도는 동안, 카메라가 캐릭터 옆(절반)을 지나고 더 돈 뒤에 출발 쪽 먼 점을 보기 시작한다.
+	 * 그 전에는 먼 점이 카메라 등 뒤라, 옮기면 카메라가 캐릭터를 등지고 뒤집혔다 (2026-12-08). 0.5면 옆을 지날 때 캐릭터가
+	 * 화면 왼쪽 끝에 걸렸다.
+	 */
+	constexpr float OutroLookBlendStartAlpha = 0.7f;
 }
 
 bool UFRPresentationSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -240,7 +259,14 @@ void UFRPresentationSubsystem::Skip()
 		ClearPending();
 		if (IsValid(Character))
 		{
+			// 걷기·돌아서기를 끝내고 출발 지점 쪽을 바라보게 바로 세운다.
 			Character->StopScriptedWalk();
+			const FRotator FaceCourse(0.f, OutroFaceYaw, 0.f);
+			Character->SetActorRotation(FaceCourse);
+			if (APlayerController* PC = Controller.Get())
+			{
+				PC->SetControlRotation(FaceCourse);
+			}
 		}
 		if (IsValid(S) && IsValid(Camera))
 		{
@@ -345,6 +371,7 @@ FMinimalViewInfo UFRPresentationSubsystem::FindIntroShot(
 	bool bFound = false;
 	FMinimalViewInfo BestView;
 	FVector BestWalkStart = MarkFeet;
+	FVector BestShotForward = Facing.Vector();
 	float BestVisible = -1.f;
 	int32 BestRank = -1;
 	for (const float Angle : FRPresentationDefaults::IntroShotAngles)
@@ -374,7 +401,7 @@ FMinimalViewInfo UFRPresentationSubsystem::FindIntroShot(
 		float Visible = -1.f;
 		int32 Rank = -1;
 		const FVector WalkStart =
-			FindWalkInStart(Character, MarkFeet, ShotFacing.Vector(), Facing.Vector(), View, Visible, Rank);
+			FindWalkInStart(Character, MarkFeet, ShotFacing.Vector(), Facing.Vector(), View, false, Visible, Rank);
 		// 화면 왼쪽·오른쪽 가장자리 방향(눈높이)이 가까이에서 막히지 않는지.
 		bool bFrameClear = true;
 		for (const float Side : {-1.f, 1.f})
@@ -389,12 +416,13 @@ FMinimalViewInfo UFRPresentationSubsystem::FindIntroShot(
 				break;
 			}
 		}
-		// 걷기 등급(출발 방향 2 + 화면 밖 1)을 숏 등급으로 바꾼다.
+		// 걷기 등급(출발 방향·들어오는 쪽·화면 밖)을 숏 등급으로 바꾼다.
 		if (Rank >= 0)
 		{
-			Rank = ((Rank & 2) ? FRPresentationDefaults::IntroRankFacing : 0) +
+			Rank = ((Rank & FRPresentationDefaults::WalkRankFacing) ? FRPresentationDefaults::IntroRankFacing : 0) +
+				((Rank & FRPresentationDefaults::WalkRankSide) ? FRPresentationDefaults::IntroRankSide : 0) +
 				(bFrameClear ? FRPresentationDefaults::IntroRankFrameClear : 0) +
-				((Rank & 1) ? FRPresentationDefaults::IntroRankHidden : 0);
+				((Rank & FRPresentationDefaults::WalkRankHidden) ? FRPresentationDefaults::IntroRankHidden : 0);
 		}
 		UE_LOG(LogFRGameplay, VeryVerbose, TEXT("시작 연출 후보: 숏 각도 %.0f, 걷기 시작 %s, 화면 안 %.0fcm, 등급 %d"),
 			Angle, *WalkStart.ToCompactString(), Visible, Rank);
@@ -403,6 +431,7 @@ FMinimalViewInfo UFRPresentationSubsystem::FindIntroShot(
 		{
 			bFound = true;
 			BestView = View;
+			BestShotForward = ShotFacing.Vector();
 			BestWalkStart = WalkStart;
 			BestVisible = Visible;
 			BestRank = Rank;
@@ -410,10 +439,22 @@ FMinimalViewInfo UFRPresentationSubsystem::FindIntroShot(
 	}
 	if (bFound)
 	{
+		// 고른 숏에서 출발 방향으로 곧게 걸어올 자리를 먼저 찾는다 (막혔으면 위에서 찾은 비스듬한 자리 그대로).
+		float StraightVisible = -1.f;
+		int32 StraightRank = -1;
+		const FVector StraightStart = FindWalkInStart(
+			Character, MarkFeet, BestShotForward, Facing.Vector(), BestView, true, StraightVisible, StraightRank);
+		const bool bStraight = StraightRank >= 0 && (StraightRank & FRPresentationDefaults::WalkRankStraight);
+		if (bStraight)
+		{
+			BestWalkStart = StraightStart;
+			BestVisible = StraightVisible;
+		}
 		UE_LOG(LogFRGameplay, Verbose,
-			TEXT("시작 연출: 걸어 들어오기 %.0fcm 중 화면 안 %.0fcm (등급 %d: 출발 방향 4 + 화면 가장자리 트임 2 + "
-				 "화면 밖 시작 1)"),
-			FVector::Dist2D(BestWalkStart, MarkFeet), BestVisible, BestRank);
+			TEXT("시작 연출: 걸어 들어오기 %.0fcm 중 화면 안 %.0fcm, %s (숏 등급 %d: 출발 방향 8 + 들어오는 쪽 4 + "
+				 "화면 가장자리 트임 2 + 화면 밖 시작 1)"),
+			FVector::Dist2D(BestWalkStart, MarkFeet), BestVisible, bStraight ? TEXT("곧게") : TEXT("비스듬히"),
+			BestRank);
 		OutWalkStart = BestWalkStart;
 		return BestView;
 	}
@@ -430,13 +471,13 @@ FMinimalViewInfo UFRPresentationSubsystem::FindIntroShot(
 	const FMinimalViewInfo View = MakeView(Facing, CameraLocation);
 	float Visible = -1.f;
 	int32 Rank = -1;
-	OutWalkStart = FindWalkInStart(Character, MarkFeet, Facing.Vector(), Facing.Vector(), View, Visible, Rank);
+	OutWalkStart = FindWalkInStart(Character, MarkFeet, Facing.Vector(), Facing.Vector(), View, true, Visible, Rank);
 	return View;
 }
 
 FVector UFRPresentationSubsystem::FindWalkInStart(const AFRRunnerCharacter* Character, const FVector& MarkFeet,
-	const FVector& Forward, const FVector& RunForward, const FMinimalViewInfo& ShotView, float& OutVisible,
-	int32& OutRank) const
+	const FVector& Forward, const FVector& RunForward, const FMinimalViewInfo& ShotView, bool bPreferStraight,
+	float& OutVisible, int32& OutRank) const
 {
 	const float MinFacingDot =
 		FMath::Cos(FMath::DegreesToRadians(FRPresentationDefaults::WalkInMaxTurnAngle)) - KINDA_SMALL_NUMBER;
@@ -450,11 +491,24 @@ FVector UFRPresentationSubsystem::FindWalkInStart(const AFRRunnerCharacter* Char
 	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Radius, HalfHeight);
 	UWorld* World = GetWorld();
 
-	// 우선순위: 출발 방향과 맞음 > 화면 밖에서 시작 > 화면에 보이며 걷는 거리.
+	// 걸어오는 방향 후보: bPreferStraight면 첫째가 출발 방향 그대로(곧게), 나머지는 숏 방향 둘레 비스듬한 방향.
+	TArray<FVector, TInlineAllocator<UE_ARRAY_COUNT(FRPresentationDefaults::WalkInAngles) + 1>> Directions;
+	if (bPreferStraight)
+	{
+		Directions.Add(RunForward.GetSafeNormal2D());
+	}
+	for (const float Angle : FRPresentationDefaults::WalkInAngles)
+	{
+		Directions.Add(Forward.RotateAngleAxis(Angle, FVector::UpVector).GetSafeNormal2D());
+	}
+
+	// 우선순위: 곧게 > 출발 방향과 맞음 > 화면의 정한 쪽에서 들어옴 > 화면 밖에서 시작 > 화면에 보이며 걷는 거리.
 	FVector Best = MarkFeet;
 	float BestVisible = -1.f;
 	bool bBestHidden = false;
 	bool bBestFacing = false;
+	bool bBestSide = false;
+	bool bBestStraight = false;
 	for (const float Fraction : FRPresentationDefaults::WalkInFractions)
 	{
 		const float Distance = S->IntroWalkInDistance * Fraction;
@@ -462,9 +516,9 @@ FVector UFRPresentationSubsystem::FindWalkInStart(const AFRRunnerCharacter* Char
 		{
 			continue;
 		}
-		for (const float Angle : FRPresentationDefaults::WalkInAngles)
+		for (int32 DirectionIndex = 0; DirectionIndex < Directions.Num(); ++DirectionIndex)
 		{
-			const FVector Candidate = MarkFeet - Forward.RotateAngleAxis(Angle, FVector::UpVector) * Distance;
+			const FVector Candidate = MarkFeet - Directions[DirectionIndex] * Distance;
 			FHitResult Floor;
 			if (!World->LineTraceSingleByChannel(Floor,
 					Candidate + FVector(0.f, 0.f, FRPresentationDefaults::FloorProbeUp),
@@ -486,21 +540,46 @@ FVector UFRPresentationSubsystem::FindWalkInStart(const AFRRunnerCharacter* Char
 			const bool bHidden = Hidden >= FRPresentationDefaults::WalkInMinHiddenDistance;
 			const bool bFacing = FVector::DotProduct((MarkFeet - CandidateFeet).GetSafeNormal2D(),
 									 RunForward.GetSafeNormal2D()) >= MinFacingDot;
-			const bool bBetter = bFacing != bBestFacing ? bFacing
-				: bHidden != bBestHidden                ? bHidden
-														: Visible > BestVisible;
+			const bool bSide = IsOnPreferredSide(ShotView, CandidateFeet, MarkFeet);
+			const bool bStraight = bPreferStraight && DirectionIndex == 0;
+			const bool bBetter = bStraight != bBestStraight ? bStraight
+				: bFacing != bBestFacing                    ? bFacing
+				: bSide != bBestSide                        ? bSide
+				: bHidden != bBestHidden                    ? bHidden
+															: Visible > BestVisible;
 			if (BestVisible < 0.f || bBetter)
 			{
 				Best = CandidateFeet;
 				BestVisible = Visible;
 				bBestHidden = bHidden;
 				bBestFacing = bFacing;
+				bBestSide = bSide;
+				bBestStraight = bStraight;
 			}
 		}
 	}
 	OutVisible = BestVisible;
-	OutRank = BestVisible < 0.f ? -1 : (bBestFacing ? 2 : 0) + (bBestHidden ? 1 : 0);
+	OutRank = BestVisible < 0.f ? -1
+								: (bBestStraight ? FRPresentationDefaults::WalkRankStraight : 0) +
+			(bBestFacing ? FRPresentationDefaults::WalkRankFacing : 0) +
+			(bBestSide ? FRPresentationDefaults::WalkRankSide : 0) +
+			(bBestHidden ? FRPresentationDefaults::WalkRankHidden : 0);
 	return Best;
+}
+
+bool UFRPresentationSubsystem::IsOnPreferredSide(
+	const FMinimalViewInfo& ShotView, const FVector& WalkStart, const FVector& MarkFeet) const
+{
+	const EFRScreenSide Side = Settings ? Settings->IntroWalkInSide : EFRScreenSide::Any;
+	if (Side == EFRScreenSide::Any)
+	{
+		return true;
+	}
+	// 화면 오른쪽 방향(카메라 Y축) 기준으로 출발 지점보다 어느 쪽에 있는지. 걸어 들어오며 그쪽에서 화면에 든다.
+	const FVector Right = FRotationMatrix(ShotView.Rotation).GetUnitAxis(EAxis::Y).GetSafeNormal2D();
+	const float Offset = FVector::DotProduct(WalkStart - MarkFeet, Right);
+	return Side == EFRScreenSide::Left ? Offset < -FRPresentationDefaults::WalkInMinSideOffset
+									   : Offset > FRPresentationDefaults::WalkInMinSideOffset;
 }
 
 float UFRPresentationSubsystem::FindDistanceIntoShot(
@@ -693,7 +772,7 @@ bool UFRPresentationSubsystem::PlayOutro(
 		GoalBeacon->FadeOutBeam(S->BeaconFadeTime);
 	}
 
-	// 기둥 가운데로 걸어간다. 이미 가운데면 지금 바라보는 쪽을 앞으로 본다.
+	// 기둥 가운데로 걸어간 뒤 출발 지점 쪽으로 돌아서서 왔던 길을 되돌아본다 (2026-12-08 사용자 피드백).
 	const FVector Pivot = Character->GetActorLocation();
 	const FVector Center = IsValid(GoalBeacon) ? GoalBeacon->GetActorLocation() : Pivot;
 	FVector ToCenter = Center - Pivot;
@@ -701,16 +780,6 @@ bool UFRPresentationSubsystem::PlayOutro(
 	const float WalkDistance = ToCenter.Size();
 	const FVector Forward = WalkDistance > S->WalkAcceptRadius ? ToCenter / WalkDistance
 															   : Character->GetActorForwardVector().GetSafeNormal2D();
-	if (WalkDistance > S->WalkAcceptRadius)
-	{
-		Character->BeginScriptedWalk(Center, S->WalkAcceptRadius, WalkDistance / S->WalkSpeed + S->WalkTimeoutMargin);
-	}
-
-	// 회전 계획: 지금 카메라 자리(뒤) → 정면(앞) → 코스 반대편(원경, 코스를 바라봄). 정면 이후 남은 회전이 짧은 쪽으로 돈다.
-	const FMinimalViewInfo From = PC->PlayerCameraManager->GetCameraCacheView();
-	const FVector FromOffset = From.Location - Pivot;
-	OutroStartYaw = FromOffset.GetSafeNormal2D().Rotation().Yaw;
-	const float FrontYaw = Forward.Rotation().Yaw;
 	FVector CourseDirection = CourseStart - Center;
 	CourseDirection.Z = 0.f;
 	CourseDirection = CourseDirection.GetSafeNormal();
@@ -718,16 +787,33 @@ bool UFRPresentationSubsystem::PlayOutro(
 	{
 		CourseDirection = -Forward;
 	}
+	OutroFaceYaw = CourseDirection.Rotation().Yaw;
+	if (WalkDistance > S->WalkAcceptRadius)
+	{
+		WalkFinishedHandle =
+			Character->OnScriptedWalkFinished.AddUObject(this, &UFRPresentationSubsystem::HandleOutroWalkFinished);
+		Character->BeginScriptedWalk(Center, S->WalkAcceptRadius, WalkDistance / S->WalkSpeed + S->WalkTimeoutMargin);
+	}
+	else
+	{
+		Character->BeginScriptedTurn(OutroFaceYaw, S->OutroFaceCourseTurnRate);
+	}
+
+	// 회전 계획: 지금 카메라 자리(뒤) → 정면(코스 쪽에서 돌아선 캐릭터 얼굴) → 캐릭터 등 뒤(원경, 캐릭터와 함께 코스를 봄).
+	// 정면까지 짧은 쪽으로 돌고, 같은 방향으로 이어서 반 바퀴 돈다.
+	const FMinimalViewInfo From = PC->PlayerCameraManager->GetCameraCacheView();
+	const FVector FromOffset = From.Location - Pivot;
+	OutroStartYaw = FromOffset.GetSafeNormal2D().Rotation().Yaw;
+	const float FrontYaw = OutroFaceYaw;
+	const float FrontDelta = FMath::FindDeltaAngleDegrees(OutroStartYaw, FrontYaw);
+	OutroDirection = FrontDelta >= 0.f ? 1.f : -1.f;
 	const float FinalYawBase = (-CourseDirection).Rotation().Yaw;
-	const float Remainder = FMath::Fmod(FinalYawBase - FrontYaw + 720.f, 360.f);
-	OutroDirection = Remainder <= 180.f ? 1.f : -1.f;
-	float PullBackTurn = OutroDirection > 0.f ? Remainder : 360.f - Remainder;
+	float PullBackTurn = FMath::Fmod((FinalYawBase - FrontYaw) * OutroDirection + 720.f, 360.f);
 	if (PullBackTurn < S->OutroMinPullBackTurn)
 	{
 		PullBackTurn += 360.f;
 	}
-	const float FrontTurn = FMath::Fmod((FrontYaw - OutroStartYaw) * OutroDirection + 720.f, 360.f);
-	OutroFrontYaw = OutroStartYaw + OutroDirection * FrontTurn;
+	OutroFrontYaw = OutroStartYaw + FrontDelta;
 	OutroFinalYaw = OutroFrontYaw + OutroDirection * PullBackTurn;
 	OutroFarLookPoint = Center + CourseDirection * S->OutroFarLookDistance - FVector(0.f, 0.f, S->OutroFarLookDrop);
 	OutroFarLookPoint.Z += Pivot.Z - Center.Z;
@@ -752,6 +838,20 @@ bool UFRPresentationSubsystem::PlayOutro(
 	SetPhase(EFRPresentationPhase::OutroFront);
 	Camera->PlayOrbit(Shot);
 	return true;
+}
+
+void UFRPresentationSubsystem::HandleOutroWalkFinished()
+{
+	AFRRunnerCharacter* Character = Runner.Get();
+	if (IsValid(Character))
+	{
+		Character->OnScriptedWalkFinished.Remove(WalkFinishedHandle);
+		if (const UFRPresentationSettings* S = GetSettings())
+		{
+			Character->BeginScriptedTurn(OutroFaceYaw, S->OutroFaceCourseTurnRate);
+		}
+	}
+	WalkFinishedHandle.Reset();
 }
 
 void UFRPresentationSubsystem::HandleOutroFrontFinished()
@@ -783,6 +883,7 @@ void UFRPresentationSubsystem::StartOutroPullBack()
 	Shot.FarLookPoint = OutroFarLookPoint;
 	Shot.StartLookBlend = 0.f;
 	Shot.EndLookBlend = 1.f;
+	Shot.LookBlendStartAlpha = FRPresentationDefaults::OutroLookBlendStartAlpha;
 	Shot.Duration = S->OutroPullBackTime;
 	Shot.DriftYawSpeed = OutroDirection * S->OutroDriftYawSpeed;
 	SetPhase(EFRPresentationPhase::OutroPullBack);

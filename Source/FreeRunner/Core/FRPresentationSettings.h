@@ -8,6 +8,15 @@
 
 class UAnimMontage;
 
+/** 걸어 들어오는 캐릭터가 시작 숏 화면 어느 쪽에서 들어오는지. */
+UENUM()
+enum class EFRScreenSide : uint8
+{
+	Any,
+	Left,
+	Right,
+};
+
 /**
  * 게임 시작·엔딩 연출의 시간·거리·카메라 값 (2026-12-07, 사용자 승인 설계).
  * 내용은 스크립트 Tools/Presentation/build_presentation.py의 표가 만든다 — DA를 에디터에서 직접 고치지 말고 표를 고친다.
@@ -69,6 +78,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Intro", meta = (ClampMin = "0"))
 	float IntroWalkInDistance = 1000.f;
 
+	/**
+	 * 캐릭터가 시작 숏 화면의 이쪽에서 걸어 들어오는 자리를 우선한다 (출발 방향 다음, 화면 가장자리 트임보다 앞).
+	 * 그런 자리가 없으면 반대쪽에서도 들어온다. 2026-12-08 사용자 피드백: 왼쪽에서 들어오는 게 앵글상 좋다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Intro")
+	EFRScreenSide IntroWalkInSide = EFRScreenSide::Left;
+
 	/** 걷기 시작 후 팔 풀기 몽타주를 시작하기까지. */
 	UPROPERTY(EditDefaultsOnly, Category = "Intro", meta = (ClampMin = "0"))
 	float IntroStretchDelay = 0.6f;
@@ -104,6 +120,13 @@ public:
 	/** 카메라가 바라보는 캐릭터 부위: 캐릭터 가운데(캡슐 중심) 기준 높이. */
 	UPROPERTY(EditDefaultsOnly, Category = "Outro")
 	float OutroLookHeight = 50.f;
+
+	/**
+	 * 기둥 가운데에 닿은 뒤 출발 지점 쪽으로 돌아서는 속도 (도/초). 왔던 길을 되돌아보는 연출 (2026-12-08 사용자 피드백):
+	 * 정면 숏은 코스 쪽에서 캐릭터 얼굴을 보고, 원경은 캐릭터 등 뒤에서 코스를 함께 내려다본다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Outro", meta = (ClampMin = "10"))
+	float OutroFaceCourseTurnRate = 240.f;
 
 	/** 정면 숏에서 멈춰 보여 주는 시간. */
 	UPROPERTY(EditDefaultsOnly, Category = "Outro", meta = (ClampMin = "0"))

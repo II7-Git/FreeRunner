@@ -28,6 +28,11 @@ struct FFROrbitShot
 	FVector FarLookPoint = FVector::ZeroVector;
 	float StartLookBlend = 0.f;
 	float EndLookBlend = 0.f;
+	/**
+	 * 숏 진행(0~1)이 이 값을 지난 뒤에야 먼 점으로 옮기기 시작한다 (0 = 처음부터 진행에 맞춰).
+	 * 먼 점이 카메라 등 뒤에 있는 동안 옮기면 카메라가 기준점을 등지고 휙 돌기 때문.
+	 */
+	float LookBlendStartAlpha = 0.f;
 	/** 0이면 끝 값에서 멈추지 않고 DriftYawSpeed로 계속 돈다. */
 	float Duration = 1.f;
 	/** 끝난 뒤(또는 Duration 0) 도는 속도 (도/초, 부호 = 방향). */

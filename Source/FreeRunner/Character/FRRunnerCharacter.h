@@ -95,8 +95,14 @@ public:
 	 */
 	void BeginScriptedWalk(const FVector& Target, float AcceptRadius, float MaxTime);
 
-	/** 걷기 연출을 알림 없이 멈추고 샘플 입력 상태를 되돌린다. 걷는 중이 아니면 아무것도 하지 않는다. */
+	/** 걷기 연출(과 돌아서기)을 알림 없이 멈추고 샘플 입력 상태를 되돌린다. 걷는 중이 아니면 아무것도 하지 않는다. */
 	void StopScriptedWalk();
+
+	/**
+	 * 제자리에서 Yaw 쪽으로 RateDegrees(도/초)로 돌아선다 (엔딩에서 출발 지점을 되돌아봄). 컨트롤 회전도 함께 맞춘다.
+	 * StopScriptedWalk가 함께 멈춘다.
+	 */
+	void BeginScriptedTurn(float Yaw, float RateDegrees);
 
 	bool IsScriptedWalking() const { return bScriptedWalk; }
 
@@ -264,6 +270,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Fall")
 	FName FallFollowBone = TEXT("pelvis");
 
+	/** 랙돌 골반 아래 이 거리 (cm) 안에 바닥이 닿으면 부딪힌 것으로 보고 충격음을 한 번 낸다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Fall", meta = (ClampMin = "0"))
+	float FallImpactProbeDistance = 50.f;
+
 private:
 	void HandleWallRunStarted(EFRWallSide Side);
 	void HandleWallRunEnded(EFRWallRunEndReason Reason);
@@ -290,7 +300,12 @@ private:
 	 */
 	bool SetSampleInputFlag(const TCHAR* MemberPrefix, bool bValue);
 
+	void TickScriptedTurn(float DeltaSeconds);
+
 	bool bScriptedWalk = false;
+	bool bScriptedTurn = false;
+	float ScriptedTurnYaw = 0.f;
+	float ScriptedTurnRate = 240.f;
 	FVector ScriptedWalkTarget = FVector::ZeroVector;
 	float ScriptedWalkAcceptRadius = 25.f;
 	float ScriptedWalkTimeLeft = 0.f;
@@ -329,6 +344,8 @@ private:
 
 	/** 랙돌 상태와, 끝낼 때 되돌릴 원래 값들. */
 	bool bInFallRagdoll = false;
+	/** 이번 낙하에서 충격음을 냈다 (한 번 떨어질 때 한 번). */
+	bool bFallImpactPlayed = false;
 	float FallScreenWeight = 0.f;
 	FTransform SavedMeshRelativeTransform;
 	FName SavedMeshCollisionProfile;

@@ -91,11 +91,17 @@ private:
 	/**
 	 * 걸어 들어올 시작점을 찾는다: 바닥이 이어지고 캡슐이 막히지 않는 후보 가운데, 화면 밖에서 시작해
 	 * 시작 숏 화면 안에서 걷는 거리가 가장 긴 곳. 걷는 방향이 출발 방향(RunForward)에서 크게 벗어나면 뒤로 미룬다.
+	 * bPreferStraight면 출발 지점 바로 뒤에서 출발 방향 그대로 걸어오는 후보를 가장 먼저 고른다 (막혀 있을 때만 다른 후보).
 	 */
 	FVector FindWalkInStart(const AFRRunnerCharacter* Runner, const FVector& MarkFeet, const FVector& Forward,
-		const FVector& RunForward, const FMinimalViewInfo& ShotView, float& OutVisible, int32& OutRank) const;
+		const FVector& RunForward, const FMinimalViewInfo& ShotView, bool bPreferStraight, float& OutVisible,
+		int32& OutRank) const;
+	/** 걷기 시작점이 시작 숏 화면에서 설정한 쪽(IntroWalkInSide)에 있는지. */
+	bool IsOnPreferredSide(const FMinimalViewInfo& ShotView, const FVector& WalkStart, const FVector& MarkFeet) const;
 
 	// 엔딩
+	/** 기둥 가운데에 닿았다: 출발 지점 쪽으로 돌아선다. */
+	void HandleOutroWalkFinished();
 	void HandleOutroFrontFinished();
 	void StartOutroPullBack();
 	void HandleOutroPullBackFinished();
@@ -139,5 +145,7 @@ private:
 	float OutroStartYaw = 0.f;
 	float OutroFrontYaw = 0.f;
 	float OutroFinalYaw = 0.f;
+	/** 캐릭터가 돌아설 방향 (출발 지점 쪽 Yaw). */
+	float OutroFaceYaw = 0.f;
 	FVector OutroFarLookPoint = FVector::ZeroVector;
 };

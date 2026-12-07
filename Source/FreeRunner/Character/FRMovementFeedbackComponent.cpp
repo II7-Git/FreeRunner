@@ -276,6 +276,14 @@ void UFRMovementFeedbackComponent::HandleWallRunUpBoosted()
 	}
 }
 
+void UFRMovementFeedbackComponent::NotifyFallImpact()
+{
+	if (IsValid(Sounds))
+	{
+		FRSound::Play2D(this, Sounds->FallImpact, false);
+	}
+}
+
 void UFRMovementFeedbackComponent::NotifyJumped()
 {
 	if (IsValid(Sounds))
