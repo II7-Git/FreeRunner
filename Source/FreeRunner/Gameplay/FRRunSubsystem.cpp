@@ -5,6 +5,7 @@
 #include "Gameplay/FRTimeBonusPickup.h"
 #include "Gameplay/FRGameMode.h"
 #include "Gameplay/FRRecordSubsystem.h"
+#include "World/FRGoalBeacon.h"
 #include "Character/FRRunnerCharacter.h"
 #include "Core/FRLogChannels.h"
 #include "Engine/GameInstance.h"
@@ -260,6 +261,30 @@ AFRRunnerCharacter* UFRRunSubsystem::GetLocalRunner() const
 	return Controller ? Cast<AFRRunnerCharacter>(Controller->GetPawn()) : nullptr;
 }
 
+void UFRRunSubsystem::RegisterGoalBeacon(AFRGoalBeacon* Beacon)
+{
+	if (IsValid(Beacon))
+	{
+		GoalBeacons.AddUnique(Beacon);
+	}
+}
+
+void UFRRunSubsystem::UnregisterGoalBeacon(AFRGoalBeacon* Beacon)
+{
+	GoalBeacons.RemoveAll(
+		[Beacon](const TWeakObjectPtr<AFRGoalBeacon>& Entry) { return !Entry.IsValid() || Entry.Get() == Beacon; });
+}
+
+void UFRRunSubsystem::NotifyReachedGoal(AFRRunnerCharacter* Runner)
+{
+	if (!IsValid(Runner) || bRespawnPending || RunState != EFRRunState::Running)
+	{
+		return;
+	}
+	UE_LOG(LogFRGameplay, Log, TEXT("목표 빛 기둥 도달"));
+	FinishRun();
+}
+
 void UFRRunSubsystem::NotifyLeftStartZone(AFRRunnerCharacter* Runner)
 {
 	// 리스폰으로 출발 옥상에 돌아왔다가 다시 나가는 경우에도 진행 중이면 아무것도 하지 않는다.
@@ -286,11 +311,17 @@ void UFRRunSubsystem::NotifyPawnGrounded(AFRRunnerCharacter* Runner)
 
 	if (Zone->RooftopRole == EFRRooftopRole::Goal)
 	{
-		if (RunState == EFRRunState::Running)
+		// 빛 기둥이 있으면 기둥에 닿아야 도착한다 (헬기장에 올라서기만 하고 기둥에 못 닿았는데 끝나는 것이 어색했다).
+		// 헬기장은 일반 옥상처럼 리스폰 지점이 된다. 기둥이 없는 시험 맵은 예전처럼 내려서면 도착한다.
+		GoalBeacons.RemoveAll([](const TWeakObjectPtr<AFRGoalBeacon>& Entry) { return !Entry.IsValid(); });
+		if (GoalBeacons.IsEmpty())
 		{
-			FinishRun();
+			if (RunState == EFRRunState::Running)
+			{
+				FinishRun();
+			}
+			return;
 		}
-		return;
 	}
 
 	if (CheckpointZone.Get() != Zone)
