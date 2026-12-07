@@ -3,6 +3,7 @@
 #include "Character/FRRunnerCharacter.h"
 #include "Movement/FRCharacterMovementComponent.h"
 #include "Character/FRMovementFeedbackComponent.h"
+#include "Core/FRLogChannels.h"
 #include "Gameplay/FRRunSubsystem.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -16,6 +17,7 @@
 #include "TimerManager.h"
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace FRRunnerCharacter
 {
@@ -29,6 +31,8 @@ namespace FRRunnerCharacter
 	constexpr float ParapetJumpProbeLift = 50.f;
 	/** 구간이 열리는 시각보다 조금 늦게 확인해 진행률 반올림으로 놓치지 않게 한다 (초). */
 	constexpr float ParapetJumpBufferSlack = 0.02f;
+	/** 샘플 달리기 입력. SprintStandAction의 기본값. */
+	const TCHAR* DefaultSprintActionPath = TEXT("/Game/Input/IA_Sprint.IA_Sprint");
 }
 
 AFRRunnerCharacter::AFRRunnerCharacter(const FObjectInitializer& ObjectInitializer)
@@ -44,6 +48,10 @@ AFRRunnerCharacter::AFRRunnerCharacter(const FObjectInitializer& ObjectInitializ
 	FallPostProcess->BlendWeight = 0.f;
 
 	MovementFeedback = CreateDefaultSubobject<UFRMovementFeedbackComponent>(TEXT("MovementFeedback"));
+
+	static ConstructorHelpers::FObjectFinder<UInputAction> SprintActionFinder(
+		FRRunnerCharacter::DefaultSprintActionPath);
+	SprintStandAction = SprintActionFinder.Succeeded() ? SprintActionFinder.Object : nullptr;
 }
 
 UFRCharacterMovementComponent* AFRRunnerCharacter::GetFRMovementComponent() const
@@ -104,6 +112,25 @@ void AFRRunnerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 		EnhancedInput->BindAction(
 			ParapetJumpAction, ETriggerEvent::Started, this, &AFRRunnerCharacter::HandleParapetJumpInput);
 	}
+	// 샘플 BP의 IA_Sprint 이벤트(질주 속도 선택)는 그대로 불리고, 이쪽은 누른 순간 웅크림만 푼다.
+	if (EnhancedInput && SprintStandAction)
+	{
+		EnhancedInput->BindAction(
+			SprintStandAction, ETriggerEvent::Started, this, &AFRRunnerCharacter::HandleSprintStandInput);
+	}
+}
+
+void AFRRunnerCharacter::HandleSprintStandInput()
+{
+	const UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
+	// 슬라이딩은 달리기 키를 누른 채 시작하는 동작이고 느려지면 스스로 일어서므로 건드리지 않는다.
+	// 머리 위가 막혀 있으면 엔진이 공간이 생길 때까지 일어서기를 다시 시도한다.
+	if (!bIsCrouched || !Movement->IsMovingOnGround() || Movement->IsSliding())
+	{
+		return;
+	}
+	UE_LOG(LogFRMovement, Verbose, TEXT("달리기 입력: 웅크림을 풀고 일어선다"));
+	UnCrouch();
 }
 
 const UAnimMontage* AFRRunnerCharacter::GetSampleTraversalMontage(float& OutProgress) const

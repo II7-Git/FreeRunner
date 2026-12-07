@@ -186,6 +186,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|ParapetJump", meta = (ClampMin = "0"))
 	float ParapetJumpEdgeProbeDepth = 300.f;
 
+	/**
+	 * 앉은 채로 누르면 일어서게 하는 달리기 입력 (2026-12-07). 샘플 달리기 입력(IA_Sprint)과 같은 것을 넣는다.
+	 * 샘플 BP의 달리기 키는 질주 속도만 고르고 웅크림은 그대로 두어, 앉은 채 질주 키를 눌러도 계속 앉아 있었다.
+	 * 비어 있으면 이 기능을 쓰지 않는다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Input")
+	TObjectPtr<UInputAction> SprintStandAction;
+
 	/** 속도감 연출(시야각·기울임·착지 흔들림·속도선·바람 소리)의 설정과 상태. 조정값은 BP_FRRunner에서 바꾼다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FreeRunner|Feedback")
 	TObjectPtr<UFRMovementFeedbackComponent> MovementFeedback;
@@ -231,6 +239,9 @@ private:
 	/** 샘플 올라서기가 시작됐는지 확인하는 타이머. */
 	FTimerHandle LedgeMountCheckTimer;
 	void CheckSampleLedgeMount();
+
+	/** 달리기 키를 누른 순간: 땅 위에서 (슬라이딩이 아니라) 앉아 있으면 일어선다. */
+	void HandleSprintStandInput();
 
 	// ---- 난간 박차기 점프 ----
 	void HandleParapetJumpInput();
