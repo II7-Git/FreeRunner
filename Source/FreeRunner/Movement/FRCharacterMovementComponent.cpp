@@ -385,7 +385,7 @@ bool UFRCharacterMovementComponent::HasWallRunCoverage(const FHitResult& WallHit
 	const FVector Center = UpdatedComponent->GetComponentLocation();
 	const FVector WallNormal = FVector(WallHit.ImpactNormal.X, WallHit.ImpactNormal.Y, 0.f).GetSafeNormal();
 
-	// 머리와 발 높이 모두 벽이어야 옆으로 달린다 (낮은 난간·짧은 기둥은 오르기로 넘긴다).
+	// 머리와 발 높이 모두 벽이어야 옆으로 달린다 (낮은 난간·짧은 기둥·벽 윗부분에서는 벽 동작을 하지 않는다).
 	const float CoverLength = Radius + FMath::Max(GetGapToWall(WallHit), 0.f) + FRWallRun::CoverageTolerance;
 	const float CoverZ[] = {
 		Center.Z + HalfHeight - FRWallRun::CoverageInset, Center.Z - HalfHeight + FRWallRun::CoverageInset};
@@ -490,7 +490,13 @@ bool UFRCharacterMovementComponent::TryStartWallAction(bool bFromJumpInput)
 		{
 			return false;
 		}
-		bStartWallRun = HasWallRunCoverage(WallHit);
+		// 머리나 발 높이가 벽이 아니면(벽 윗부분·낮은 난간에 옆으로 닿음) 아무것도 하지 않는다.
+		// 예전에는 오르기로 넘겼는데, 옆으로 달리던 중 갑자기 벽을 타고 올라 가장자리를 잡는 것이 어색했다 (2026-12-07).
+		if (!HasWallRunCoverage(WallHit))
+		{
+			return false;
+		}
+		bStartWallRun = true;
 	}
 	if (bStartWallRun)
 	{
