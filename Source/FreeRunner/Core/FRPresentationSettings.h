@@ -39,9 +39,12 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Intro", meta = (ClampMin = "0.1"))
 	float IntroFlightTime = 3.f;
 
-	/** 날아오는 경로의 가장 높은 곳: 두 끝 중 높은 쪽보다 이만큼 위 (배경 빌딩을 넘도록). */
+	/**
+	 * 날아오는 경로는 타이틀 카메라에서 시작 숏으로 비스듬히 내려가는 직선이다. 직선이 건물에 막힐 때만
+	 * 가운데를 이 높이까지 띄워 곡선으로 넘는다 (cm). 처음엔 늘 위로 솟았다 내려와 어색했다 (2026-12-07 사용자 피드백).
+	 */
 	UPROPERTY(EditDefaultsOnly, Category = "Intro", meta = (ClampMin = "0"))
-	float IntroFlightApexHeight = 4000.f;
+	float IntroFlightMaxLift = 4000.f;
 
 	/** 시작 숏 카메라 위치: 출발 지점(발) 기준 (앞 +X, 오른쪽 +Y, 위 +Z). 캐릭터가 카메라 옆을 지나 앞으로 걸어 나간다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Intro")
@@ -53,6 +56,14 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Intro", meta = (ClampMin = "10", ClampMax = "170"))
 	float IntroCameraFOV = 75.f;
+
+	/**
+	 * 카메라가 시작 숏에 멈추기 이만큼 전에 걸어오는 캐릭터가 시작 숏 화면에 들어오게 걷기 시작 시각을 맞춘다 (초).
+	 * 카메라가 멈춘 뒤 캐릭터를 기다리는 빈 시간이 없게 한다 (2026-12-07 사용자 피드백).
+	 * 들어오기까지 비행 시간보다 오래 걸리면 걷기 시작점을 출발 지점 쪽으로 당긴다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Intro", meta = (ClampMin = "0"))
+	float IntroWalkLeadTime = 0.3f;
 
 	/** 캐릭터가 걸어 들어오기 시작하는 곳: 출발 지점 뒤 이 거리. 막혀 있으면 줄인다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Intro", meta = (ClampMin = "0"))
