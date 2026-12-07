@@ -173,10 +173,22 @@ public:
 	float GetWallRunSpeed() const { return WallRunSpeed; }
 
 	/**
-	 * 벽 달리기 중이면 벽 반대쪽으로 차고 점프한다. 점프 입력에서 호출한다.
+	 * 벽 달리기 중이면(또는 끝난 직후 WallJumpGraceTime 안이면) 벽 반대쪽으로 차고 점프한다. 점프 입력에서 호출한다.
 	 * @return 점프했으면 true
 	 */
 	bool TryWallJump();
+
+	/** 지금 점프를 누르면 벽 차고 점프가 나가는지 (벽 달리기 중이거나 끝난 직후). */
+	bool CanWallJump() const;
+
+	/**
+	 * 점프 입력이 샘플 Traversal(허들·맨틀·오르기 판정)을 건너뛰고 바로 Jump로 가야 하는지 (2026-12-07).
+	 * 벽 달리기 중·끝난 직후에는 벽 차고 점프만 나가야 하는데, 샘플 판정이 먼저 돌면 진행 방향 앞의 장애물을 잡아 올라섰다.
+	 * 벽 차고 점프 직후 WallJumpTraversalBlockTime 동안도 누르고 있는 점프 키가 샘플 판정을 부르지 않게 막는다.
+	 * BP_FRRunner의 IA_Jump 이벤트가 샘플 판정 전에 확인한다.
+	 */
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Movement")
+	bool ShouldJumpBypassSampleTraversal() const;
 
 	/** 진행 중인 벽 달리기를 끊는다 (리스폰 등). */
 	void CancelWallRun();
@@ -228,6 +240,14 @@ public:
 	/** 벽 차고 점프 직후 수평 속도 상한 (cm/s). 질주 속도와 같게 두어 연속 벽 점프로 기본 점프보다 멀리 가지 않게 한다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
 	float WallJumpMaxHorizontalSpeed = 840.f;
+
+	/** 벽 달리기가 (점프·착지 외의 이유로) 끝난 뒤에도 이 시간 (초) 안에 누른 점프는 벽 차고 점프로 처리한다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0", ClampMax = "0.5"))
+	float WallJumpGraceTime = 0.15f;
+
+	/** 벽 차고 점프 직후 이 시간 (초) 동안은 점프 키가 샘플 Traversal을 부르지 않는다 (누르고 있는 키 포함). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0", ClampMax = "1"))
+	float WallJumpTraversalBlockTime = 0.3f;
 
 	/** 점프 이외의 이유로 끝날 때 벽에서 밀려나는 속도 (cm/s). 바로 다시 붙지 않게 한다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRun", meta = (ClampMin = "0"))
@@ -480,6 +500,10 @@ private:
 	float WallRunSpeed = 0.f;
 	float WallRunElapsed = 0.f;
 	EFRWallRunEndReason PendingWallRunEndReason = EFRWallRunEndReason::Cancelled;
+	/** 벽 달리기가 점프·착지·취소 외의 이유로 끝난 월드 시각. 늦은 벽 차고 점프에 쓴다. 공중이 아니게 되면 -1. */
+	float WallRunEndTime = -1.f;
+	/** 마지막 벽 차고 점프의 월드 시각. */
+	float LastWallJumpTime = -1.f;
 	/** 직전에 오르기·벽 달리기를 한 벽. 같은 벽에 곧바로 다시 붙지 않게 하고, 다른 벽을 거치면 다시 붙을 수 있다. 착지하면 비운다. */
 	TWeakObjectPtr<AActor> LastWallActor;
 	/** 직전 벽의 바깥 법선(수평)과 면 위의 한 점. 같은 면에 쌓인 다른 액터도 같은 벽으로 보는 데 쓴다. */
