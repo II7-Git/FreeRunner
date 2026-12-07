@@ -23,7 +23,12 @@ namespace FRPresentationDefaults
 	 * 걸어 들어올 방향 후보: 출발 방향 기준으로 걸어오는 쪽의 각도 (도, 0 = 바로 뒤에서 앞으로).
 	 * 바로 뒤가 굴뚝·지붕 끝으로 막힌 출발 지점이 있어 비스듬한 뒤·옆에서도 들어온다. 같은 거리면 앞의 것을 고른다.
 	 */
-	constexpr float WalkInAngles[] = {0.f, 35.f, -35.f, 70.f, -70.f, 100.f, -100.f};
+	constexpr float WalkInAngles[] = {0.f, 35.f, -35.f, 70.f, -70.f, 100.f, -100.f, 135.f, -135.f};
+	/**
+	 * 걸어 들어올 시작점은 화면 밖이어야 한다: 화면에 들기까지 이 거리(cm) 이상 걸어야 한다.
+	 * 화면에 보이며 걷는 거리가 가장 긴 후보를 고른다 — 바로 뒤에서 오면 길 대부분이 카메라 뒤라 약 1초만 보였다 (2026-12-07).
+	 */
+	constexpr float WalkInMinHiddenDistance = 40.f;
 	/** 걸어 들어올 시작점의 바닥이 출발 지점 바닥과 이 높이 (cm) 안이어야 한다 (계단·턱 너머 제외). */
 	constexpr float WalkInMaxFloorStep = 30.f;
 	/** 바닥 찾기 트레이스: 위에서 시작하는 높이와 아래로 보는 깊이 (cm). */
@@ -262,7 +267,7 @@ bool UFRPresentationSubsystem::PlayIntro(APlayerController* PC)
 	const FMinimalViewInfo ShotView = FindIntroShot(Character, IntroMarkFeet, Facing, ShotForward);
 
 	// 캐릭터는 카메라 뒤 걸어 들어올 자리에 숨겨 둔다 (비행 중에 보이지 않게).
-	FVector WalkStart = FindWalkInStart(Character, IntroMarkFeet, ShotForward);
+	FVector WalkStart = FindWalkInStart(Character, IntroMarkFeet, ShotForward, ShotView);
 	// 카메라가 멈추기 IntroWalkLeadTime 전에 캐릭터가 화면에 들어오도록 걷기 시작 시각을 맞춘다.
 	// 비행 시간 안에 못 들어오면 시작점을 출발 지점 쪽으로 당겨 비행과 함께 걷는다.
 	const float WalkSpeed = FMath::Max(S->WalkSpeed, 1.f);
@@ -360,8 +365,8 @@ FMinimalViewInfo UFRPresentationSubsystem::FindIntroShot(
 	return MakeView(Facing, CameraLocation);
 }
 
-FVector UFRPresentationSubsystem::FindWalkInStart(
-	const AFRRunnerCharacter* Character, const FVector& MarkFeet, const FVector& Forward) const
+FVector UFRPresentationSubsystem::FindWalkInStart(const AFRRunnerCharacter* Character, const FVector& MarkFeet,
+	const FVector& Forward, const FMinimalViewInfo& ShotView) const
 {
 	const UFRPresentationSettings* S = Settings;
 	const UCapsuleComponent* Capsule = Character->GetCapsuleComponent();
@@ -373,6 +378,10 @@ FVector UFRPresentationSubsystem::FindWalkInStart(
 	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Radius, HalfHeight);
 	UWorld* World = GetWorld();
 
+	// 화면 밖에서 시작하는 후보 중 화면에 보이며 걷는 거리가 가장 긴 것. 그런 후보가 없으면 보이는 거리가 가장 긴 것.
+	FVector Best = MarkFeet;
+	float BestVisible = -1.f;
+	bool bBestHidden = false;
 	for (const float Fraction : FRPresentationDefaults::WalkInFractions)
 	{
 		const float Distance = S->IntroWalkInDistance * Fraction;
@@ -399,11 +408,25 @@ FVector UFRPresentationSubsystem::FindWalkInStart(
 			{
 				continue;
 			}
-			return CandidateFeet;
+			const float Hidden = FindDistanceIntoShot(ShotView, CandidateFeet, MarkFeet);
+			const float Visible = FVector::Dist2D(CandidateFeet, MarkFeet) - Hidden;
+			const bool bHidden = Hidden >= FRPresentationDefaults::WalkInMinHiddenDistance;
+			if ((bHidden && !bBestHidden) || (bHidden == bBestHidden && Visible > BestVisible))
+			{
+				Best = CandidateFeet;
+				BestVisible = Visible;
+				bBestHidden = bHidden;
+			}
 		}
 	}
-	UE_LOG(LogFRGameplay, Log, TEXT("시작 연출: 출발 지점 뒤가 막혀 제자리에서 시작합니다."));
-	return MarkFeet;
+	if (BestVisible < 0.f)
+	{
+		UE_LOG(LogFRGameplay, Log, TEXT("시작 연출: 출발 지점 둘레가 막혀 제자리에서 시작합니다."));
+		return MarkFeet;
+	}
+	UE_LOG(LogFRGameplay, Verbose, TEXT("시작 연출: 걸어 들어오기 %.0fcm 중 화면 안 %.0fcm (시작점 화면 밖: %d)"),
+		FVector::Dist2D(Best, MarkFeet), BestVisible, bBestHidden ? 1 : 0);
+	return Best;
 }
 
 float UFRPresentationSubsystem::FindDistanceIntoShot(
@@ -417,11 +440,15 @@ float UFRPresentationSubsystem::FindDistanceIntoShot(
 	const FVector Chest(0.f, 0.f, FRPresentationDefaults::WalkVisibilityHeight);
 	const float Length = FVector::Dist2D(WalkStart, MarkFeet);
 	const FVector Direction = (MarkFeet - WalkStart).GetSafeNormal2D();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FRWalkVisibility), false, Runner.Get());
 	for (float Distance = 0.f; Distance < Length; Distance += FRPresentationDefaults::WalkVisibilityStep)
 	{
-		const FVector ToPoint = WalkStart + Direction * Distance + Chest - ShotView.Location;
+		const FVector Point = WalkStart + Direction * Distance + Chest;
+		const FVector ToPoint = Point - ShotView.Location;
 		const float Depth = FVector::DotProduct(ToPoint, Forward);
-		if (Depth > 0.f && FMath::Abs(FVector::DotProduct(ToPoint, Right)) <= Depth * MaxTan)
+		// 화면 안이고 구조물에 가리지 않아야 보인다.
+		if (Depth > 0.f && FMath::Abs(FVector::DotProduct(ToPoint, Right)) <= Depth * MaxTan &&
+			!GetWorld()->LineTraceTestByChannel(ShotView.Location, Point, ECC_Visibility, Params))
 		{
 			return Distance;
 		}

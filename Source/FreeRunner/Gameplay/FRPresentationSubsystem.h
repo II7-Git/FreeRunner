@@ -86,8 +86,12 @@ private:
 	/** 걷기 시작점에서 출발 지점으로 가는 길에서 캐릭터가 처음 시작 숏 화면 안에 드는 지점까지의 거리 (cm). */
 	float FindDistanceIntoShot(
 		const FMinimalViewInfo& ShotView, const FVector& WalkStart, const FVector& MarkFeet) const;
-	/** 출발 지점 뒤로 걸어 들어올 시작점을 찾는다: 바닥이 이어지고 캡슐이 막히지 않는 가장 먼 거리. */
-	FVector FindWalkInStart(const AFRRunnerCharacter* Runner, const FVector& MarkFeet, const FVector& Forward) const;
+	/**
+	 * 걸어 들어올 시작점을 찾는다: 바닥이 이어지고 캡슐이 막히지 않는 후보 가운데, 화면 밖에서 시작해
+	 * 시작 숏 화면 안에서 걷는 거리가 가장 긴 곳.
+	 */
+	FVector FindWalkInStart(const AFRRunnerCharacter* Runner, const FVector& MarkFeet, const FVector& Forward,
+		const FMinimalViewInfo& ShotView) const;
 
 	// 엔딩
 	void HandleOutroFrontFinished();
