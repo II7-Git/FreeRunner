@@ -29,6 +29,7 @@ PRESENTATION = {
     'intro_look_offset': (400.0, 0.0, 90.0),
     'intro_camera_fov': 75.0,
     'intro_walk_in_distance': 1000.0,
+    'intro_walk_in_side': 'LEFT',  # 캐릭터가 시작 숏 화면 왼쪽에서 걸어 들어오는 자리 우선 (ANY / LEFT / RIGHT, 2026-12-08)
     'intro_stretch_delay': 0.6,
     'intro_handoff_blend_time': 1.0,
     # 엔딩
@@ -38,6 +39,7 @@ PRESENTATION = {
     'outro_front_height': 40.0,
     'outro_front_fov': 60.0,
     'outro_look_height': 50.0,
+    'outro_face_course_turn_rate': 240.0,  # 기둥 가운데에서 출발 지점 쪽으로 돌아서는 속도 (도/초, 2026-12-08)
     'outro_front_hold': 0.8,
     'outro_pull_back_time': 8.0,
     'outro_min_pull_back_turn': 90.0,
@@ -65,6 +67,8 @@ def build_all():
     for prop, value in PRESENTATION.items():
         if isinstance(value, tuple):
             value = unreal.Vector(*value)
+        elif prop == 'intro_walk_in_side':
+            value = getattr(unreal.FRScreenSide, value)
         ds.set_editor_property(prop, value)
     montage = eal.load_asset(STRETCH_MONTAGE) if STRETCH_MONTAGE else None
     ds.set_editor_property('intro_stretch_montage', montage)
