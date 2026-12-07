@@ -363,6 +363,10 @@ void AFRRunnerCharacter::Tick(float DeltaSeconds)
 	{
 		TickScriptedWalk(DeltaSeconds);
 	}
+	if (bScriptedTurn)
+	{
+		TickScriptedTurn(DeltaSeconds);
+	}
 	if (!bInFallRagdoll)
 	{
 		return;
@@ -637,8 +641,32 @@ void AFRRunnerCharacter::BeginScriptedWalk(const FVector& Target, float AcceptRa
 	ScriptedWalkTimeLeft = MaxTime;
 }
 
+void AFRRunnerCharacter::BeginScriptedTurn(float Yaw, float RateDegrees)
+{
+	bScriptedTurn = true;
+	ScriptedTurnYaw = FRotator::NormalizeAxis(Yaw);
+	ScriptedTurnRate = FMath::Max(RateDegrees, 1.f);
+}
+
+void AFRRunnerCharacter::TickScriptedTurn(float DeltaSeconds)
+{
+	const float CurrentYaw = GetActorRotation().Yaw;
+	const float Delta = FMath::FindDeltaAngleDegrees(CurrentYaw, ScriptedTurnYaw);
+	const float Step = ScriptedTurnRate * DeltaSeconds;
+	const bool bDone = FMath::Abs(Delta) <= Step;
+	const FRotator NewRotation(0.f, bDone ? ScriptedTurnYaw : CurrentYaw + FMath::Sign(Delta) * Step, 0.f);
+	SetActorRotation(NewRotation);
+	// 샘플 BP가 컨트롤 회전 쪽을 바라보는 모드일 때 되돌리지 않게 같이 맞춘다.
+	if (AController* OwnerController = GetController())
+	{
+		OwnerController->SetControlRotation(NewRotation);
+	}
+	bScriptedTurn = !bDone;
+}
+
 void AFRRunnerCharacter::StopScriptedWalk()
 {
+	bScriptedTurn = false;
 	if (!bScriptedWalk)
 	{
 		return;
