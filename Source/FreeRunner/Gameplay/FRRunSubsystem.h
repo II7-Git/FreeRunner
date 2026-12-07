@@ -91,8 +91,8 @@ public:
 	/** 목표 빛 기둥 (2026-12-07). 하나라도 등록돼 있으면 Goal 옥상에 내려서는 것만으로는 도착하지 않는다. */
 	void RegisterGoalBeacon(AFRGoalBeacon* Beacon);
 	void UnregisterGoalBeacon(AFRGoalBeacon* Beacon);
-	/** 목표 빛 기둥에 닿았다. 주행 중이면 도착 처리. */
-	void NotifyReachedGoal(AFRRunnerCharacter* Runner);
+	/** 목표 빛 기둥에 닿았다. 주행 중이면 엔딩 연출을 시작하고 도착 처리한다. */
+	void NotifyReachedGoal(AFRRunnerCharacter* Runner, AFRGoalBeacon* Beacon);
 
 	/**
 	 * 캐릭터가 땅에 섰다 (착지·맨틀 종료 포함). 서 있는 옥상을 리스폰 지점으로 갱신한다.
@@ -152,6 +152,8 @@ private:
 	/** 캐릭터 캡슐 크기로 그 옥상의 끼지 않는 리스폰 위치를 찾는다. */
 	static FTransform GetSafeRespawnTransform(const AFRRooftopZone* Zone, const AFRRunnerCharacter* Runner);
 	AFRRunnerCharacter* GetLocalRunner() const;
+	/** 시작·엔딩 연출이 진행 중이면 끊는다 (재시작·낙하·순간이동). */
+	void CancelPresentation();
 	float GetFallPenaltySeconds() const;
 	float GetRespawnDelaySeconds() const;
 	float GetNow() const;

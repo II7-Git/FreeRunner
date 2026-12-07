@@ -77,6 +77,25 @@ enum class EFRRunState : uint8
 	Finished UMETA(DisplayName = "Finished"),
 };
 
+/** 게임 시작·엔딩 연출 단계 (UFRPresentationSubsystem). None이면 연출 중이 아니다. */
+UENUM(BlueprintType)
+enum class EFRPresentationPhase : uint8
+{
+	None UMETA(DisplayName = "None"),
+	/** 타이틀 원경에서 출발 옥상의 시작 숏으로 날아온다. 캐릭터는 숨겨져 있다. */
+	IntroFlight UMETA(DisplayName = "Intro Flight"),
+	/** 캐릭터가 카메라 뒤에서 걸어 들어오며 팔을 푼다. */
+	IntroWalkIn UMETA(DisplayName = "Intro Walk In"),
+	/** 게임 카메라로 넘어간다. 끝나면 입력이 켜진다. */
+	IntroHandoff UMETA(DisplayName = "Intro Handoff"),
+	/** 기둥에 닿았다: 가운데로 걸어가며 카메라가 정면으로 돈다. */
+	OutroFront UMETA(DisplayName = "Outro Front"),
+	/** 같은 방향으로 돌며 멀어져 지나온 코스를 보여 준다. */
+	OutroPullBack UMETA(DisplayName = "Outro Pull Back"),
+	/** 원경에서 천천히 돌며 기록 창을 띄운다. */
+	OutroHold UMETA(DisplayName = "Outro Hold"),
+};
+
 /** 코스 건물 컨셉 (기획서 3-2). 옥상 오브젝트 구성의 기준. */
 UENUM(BlueprintType)
 enum class EFRBuildingConcept : uint8

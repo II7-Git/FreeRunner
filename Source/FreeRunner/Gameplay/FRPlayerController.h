@@ -21,6 +21,8 @@ class FREERUNNER_API AFRPlayerController : public APlayerController
 	GENERATED_BODY()
 
 public:
+	AFRPlayerController();
+
 	/** 일시정지 키(Esc·P·패드 Start)를 눌렀다. 화면 처리는 구독한 HUD가 맡는다 (게임플레이 코드는 UI를 모른다). */
 	FSimpleMulticastDelegate OnPauseRequested;
 
@@ -49,7 +51,16 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Input")
 	TSoftObjectPtr<UInputAction> PauseAction;
 
+	/**
+	 * 시작·엔딩 연출 건너뛰기 입력 (기본: 샘플 점프 IA_Jump). 연출 중에는 캐릭터 입력이 꺼져 있어 컨트롤러가 받는다.
+	 * 일시정지 키도 연출 중에는 건너뛰기로 쓴다 (AFRHUD).
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Input")
+	TSoftObjectPtr<UInputAction> SkipPresentationAction;
+
 private:
+	void HandleSkipPresentation(const FInputActionValue& Value);
+
 	void HandleRestart(const FInputActionValue& Value);
 	void HandlePause(const FInputActionValue& Value);
 

@@ -3,6 +3,7 @@
 #include "Gameplay/FRPlayerController.h"
 #include "Gameplay/FRDebugTeleportSubsystem.h"
 #include "Gameplay/FRRunSubsystem.h"
+#include "Gameplay/FRPresentationSubsystem.h"
 #include "Character/FRCameraModifier.h"
 #include "Core/FRLogChannels.h"
 #include "Camera/PlayerCameraManager.h"
@@ -23,6 +24,17 @@ namespace FRDebugTeleportKeys
 		return Keys[Index];
 	}
 	constexpr int32 NumKeys = 10;
+}
+
+namespace FRPlayerControllerDefaults
+{
+	/** 샘플 점프 입력. 연출 건너뛰기 기본값. */
+	const TCHAR* SkipActionPath = TEXT("/Game/Input/IA_Jump.IA_Jump");
+}
+
+AFRPlayerController::AFRPlayerController()
+{
+	SkipPresentationAction = TSoftObjectPtr<UInputAction>(FSoftObjectPath(FRPlayerControllerDefaults::SkipActionPath));
 }
 
 void AFRPlayerController::BeginPlay()
@@ -84,6 +96,10 @@ void AFRPlayerController::SetupInputComponent()
 		UE_LOG(LogFRGameplay, Warning,
 			TEXT("PauseAction이 지정되지 않아 일시정지 키가 동작하지 않습니다. (PC_FR 기본값 확인)"));
 	}
+	if (UInputAction* Skip = SkipPresentationAction.LoadSynchronous())
+	{
+		EnhancedInput->BindAction(Skip, ETriggerEvent::Started, this, &AFRPlayerController::HandleSkipPresentation);
+	}
 
 	// Enhanced Input의 디버그 키 바인딩은 Shipping 빌드에서 자동으로 빠진다.
 	for (int32 Index = 0; Index < FRDebugTeleportKeys::NumKeys; ++Index)
@@ -102,6 +118,15 @@ void AFRPlayerController::HandleRestart(const FInputActionValue& Value)
 	if (UFRRunSubsystem* Run = GetWorld()->GetSubsystem<UFRRunSubsystem>())
 	{
 		Run->RestartRun();
+	}
+}
+
+void AFRPlayerController::HandleSkipPresentation(const FInputActionValue& Value)
+{
+	UFRPresentationSubsystem* Presentation = GetWorld()->GetSubsystem<UFRPresentationSubsystem>();
+	if (IsValid(Presentation) && Presentation->IsPlaying() && !IsPaused())
+	{
+		Presentation->Skip();
 	}
 }
 

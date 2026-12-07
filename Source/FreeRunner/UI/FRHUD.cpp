@@ -9,6 +9,7 @@
 #include "Gameplay/FRPlayerController.h"
 #include "Gameplay/FRRecordSubsystem.h"
 #include "Gameplay/FRRunSubsystem.h"
+#include "Gameplay/FRPresentationSubsystem.h"
 #include "Core/FRLogChannels.h"
 #include "Core/FRSoundSet.h"
 #include "Components/Button.h"
@@ -70,6 +71,11 @@ void AFRHUD::BeginPlay()
 		Run->OnFallPresentationChanged.AddDynamic(this, &AFRHUD::HandleFallPresentationChanged);
 		LastRunState = Run->GetRunState();
 	}
+	if (UFRPresentationSubsystem* Presentation = GetWorld()->GetSubsystem<UFRPresentationSubsystem>())
+	{
+		PresentationSubsystem = Presentation;
+		Presentation->OnPhaseChanged.AddUObject(this, &AFRHUD::HandlePresentationPhaseChanged);
+	}
 	// 효과음 목록은 작은 데이터 에셋이라 시작할 때 한 번 동기 로드한다.
 	Sounds = SoundSet.IsNull() ? nullptr : SoundSet.LoadSynchronous();
 
@@ -129,6 +135,10 @@ void AFRHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Run->OnBonusCollected.RemoveAll(this);
 		Run->OnFallPresentationChanged.RemoveAll(this);
 	}
+	if (UFRPresentationSubsystem* Presentation = PresentationSubsystem.Get())
+	{
+		Presentation->OnPhaseChanged.RemoveAll(this);
+	}
 	if (AFRPlayerController* FRPC = FRController.Get())
 	{
 		FRPC->OnPauseRequested.RemoveAll(this);
@@ -183,6 +193,20 @@ void AFRHUD::HandleRunFinished(const FFRRunResult& Result)
 		const bool bNewBest = !Result.bDebugRun && Result.Rank == 1 && Sounds->NewBest.IsSet();
 		FRSound::Play2D(this, bNewBest ? Sounds->NewBest : Sounds->Finish, true);
 	}
+	// 엔딩 연출 중이면 원경에 닿을 때까지 기록 창을 미룬다 (소리는 기둥에 닿은 순간 낸다).
+	const UFRPresentationSubsystem* Presentation = PresentationSubsystem.Get();
+	if (IsValid(Presentation) && Presentation->IsPlaying())
+	{
+		PendingFinishResult = Result;
+		bFinishPending = true;
+		return;
+	}
+	ShowFinishResult(Result);
+}
+
+void AFRHUD::ShowFinishResult(const FFRRunResult& Result)
+{
+	bFinishPending = false;
 	if (!IsValid(Finish))
 	{
 		return;
@@ -220,6 +244,33 @@ void AFRHUD::HandleFallPresentationChanged(bool bActive)
 	}
 }
 
+void AFRHUD::HandlePresentationPhaseChanged(EFRPresentationPhase Phase)
+{
+	RefreshRunHUDVisibility();
+	const UFRRunSubsystem* Run = RunSubsystem.Get();
+	const bool bFinished = IsValid(Run) && Run->GetRunState() == EFRRunState::Finished;
+	// 원경에 닿았거나, 엔딩이 중간에 끊겼는데 판은 끝난 상태면 미뤄 둔 기록 창을 띄운다.
+	if (bFinishPending && bFinished &&
+		(Phase == EFRPresentationPhase::OutroHold || Phase == EFRPresentationPhase::None))
+	{
+		ShowFinishResult(PendingFinishResult);
+	}
+}
+
+void AFRHUD::RefreshRunHUDVisibility()
+{
+	if (!IsValid(RunHUD))
+	{
+		return;
+	}
+	const bool bFromTitle = Screen == EFRMenuScreen::Title ||
+		(Screen == EFRMenuScreen::Records && RecordsReturnScreen == EFRMenuScreen::Title);
+	const UFRPresentationSubsystem* Presentation = PresentationSubsystem.Get();
+	const bool bPresenting = IsValid(Presentation) && Presentation->IsPlaying();
+	RunHUD->SetVisibility(
+		(bFromTitle || bPresenting) ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+}
+
 void AFRHUD::HandlePossessedPawnChanged(APawn* OldPawn, APawn* NewPawn)
 {
 	APlayerController* PC = GetOwningPlayerController();
@@ -243,6 +294,7 @@ void AFRHUD::ShowFinishChoice()
 
 void AFRHUD::HideFinish()
 {
+	bFinishPending = false;
 	GetWorldTimerManager().ClearTimer(FinishChoiceTimer);
 	if (IsValid(Finish))
 	{
@@ -264,10 +316,26 @@ void AFRHUD::HandleRestartChosen()
 void AFRHUD::HandleStayChosen()
 {
 	HideFinish();
+	// 원경 연출을 끝내고 도착 옥상의 캐릭터 시점으로 돌아온다.
+	if (UFRPresentationSubsystem* Presentation = PresentationSubsystem.Get())
+	{
+		Presentation->Cancel();
+	}
 }
 
 void AFRHUD::HandlePauseRequested()
 {
+	// 시작·엔딩 연출 중에는 일시정지 키가 건너뛰기다 (원경 유지 중에는 기록 창이 떠 있어 무시된다).
+	if (Screen == EFRMenuScreen::None)
+	{
+		UFRPresentationSubsystem* Presentation = PresentationSubsystem.Get();
+		if (IsValid(Presentation) && Presentation->IsPlaying() &&
+			Presentation->GetPhase() != EFRPresentationPhase::OutroHold)
+		{
+			Presentation->Skip();
+			return;
+		}
+	}
 	switch (Screen)
 	{
 	case EFRMenuScreen::None:
@@ -373,13 +441,7 @@ void AFRHUD::SetScreen(EFRMenuScreen NewScreen)
 		(Screen == EFRMenuScreen::Records && RecordsReturnScreen == EFRMenuScreen::Pause);
 	UGameplayStatics::SetGamePaused(this, bPaused);
 
-	// 타이틀(과 거기서 연 기록 화면) 동안에는 주행 화면을 숨긴다.
-	const bool bFromTitle = Screen == EFRMenuScreen::Title ||
-		(Screen == EFRMenuScreen::Records && RecordsReturnScreen == EFRMenuScreen::Title);
-	if (IsValid(RunHUD))
-	{
-		RunHUD->SetVisibility(bFromTitle ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
-	}
+	RefreshRunHUDVisibility();
 
 	RefreshInputMode();
 }
