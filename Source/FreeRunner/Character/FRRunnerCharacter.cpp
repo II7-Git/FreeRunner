@@ -483,6 +483,17 @@ bool AFRRunnerCharacter::CanJumpWhileFalling() const
 	return GetWorld()->GetTimeSeconds() - WalkedOffGroundTime <= CoyoteTime;
 }
 
+void AFRRunnerCharacter::CheckJumpInput(float DeltaTime)
+{
+	const bool bWasJumpingBefore = bWasJumping;
+	Super::CheckJumpInput(DeltaTime);
+	// 엔진은 점프에 성공하면 bWasJumping을 참으로 둔다. 거짓 → 참으로 바뀐 프레임이 점프가 시작된 순간이다.
+	if (bPressedJump && !bWasJumpingBefore && bWasJumping && !bInFallRagdoll && IsValid(MovementFeedback))
+	{
+		MovementFeedback->NotifyJumped();
+	}
+}
+
 void AFRRunnerCharacter::CancelBufferedJump()
 {
 	BufferedJumpPressTime = -1.f;

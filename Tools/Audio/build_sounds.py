@@ -29,6 +29,7 @@ SOUNDS = {
     'wall_run_start': (W + 'Medium/Standard/MOVEActv_Medium_HA_WHOOSH_04_Cue', 0.6, 1.0, 0.05),
     'wall_climb_start': (W + 'Short/Standard/MOVEActv_Short_HA_WHOOSH_08_Cue', 0.5, 1.0, 0.05),
     'wall_climb_boost': (W + 'Short/Heavy/MOVEActv_ShortHeavy_HA_WHOOSH_01_Cue', 0.7, 1.0, 0.05),
+    'jump': (W + 'Extra_Fast/Standard/MOVEActv_ExtraFast_HA_WHOOSH_01_Cue', 0.7, 1.0, 0.06),  # 일반 점프 = 벽 차고 점프와 같은 소리
     'wall_jump': (W + 'Extra_Fast/Standard/MOVEActv_ExtraFast_HA_WHOOSH_01_Cue', 0.7, 1.0, 0.06),
     'parapet_jump': (W + 'Medium/Heavy/MOVEActv_MediumHeavy_HA_WHOOSH_09_Cue', 0.8, 1.0, 0.0),
     # 주행 (HUD, UI 소리라 일시정지 중에도 들림)
