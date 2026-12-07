@@ -65,6 +65,12 @@ public:
 	/** 늦은 점프 허용: 걸어서 땅을 벗어난 직후 CoyoteTime 안이면 공중에서도 첫 점프를 땅에서처럼 뛴다. */
 	virtual bool CanJumpWhileFalling() const override;
 
+	/**
+	 * 엔진이 점프 입력을 처리한다. 실제로 뛰기 시작한 순간(뛰지 않던 상태 → 뜀)에만 점프 효과음을 낸다.
+	 * OnJumped는 BP_FRRunner가 샘플 폴리용으로 재정의해 C++ 구현이 불리지 않으므로 여기서 잡는다.
+	 */
+	virtual void CheckJumpInput(float DeltaTime) override;
+
 	/** 샘플 BP의 웅크리기 키(토글)에서 불린다. 달리는 중이면 웅크리면서 슬라이딩을 시작한다. */
 	virtual void Crouch(bool bClientSimulation = false) override;
 
