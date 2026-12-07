@@ -83,6 +83,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Run")
 	FFRSoundCue Fall;
 
+	/** 낙하 탈락: 랙돌이 거리에 처음 부딪힌 순간 (캐릭터, 한 번 떨어질 때 한 번). */
+	UPROPERTY(EditDefaultsOnly, Category = "Run")
+	FFRSoundCue FallImpact;
+
 	/** 도착. */
 	UPROPERTY(EditDefaultsOnly, Category = "Run")
 	FFRSoundCue Finish;
@@ -108,6 +112,58 @@ public:
 	/** 엘리베이터 소리의 거리 감쇠. 비어 있으면 소리 에셋 설정(대개 감쇠 없음)을 따른다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Elevator")
 	TObjectPtr<USoundAttenuation> ElevatorAttenuation;
+
+	// ---- 배경 음악 (UFRMusicSubsystem, 2026-12-08) ----
+
+	/** 타이틀 화면 (잔잔한 곡). 곡이 끝나면 다시 튼다. */
+	UPROPERTY(EditDefaultsOnly, Category = "Music")
+	FFRSoundCue TitleMusic;
+
+	/** 주행 (시작 연출부터 도착까지). */
+	UPROPERTY(EditDefaultsOnly, Category = "Music")
+	FFRSoundCue RunMusic;
+
+	/** 도착·엔딩. */
+	UPROPERTY(EditDefaultsOnly, Category = "Music")
+	FFRSoundCue FinishMusic;
+
+	/** 음악 전체 볼륨. 효과음에 집중할 수 있게 작게 깐다. 곡마다 볼륨(FFRSoundCue)과 곱한다. */
+	UPROPERTY(EditDefaultsOnly, Category = "Music", meta = (ClampMin = "0", ClampMax = "1"))
+	float MusicVolume = 0.25f;
+
+	/** 곡을 바꿀 때 교차 전환 시간 (실제 초). */
+	UPROPERTY(EditDefaultsOnly, Category = "Music", meta = (ClampMin = "0"))
+	float MusicCrossfadeTime = 2.f;
+
+	/** 분위기(일시정지·낙하)를 바꿀 때 볼륨·먹먹함이 옮겨 가는 시간 (실제 초). */
+	UPROPERTY(EditDefaultsOnly, Category = "Music", meta = (ClampMin = "0"))
+	float MusicMoodChangeTime = 0.3f;
+
+	/** 일시정지 중 볼륨 배율 (먹먹하게 함께 건다). */
+	UPROPERTY(EditDefaultsOnly, Category = "Music", meta = (ClampMin = "0", ClampMax = "1"))
+	float PausedMusicVolume = 0.5f;
+
+	/** 낙하 연출 중 볼륨 배율. 낙하음·충격음만 들리게 거의 끈다. */
+	UPROPERTY(EditDefaultsOnly, Category = "Music", meta = (ClampMin = "0", ClampMax = "1"))
+	float FallingMusicVolume = 0.15f;
+
+	/** 먹먹하게 할 때 저역 통과 차단 주파수 (Hz). */
+	UPROPERTY(EditDefaultsOnly, Category = "Music", meta = (ClampMin = "100"))
+	float MuffledLowPassFrequency = 800.f;
+
+	/** 효과음이 날 때 음악 볼륨 배율. */
+	UPROPERTY(EditDefaultsOnly, Category = "Music", meta = (ClampMin = "0", ClampMax = "1"))
+	float SfxDuckVolume = 0.6f;
+
+	/** 효과음 감쇠: 줄어드는 시간, 줄인 채 유지하는 시간, 돌아오는 시간 (실제 초). */
+	UPROPERTY(EditDefaultsOnly, Category = "Music", meta = (ClampMin = "0"))
+	float SfxDuckAttackTime = 0.05f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Music", meta = (ClampMin = "0"))
+	float SfxDuckHoldTime = 0.3f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Music", meta = (ClampMin = "0"))
+	float SfxDuckReleaseTime = 0.5f;
 };
 
 namespace FRSound

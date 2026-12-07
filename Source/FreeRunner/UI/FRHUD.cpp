@@ -11,6 +11,7 @@
 #include "Gameplay/FRRunSubsystem.h"
 #include "Gameplay/FRPresentationSubsystem.h"
 #include "Core/FRLogChannels.h"
+#include "Core/FRMusicSubsystem.h"
 #include "Core/FRSoundSet.h"
 #include "Components/Button.h"
 #include "Engine/GameInstance.h"
@@ -78,6 +79,11 @@ void AFRHUD::BeginPlay()
 	}
 	// 효과음 목록은 작은 데이터 에셋이라 시작할 때 한 번 동기 로드한다.
 	Sounds = SoundSet.IsNull() ? nullptr : SoundSet.LoadSynchronous();
+	if (UFRMusicSubsystem* Music = GetWorld()->GetSubsystem<UFRMusicSubsystem>())
+	{
+		MusicSubsystem = Music;
+		Music->SetSoundSet(Sounds);
+	}
 
 	if (RunHUDClass)
 	{
@@ -123,6 +129,7 @@ void AFRHUD::BeginPlay()
 		// 타이틀 없이 시작: GameMode가 캐릭터 스폰을 미뤄 두었으면 여기서 스폰한다.
 		Run->StartRunFromTitle();
 	}
+	RefreshMusic();
 }
 
 void AFRHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -179,6 +186,7 @@ void AFRHUD::HandleRunStateChanged(EFRRunState NewState)
 		FRSound::Play2D(this, Sounds->RunStart, true);
 	}
 	LastRunState = NewState;
+	RefreshMusic();
 	// 재시작(R 키 포함)이나 다른 상태로 바뀌면 도착 화면을 닫는다.
 	if (NewState != EFRRunState::Finished)
 	{
@@ -193,6 +201,7 @@ void AFRHUD::HandleRunFinished(const FFRRunResult& Result)
 		const bool bNewBest = !Result.bDebugRun && Result.Rank == 1 && Sounds->NewBest.IsSet();
 		FRSound::Play2D(this, bNewBest ? Sounds->NewBest : Sounds->Finish, true);
 	}
+	RefreshMusic();
 	// 엔딩 연출 중이면 원경에 닿을 때까지 기록 창을 미룬다 (소리는 기둥에 닿은 순간 낸다).
 	const UFRPresentationSubsystem* Presentation = PresentationSubsystem.Get();
 	if (IsValid(Presentation) && Presentation->IsPlaying())
@@ -242,6 +251,7 @@ void AFRHUD::HandleFallPresentationChanged(bool bActive)
 	{
 		FRSound::Play2D(this, Sounds->Fall, true);
 	}
+	RefreshMusic();
 }
 
 void AFRHUD::HandlePresentationPhaseChanged(EFRPresentationPhase Phase)
@@ -442,8 +452,29 @@ void AFRHUD::SetScreen(EFRMenuScreen NewScreen)
 	UGameplayStatics::SetGamePaused(this, bPaused);
 
 	RefreshRunHUDVisibility();
+	RefreshMusic();
 
 	RefreshInputMode();
+}
+
+void AFRHUD::RefreshMusic()
+{
+	UFRMusicSubsystem* Music = MusicSubsystem.Get();
+	if (!IsValid(Music))
+	{
+		return;
+	}
+	const UFRRunSubsystem* Run = RunSubsystem.Get();
+	const bool bFromTitle = Screen == EFRMenuScreen::Title ||
+		(Screen == EFRMenuScreen::Records && RecordsReturnScreen == EFRMenuScreen::Title);
+	const bool bFinished = IsValid(Run) && Run->GetRunState() == EFRRunState::Finished;
+	// 시작 연출(타이틀 START 직후)부터 주행 곡으로 넘어가, 비행 동안 교차 전환된다.
+	Music->PlayTrack(bFromTitle ? EFRMusicTrack::Title : (bFinished ? EFRMusicTrack::Finish : EFRMusicTrack::Run));
+
+	const bool bPaused = Screen == EFRMenuScreen::Pause ||
+		(Screen == EFRMenuScreen::Records && RecordsReturnScreen == EFRMenuScreen::Pause);
+	const bool bFalling = IsValid(Run) && Run->IsFallPresentationActive();
+	Music->SetMood(bPaused ? EFRMusicMood::Paused : (bFalling ? EFRMusicMood::Falling : EFRMusicMood::Normal));
 }
 
 TArray<FFRRunRecord> AFRHUD::GetCourseRecords() const

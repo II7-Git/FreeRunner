@@ -10,6 +10,7 @@
 
 class AFRPlayerController;
 class UFRFinishWidget;
+class UFRMusicSubsystem;
 class UFRPresentationSubsystem;
 class UFRPauseWidget;
 class UFRRecordsWidget;
@@ -128,6 +129,9 @@ private:
 	/** 이 코스 최고 기록 1건만 읽는다 (전체 배열 복사 방지). 기록이 없으면 false. */
 	bool GetBestCourseRecord(FFRRunRecord& OutRecord) const;
 
+	/** 화면·주행 상태에 맞춰 배경 음악 곡(타이틀·주행·도착)과 분위기(일시정지·낙하)를 고른다. */
+	void RefreshMusic();
+
 	/** 메뉴나 도착 선택 창이 열려 있으면 커서·UI 입력을 켜고 캐릭터 입력을 막는다. */
 	void RefreshInputMode();
 
@@ -150,6 +154,7 @@ private:
 
 	TWeakObjectPtr<UFRRunSubsystem> RunSubsystem;
 	TWeakObjectPtr<UFRPresentationSubsystem> PresentationSubsystem;
+	TWeakObjectPtr<UFRMusicSubsystem> MusicSubsystem;
 	/** 엔딩 연출이 끝나면 띄울 결과. */
 	FFRRunResult PendingFinishResult;
 	bool bFinishPending = false;

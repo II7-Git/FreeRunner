@@ -264,6 +264,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Fall")
 	FName FallFollowBone = TEXT("pelvis");
 
+	/** 랙돌 골반 아래 이 거리 (cm) 안에 바닥이 닿으면 부딪힌 것으로 보고 충격음을 한 번 낸다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Fall", meta = (ClampMin = "0"))
+	float FallImpactProbeDistance = 50.f;
+
 private:
 	void HandleWallRunStarted(EFRWallSide Side);
 	void HandleWallRunEnded(EFRWallRunEndReason Reason);
@@ -329,6 +333,8 @@ private:
 
 	/** 랙돌 상태와, 끝낼 때 되돌릴 원래 값들. */
 	bool bInFallRagdoll = false;
+	/** 이번 낙하에서 충격음을 냈다 (한 번 떨어질 때 한 번). */
+	bool bFallImpactPlayed = false;
 	float FallScreenWeight = 0.f;
 	FTransform SavedMeshRelativeTransform;
 	FName SavedMeshCollisionProfile;
