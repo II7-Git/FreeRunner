@@ -64,8 +64,12 @@ namespace FRPresentationDefaults
 	constexpr float IntroFrameClearDistance = 400.f;
 	/**
 	 * 시작 숏 후보 등급 점수: 출발 방향 > 들어오는 쪽(화면 왼쪽, 2026-12-08) > 화면 가장자리 트임 > 화면 밖 시작.
-	 * 걷기 결과 등급(FindWalkInStart)은 출발 방향 4 + 들어오는 쪽 2 + 화면 밖 시작 1.
+	 * 걷기 결과 등급(FindWalkInStart)은 곧게 8 + 출발 방향 4 + 들어오는 쪽 2 + 화면 밖 시작 1.
+	 * 곧게: 출발 지점 바로 뒤에서 출발 방향 그대로 걸어와 출발 지점에서 방향을 꺾지 않는다 (2026-12-08 사용자 피드백 —
+	 * 비스듬히 걸어와 출발 지점에서 40도 꺾였다). 숏은 곧게를 빼고 예전 기준으로 고르고(곧게를 숏 등급에 넣으니 카메라 각도가
+	 * 40도 바뀌었다), 고른 숏에서 걸어올 자리만 곧게를 먼저 찾는다. 막혀 있을 때만 비스듬한 후보를 쓴다.
 	 */
+	constexpr int32 WalkRankStraight = 8;
 	constexpr int32 WalkRankFacing = 4;
 	constexpr int32 WalkRankSide = 2;
 	constexpr int32 WalkRankHidden = 1;
@@ -367,6 +371,7 @@ FMinimalViewInfo UFRPresentationSubsystem::FindIntroShot(
 	bool bFound = false;
 	FMinimalViewInfo BestView;
 	FVector BestWalkStart = MarkFeet;
+	FVector BestShotForward = Facing.Vector();
 	float BestVisible = -1.f;
 	int32 BestRank = -1;
 	for (const float Angle : FRPresentationDefaults::IntroShotAngles)
@@ -396,7 +401,7 @@ FMinimalViewInfo UFRPresentationSubsystem::FindIntroShot(
 		float Visible = -1.f;
 		int32 Rank = -1;
 		const FVector WalkStart =
-			FindWalkInStart(Character, MarkFeet, ShotFacing.Vector(), Facing.Vector(), View, Visible, Rank);
+			FindWalkInStart(Character, MarkFeet, ShotFacing.Vector(), Facing.Vector(), View, false, Visible, Rank);
 		// 화면 왼쪽·오른쪽 가장자리 방향(눈높이)이 가까이에서 막히지 않는지.
 		bool bFrameClear = true;
 		for (const float Side : {-1.f, 1.f})
@@ -426,6 +431,7 @@ FMinimalViewInfo UFRPresentationSubsystem::FindIntroShot(
 		{
 			bFound = true;
 			BestView = View;
+			BestShotForward = ShotFacing.Vector();
 			BestWalkStart = WalkStart;
 			BestVisible = Visible;
 			BestRank = Rank;
@@ -433,10 +439,22 @@ FMinimalViewInfo UFRPresentationSubsystem::FindIntroShot(
 	}
 	if (bFound)
 	{
+		// 고른 숏에서 출발 방향으로 곧게 걸어올 자리를 먼저 찾는다 (막혔으면 위에서 찾은 비스듬한 자리 그대로).
+		float StraightVisible = -1.f;
+		int32 StraightRank = -1;
+		const FVector StraightStart = FindWalkInStart(
+			Character, MarkFeet, BestShotForward, Facing.Vector(), BestView, true, StraightVisible, StraightRank);
+		const bool bStraight = StraightRank >= 0 && (StraightRank & FRPresentationDefaults::WalkRankStraight);
+		if (bStraight)
+		{
+			BestWalkStart = StraightStart;
+			BestVisible = StraightVisible;
+		}
 		UE_LOG(LogFRGameplay, Verbose,
-			TEXT("시작 연출: 걸어 들어오기 %.0fcm 중 화면 안 %.0fcm (등급 %d: 출발 방향 8 + 들어오는 쪽 4 + "
+			TEXT("시작 연출: 걸어 들어오기 %.0fcm 중 화면 안 %.0fcm, %s (숏 등급 %d: 출발 방향 8 + 들어오는 쪽 4 + "
 				 "화면 가장자리 트임 2 + 화면 밖 시작 1)"),
-			FVector::Dist2D(BestWalkStart, MarkFeet), BestVisible, BestRank);
+			FVector::Dist2D(BestWalkStart, MarkFeet), BestVisible, bStraight ? TEXT("곧게") : TEXT("비스듬히"),
+			BestRank);
 		OutWalkStart = BestWalkStart;
 		return BestView;
 	}
@@ -453,13 +471,13 @@ FMinimalViewInfo UFRPresentationSubsystem::FindIntroShot(
 	const FMinimalViewInfo View = MakeView(Facing, CameraLocation);
 	float Visible = -1.f;
 	int32 Rank = -1;
-	OutWalkStart = FindWalkInStart(Character, MarkFeet, Facing.Vector(), Facing.Vector(), View, Visible, Rank);
+	OutWalkStart = FindWalkInStart(Character, MarkFeet, Facing.Vector(), Facing.Vector(), View, true, Visible, Rank);
 	return View;
 }
 
 FVector UFRPresentationSubsystem::FindWalkInStart(const AFRRunnerCharacter* Character, const FVector& MarkFeet,
-	const FVector& Forward, const FVector& RunForward, const FMinimalViewInfo& ShotView, float& OutVisible,
-	int32& OutRank) const
+	const FVector& Forward, const FVector& RunForward, const FMinimalViewInfo& ShotView, bool bPreferStraight,
+	float& OutVisible, int32& OutRank) const
 {
 	const float MinFacingDot =
 		FMath::Cos(FMath::DegreesToRadians(FRPresentationDefaults::WalkInMaxTurnAngle)) - KINDA_SMALL_NUMBER;
@@ -473,12 +491,24 @@ FVector UFRPresentationSubsystem::FindWalkInStart(const AFRRunnerCharacter* Char
 	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Radius, HalfHeight);
 	UWorld* World = GetWorld();
 
-	// 우선순위: 출발 방향과 맞음 > 화면의 정한 쪽에서 들어옴 > 화면 밖에서 시작 > 화면에 보이며 걷는 거리.
+	// 걸어오는 방향 후보: bPreferStraight면 첫째가 출발 방향 그대로(곧게), 나머지는 숏 방향 둘레 비스듬한 방향.
+	TArray<FVector, TInlineAllocator<UE_ARRAY_COUNT(FRPresentationDefaults::WalkInAngles) + 1>> Directions;
+	if (bPreferStraight)
+	{
+		Directions.Add(RunForward.GetSafeNormal2D());
+	}
+	for (const float Angle : FRPresentationDefaults::WalkInAngles)
+	{
+		Directions.Add(Forward.RotateAngleAxis(Angle, FVector::UpVector).GetSafeNormal2D());
+	}
+
+	// 우선순위: 곧게 > 출발 방향과 맞음 > 화면의 정한 쪽에서 들어옴 > 화면 밖에서 시작 > 화면에 보이며 걷는 거리.
 	FVector Best = MarkFeet;
 	float BestVisible = -1.f;
 	bool bBestHidden = false;
 	bool bBestFacing = false;
 	bool bBestSide = false;
+	bool bBestStraight = false;
 	for (const float Fraction : FRPresentationDefaults::WalkInFractions)
 	{
 		const float Distance = S->IntroWalkInDistance * Fraction;
@@ -486,9 +516,9 @@ FVector UFRPresentationSubsystem::FindWalkInStart(const AFRRunnerCharacter* Char
 		{
 			continue;
 		}
-		for (const float Angle : FRPresentationDefaults::WalkInAngles)
+		for (int32 DirectionIndex = 0; DirectionIndex < Directions.Num(); ++DirectionIndex)
 		{
-			const FVector Candidate = MarkFeet - Forward.RotateAngleAxis(Angle, FVector::UpVector) * Distance;
+			const FVector Candidate = MarkFeet - Directions[DirectionIndex] * Distance;
 			FHitResult Floor;
 			if (!World->LineTraceSingleByChannel(Floor,
 					Candidate + FVector(0.f, 0.f, FRPresentationDefaults::FloorProbeUp),
@@ -511,10 +541,12 @@ FVector UFRPresentationSubsystem::FindWalkInStart(const AFRRunnerCharacter* Char
 			const bool bFacing = FVector::DotProduct((MarkFeet - CandidateFeet).GetSafeNormal2D(),
 									 RunForward.GetSafeNormal2D()) >= MinFacingDot;
 			const bool bSide = IsOnPreferredSide(ShotView, CandidateFeet, MarkFeet);
-			const bool bBetter = bFacing != bBestFacing ? bFacing
-				: bSide != bBestSide                    ? bSide
-				: bHidden != bBestHidden                ? bHidden
-														: Visible > BestVisible;
+			const bool bStraight = bPreferStraight && DirectionIndex == 0;
+			const bool bBetter = bStraight != bBestStraight ? bStraight
+				: bFacing != bBestFacing                    ? bFacing
+				: bSide != bBestSide                        ? bSide
+				: bHidden != bBestHidden                    ? bHidden
+															: Visible > BestVisible;
 			if (BestVisible < 0.f || bBetter)
 			{
 				Best = CandidateFeet;
@@ -522,12 +554,14 @@ FVector UFRPresentationSubsystem::FindWalkInStart(const AFRRunnerCharacter* Char
 				bBestHidden = bHidden;
 				bBestFacing = bFacing;
 				bBestSide = bSide;
+				bBestStraight = bStraight;
 			}
 		}
 	}
 	OutVisible = BestVisible;
 	OutRank = BestVisible < 0.f ? -1
-								: (bBestFacing ? FRPresentationDefaults::WalkRankFacing : 0) +
+								: (bBestStraight ? FRPresentationDefaults::WalkRankStraight : 0) +
+			(bBestFacing ? FRPresentationDefaults::WalkRankFacing : 0) +
 			(bBestSide ? FRPresentationDefaults::WalkRankSide : 0) +
 			(bBestHidden ? FRPresentationDefaults::WalkRankHidden : 0);
 	return Best;
