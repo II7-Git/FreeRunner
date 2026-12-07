@@ -5,6 +5,7 @@
 #include "Gameplay/FRTimeBonusPickup.h"
 #include "Gameplay/FRGameMode.h"
 #include "Gameplay/FRRecordSubsystem.h"
+#include "Gameplay/FRPresentationSubsystem.h"
 #include "World/FRGoalBeacon.h"
 #include "Character/FRRunnerCharacter.h"
 #include "Core/FRLogChannels.h"
@@ -275,14 +276,29 @@ void UFRRunSubsystem::UnregisterGoalBeacon(AFRGoalBeacon* Beacon)
 		[Beacon](const TWeakObjectPtr<AFRGoalBeacon>& Entry) { return !Entry.IsValid() || Entry.Get() == Beacon; });
 }
 
-void UFRRunSubsystem::NotifyReachedGoal(AFRRunnerCharacter* Runner)
+void UFRRunSubsystem::NotifyReachedGoal(AFRRunnerCharacter* Runner, AFRGoalBeacon* Beacon)
 {
 	if (!IsValid(Runner) || bRespawnPending || RunState != EFRRunState::Running)
 	{
 		return;
 	}
 	UE_LOG(LogFRGameplay, Log, TEXT("목표 빛 기둥 도달"));
+	// 판을 끝내기 전에 연출을 시작해, 도착 알림을 받는 HUD가 기록 창을 연출 뒤로 미룰 수 있게 한다.
+	if (UFRPresentationSubsystem* Presentation = GetWorld()->GetSubsystem<UFRPresentationSubsystem>())
+	{
+		const AFRRooftopZone* Start = FindStartZone();
+		const FVector CourseStart = IsValid(Start) ? Start->GetActorLocation() : Runner->GetActorLocation();
+		Presentation->PlayOutro(Runner, Beacon, CourseStart);
+	}
 	FinishRun();
+}
+
+void UFRRunSubsystem::CancelPresentation()
+{
+	if (UFRPresentationSubsystem* Presentation = GetWorld()->GetSubsystem<UFRPresentationSubsystem>())
+	{
+		Presentation->Cancel();
+	}
 }
 
 void UFRRunSubsystem::NotifyLeftStartZone(AFRRunnerCharacter* Runner)
@@ -291,6 +307,14 @@ void UFRRunSubsystem::NotifyLeftStartZone(AFRRunnerCharacter* Runner)
 	if (RunState != EFRRunState::Ready || bRespawnPending || !IsValid(Runner))
 	{
 		return;
+	}
+	// 시작 연출에서 걸어 들어오는 동안은 출발로 보지 않는다 (카메라 뒤 시작점이 출발 영역 밖일 수 있다).
+	if (const UFRPresentationSubsystem* Presentation = GetWorld()->GetSubsystem<UFRPresentationSubsystem>())
+	{
+		if (Presentation->IsIntroPlaying())
+		{
+			return;
+		}
 	}
 	RunStartTime = GetNow();
 	SetRunState(EFRRunState::Running);
@@ -338,6 +362,7 @@ void UFRRunSubsystem::NotifyFell(AFRRunnerCharacter* Runner)
 		return;
 	}
 
+	CancelPresentation();
 	LastFallPenalty = 0.f;
 	if (RunState == EFRRunState::Running)
 	{
@@ -455,6 +480,7 @@ void UFRRunSubsystem::NotifyDebugTeleportUsed()
 {
 	// 낙하 연출 도중 순간이동하면 연출을 끝낸다 (캐릭터 쪽 랙돌은 ResetForRespawn이 이미 풀었다).
 	CancelFallPresentation();
+	CancelPresentation();
 	if (RunState == EFRRunState::Running && !bDebugRun)
 	{
 		bDebugRun = true;
@@ -496,6 +522,14 @@ void UFRRunSubsystem::FinishRun()
 void UFRRunSubsystem::RestartRun()
 {
 	CancelFallPresentation();
+	CancelPresentation();
+	for (const TWeakObjectPtr<AFRGoalBeacon>& Entry : GoalBeacons)
+	{
+		if (AFRGoalBeacon* GoalBeacon = Entry.Get())
+		{
+			GoalBeacon->ResetBeam();
+		}
+	}
 
 	RunStartTime = 0.f;
 	bRunClockPaused = false;
@@ -538,6 +572,11 @@ void UFRRunSubsystem::StartRunFromTitle()
 		GameMode->SpawnRunner(World->GetFirstPlayerController());
 	}
 	RestartRun();
+	// 시작 연출은 타이틀의 START에서만 (재시작은 바로 출발 옥상에서, 2026-12-07 사용자 결정).
+	if (UFRPresentationSubsystem* Presentation = World ? World->GetSubsystem<UFRPresentationSubsystem>() : nullptr)
+	{
+		Presentation->PlayIntro(World->GetFirstPlayerController());
+	}
 }
 
 void UFRRunSubsystem::ReturnToTitle()

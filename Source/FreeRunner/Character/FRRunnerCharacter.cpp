@@ -31,6 +31,10 @@ namespace FRRunnerCharacter
 	constexpr float ParapetJumpProbeLift = 50.f;
 	/** 구간이 열리는 시각보다 조금 늦게 확인해 진행률 반올림으로 놓치지 않게 한다 (초). */
 	constexpr float ParapetJumpBufferSlack = 0.02f;
+	/** 샘플 BP의 입력 상태 변수와 그 bool 멤버 접두사 (걷기 연출이 걷기 상태를 켜는 데 쓴다). */
+	const FName SampleInputStateProperty(TEXT("CharacterInputState"));
+	const TCHAR* WantsToWalkPrefix = TEXT("WantsToWalk");
+	const TCHAR* WantsToSprintPrefix = TEXT("WantsToSprint");
 	/** 샘플 달리기 입력. SprintStandAction의 기본값. */
 	const TCHAR* DefaultSprintActionPath = TEXT("/Game/Input/IA_Sprint.IA_Sprint");
 }
@@ -99,6 +103,8 @@ void AFRRunnerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	GetWorldTimerManager().ClearTimer(LedgeMountCheckTimer);
 	CancelParapetJump();
 	CancelBufferedJump();
+	StopScriptedWalk();
+	OnScriptedWalkFinished.Clear();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -353,6 +359,10 @@ void AFRRunnerCharacter::HandleWallRunEnded(EFRWallRunEndReason Reason)
 void AFRRunnerCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (bScriptedWalk)
+	{
+		TickScriptedWalk(DeltaSeconds);
+	}
 	if (!bInFallRagdoll)
 	{
 		return;
@@ -377,6 +387,7 @@ void AFRRunnerCharacter::EnterFallRagdoll()
 	GetWorldTimerManager().ClearTimer(LedgeMountCheckTimer);
 	CancelParapetJump();
 	CancelBufferedJump();
+	StopScriptedWalk();
 
 	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
 	Movement->CancelWallRunUp();
@@ -559,6 +570,7 @@ void AFRRunnerCharacter::ResetForRespawn(const FTransform& FeetTransform)
 	GetWorldTimerManager().ClearTimer(LedgeMountCheckTimer);
 	CancelParapetJump();
 	CancelBufferedJump();
+	StopScriptedWalk();
 	if (IsValid(MovementFeedback))
 	{
 		MovementFeedback->ResetFeedback();
@@ -591,6 +603,95 @@ void AFRRunnerCharacter::ResetForRespawn(const FTransform& FeetTransform)
 	if (AController* OwnerController = GetController())
 	{
 		OwnerController->SetControlRotation(Rotation);
+	}
+}
+
+void AFRRunnerCharacter::BeginScriptedWalk(const FVector& Target, float AcceptRadius, float MaxTime)
+{
+	if (!bScriptedWalk)
+	{
+		bSavedWantsToWalk = SetSampleInputFlag(FRRunnerCharacter::WantsToWalkPrefix, true);
+		bSavedWantsToSprint = SetSampleInputFlag(FRRunnerCharacter::WantsToSprintPrefix, false);
+	}
+	bScriptedWalk = true;
+	ScriptedWalkTarget = Target;
+	ScriptedWalkAcceptRadius = FMath::Max(AcceptRadius, 1.f);
+	ScriptedWalkTimeLeft = MaxTime;
+}
+
+void AFRRunnerCharacter::StopScriptedWalk()
+{
+	if (!bScriptedWalk)
+	{
+		return;
+	}
+	bScriptedWalk = false;
+	SetSampleInputFlag(FRRunnerCharacter::WantsToWalkPrefix, bSavedWantsToWalk);
+	SetSampleInputFlag(FRRunnerCharacter::WantsToSprintPrefix, bSavedWantsToSprint);
+}
+
+void AFRRunnerCharacter::TickScriptedWalk(float DeltaSeconds)
+{
+	FVector ToTarget = ScriptedWalkTarget - GetActorLocation();
+	ToTarget.Z = 0.f;
+	ScriptedWalkTimeLeft -= DeltaSeconds;
+	const bool bReached = ToTarget.SizeSquared() <= FMath::Square(ScriptedWalkAcceptRadius);
+	if (bReached || ScriptedWalkTimeLeft <= 0.f)
+	{
+		if (!bReached)
+		{
+			UE_LOG(
+				LogFRGameplay, Log, TEXT("걷기 연출: 목표까지 %.0fcm 남기고 시간이 다 돼 멈춥니다."), ToTarget.Size());
+		}
+		StopScriptedWalk();
+		OnScriptedWalkFinished.Broadcast();
+		return;
+	}
+
+	const FVector Direction = ToTarget.GetSafeNormal();
+	if (AController* OwnerController = GetController())
+	{
+		OwnerController->SetControlRotation(FRotator(0.f, Direction.Rotation().Yaw, 0.f));
+	}
+	AddMovementInput(Direction, 1.f);
+}
+
+bool AFRRunnerCharacter::SetSampleInputFlag(const TCHAR* MemberPrefix, bool bValue)
+{
+	const FStructProperty* StateProperty =
+		FindFProperty<FStructProperty>(GetClass(), FRRunnerCharacter::SampleInputStateProperty);
+	if (!StateProperty)
+	{
+		UE_LOG(LogFRGameplay, Warning,
+			TEXT("샘플 입력 상태 변수 %s를 찾지 못해 걷기 연출이 달리기로 보일 수 있습니다."),
+			*FRRunnerCharacter::SampleInputStateProperty.ToString());
+		return false;
+	}
+	void* StateData = StateProperty->ContainerPtrToValuePtr<void>(this);
+	for (TFieldIterator<FBoolProperty> It(StateProperty->Struct); It; ++It)
+	{
+		if (It->GetName().StartsWith(MemberPrefix))
+		{
+			const bool bOld = It->GetPropertyValue_InContainer(StateData);
+			It->SetPropertyValue_InContainer(StateData, bValue);
+			return bOld;
+		}
+	}
+	UE_LOG(LogFRGameplay, Warning, TEXT("샘플 입력 상태에 %s 멤버가 없습니다."), MemberPrefix);
+	return false;
+}
+
+void AFRRunnerCharacter::SetPresentationHidden(bool bHide)
+{
+	SetActorHiddenInGame(bHide);
+	TArray<AActor*> AttachedActors;
+	GetAttachedActors(AttachedActors, true, true);
+	for (AActor* Attached : AttachedActors)
+	{
+		if (IsValid(Attached))
+		{
+			Attached->SetActorHiddenInGame(bHide);
+		}
 	}
 }
 

@@ -8,6 +8,7 @@
 
 class ACameraActor;
 class APlayerController;
+class UFRPresentationSettings;
 
 /**
  * FreeRunner 게임 모드의 C++ 기반 클래스. GM_FR(GM_Sandbox 복제본)이 부모로 쓴다.
@@ -40,6 +41,10 @@ public:
 	/** 맵에 타이틀 카메라가 없을 때 PlayerStart 기준으로 임시 카메라를 둘 위치 (cm, PlayerStart 회전 기준). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Title")
 	FVector FallbackTitleCameraOffset = FVector(-1500.f, 0.f, 800.f);
+
+	/** 게임 시작·엔딩 연출 설정. 비어 있으면 연출 없이 바로 시작·기록 창을 띄운다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Presentation")
+	TSoftObjectPtr<UFRPresentationSettings> PresentationSettings;
 
 	/** 옥상에서 떨어질 때마다 기록에 더하는 시간 (초). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "FreeRunner|Run", meta = (ClampMin = "0"))

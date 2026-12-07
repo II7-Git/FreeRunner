@@ -25,7 +25,9 @@ namespace FRGoalBeacon
 
 AFRGoalBeacon::AFRGoalBeacon()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	// 도착 연출에서 기둥을 끄는 동안만 Tick한다.
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 	Tags.Add(FRTags::NoWallRun());
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(FRGoalBeacon::CylinderMeshPath);
@@ -83,6 +85,48 @@ void AFRGoalBeacon::OnConstruction(const FTransform& Transform)
 	Light->SetAttenuationRadius(LightRadius);
 }
 
+void AFRGoalBeacon::FadeOutBeam(float Duration)
+{
+	FadeDuration = Duration;
+	FadeElapsed = 0.f;
+	if (Duration <= 0.f)
+	{
+		ApplyBeamFade(0.f);
+		return;
+	}
+	SetActorTickEnabled(true);
+}
+
+void AFRGoalBeacon::ResetBeam()
+{
+	SetActorTickEnabled(false);
+	ApplyBeamFade(1.f);
+}
+
+void AFRGoalBeacon::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	FadeElapsed += DeltaSeconds;
+	const float Alpha = 1.f - FMath::Clamp(FadeElapsed / FMath::Max(FadeDuration, KINDA_SMALL_NUMBER), 0.f, 1.f);
+	ApplyBeamFade(Alpha);
+	if (Alpha <= 0.f)
+	{
+		SetActorTickEnabled(false);
+	}
+}
+
+void AFRGoalBeacon::ApplyBeamFade(float Alpha)
+{
+	if (IsValid(BeamMaterial))
+	{
+		Beam->SetScalarParameterValueOnMaterials(FRGoalBeacon::IntensityParam, BeamIntensity * Alpha);
+	}
+	Light->SetIntensity(LightIntensity * Alpha);
+	const bool bVisible = Alpha > 0.f;
+	Beam->SetVisibility(bVisible);
+	Light->SetVisibility(bVisible);
+}
+
 void AFRGoalBeacon::BeginPlay()
 {
 	Super::BeginPlay();
@@ -116,6 +160,6 @@ void AFRGoalBeacon::HandleGoalTriggerOverlap(UPrimitiveComponent* OverlappedComp
 	}
 	if (UFRRunSubsystem* Run = GetWorld()->GetSubsystem<UFRRunSubsystem>())
 	{
-		Run->NotifyReachedGoal(Runner);
+		Run->NotifyReachedGoal(Runner, this);
 	}
 }

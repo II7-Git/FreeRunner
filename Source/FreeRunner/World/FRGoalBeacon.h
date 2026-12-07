@@ -26,6 +26,13 @@ public:
 	AFRGoalBeacon();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** 도착 연출: 기둥과 라이트를 Duration초에 걸쳐 끈다 (클로즈업 카메라가 기둥 안에 들어가므로). 끄는 동안만 Tick한다. */
+	void FadeOutBeam(float Duration);
+
+	/** 기둥을 다시 켠다 (재시작). */
+	void ResetBeam();
 
 protected:
 	virtual void BeginPlay() override;
@@ -81,6 +88,12 @@ private:
 	/** 도착 판정. Pawn과만 겹치고 막지 않는다. */
 	UPROPERTY(VisibleAnywhere, Category = "FreeRunner|Beacon")
 	TObjectPtr<UCapsuleComponent> GoalTrigger;
+
+	/** 밝기 비율 (1 = 원래, 0 = 꺼짐)을 기둥 머티리얼과 라이트에 넣는다. */
+	void ApplyBeamFade(float Alpha);
+
+	float FadeDuration = 0.f;
+	float FadeElapsed = 0.f;
 
 	UFUNCTION()
 	void HandleGoalTriggerOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
