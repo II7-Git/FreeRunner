@@ -1022,7 +1022,8 @@ D3_BUILDINGS = [
     ('D3_G_2B', 610, 650, 150, 186, 83.5, 'SE', TWR, (0.2, 0.6), ROLE.NORMAL),
     ('D3_G_3', 626, 650, 150, 176, 85.0, 'E', TWR, (0.3, 0.6), ROLE.NORMAL),
     ('D3_G_4', 630, 660, 122, 150, 97.0, 'ESW', TWR, (0.1, 0.85), ROLE.NORMAL),
-    ('D3_G_Helipad', 636, 656, 125, 143, 100.0, '', TWR, (0.5, 0.5), ROLE.GOAL),
+    # respawn off the goal beacon (north, where the climb from D3_G_4 arrives): a respawn inside the beacon trigger would finish the run
+    ('D3_G_Helipad', 636, 656, 125, 143, 100.0, '', TWR, (0.5, 0.85), ROLE.GOAL),
     # tower 3 (alternative): 60 -> 63.5 (climb) -> 67 (ramp) -> 70.5 (climb) -> 74 (ramp), plank to the goal tower
     ('D3_T3_A', 486, 568, 140, 217, 60.0, 'WES', TWR, (0.2, 0.85), ROLE.NORMAL),
     ('D3_T3_B', 486, 568, 140, 200, 63.5, 'WES', TWR, (0.1, 0.3), ROLE.NORMAL),
@@ -1244,7 +1245,9 @@ def build_highrise_markers():
 
 
 # Goal visibility (2026-12-01: a light column on the helipad instead of keeping the background low or an arrow UI).
-D3_BEACON = dict(x=646, y=134, height=300.0, radius=3.0, intensity=6.0, material='/Game/FreeRunner/Materials/M_FR_GoalBeam')
+# The beacon is also the finish (2026-12-07): touching it (same radius, AFRGoalBeacon.GoalTrigger) finishes the run;
+# landing on the helipad alone no longer does. Radius 3 -> 4 m so the finish is not fiddly.
+D3_BEACON = dict(x=646, y=134, height=300.0, radius=4.0, intensity=6.0, material='/Game/FreeRunner/Materials/M_FR_GoalBeam')
 
 
 def build_goal_beacon():

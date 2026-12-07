@@ -7,6 +7,7 @@
 #include "Core/FRTypes.h"
 #include "FRRunSubsystem.generated.h"
 
+class AFRGoalBeacon;
 class AFRRooftopZone;
 class AFRRunnerCharacter;
 class AFRTimeBonusPickup;
@@ -87,7 +88,16 @@ public:
 	void RegisterPickup(AFRTimeBonusPickup* Pickup);
 	void UnregisterPickup(AFRTimeBonusPickup* Pickup);
 
-	/** 캐릭터가 땅에 섰다 (착지·맨틀 종료 포함). 서 있는 옥상에 따라 리스폰 지점 갱신 또는 완료 처리. */
+	/** 목표 빛 기둥 (2026-12-07). 하나라도 등록돼 있으면 Goal 옥상에 내려서는 것만으로는 도착하지 않는다. */
+	void RegisterGoalBeacon(AFRGoalBeacon* Beacon);
+	void UnregisterGoalBeacon(AFRGoalBeacon* Beacon);
+	/** 목표 빛 기둥에 닿았다. 주행 중이면 도착 처리. */
+	void NotifyReachedGoal(AFRRunnerCharacter* Runner);
+
+	/**
+	 * 캐릭터가 땅에 섰다 (착지·맨틀 종료 포함). 서 있는 옥상을 리스폰 지점으로 갱신한다.
+	 * 목표 빛 기둥이 없는 맵에서만 Goal 옥상에 내려서면 도착 처리한다.
+	 */
 	void NotifyPawnGrounded(AFRRunnerCharacter* Runner);
 	/** 출발 영역을 벗어났다. 대기 중이면 타이머를 시작한다. */
 	void NotifyLeftStartZone(AFRRunnerCharacter* Runner);
@@ -180,4 +190,6 @@ private:
 	TWeakObjectPtr<AFRRooftopZone> StartZone;
 	TArray<FFRZoneEntry> Zones;
 	TArray<TWeakObjectPtr<AFRTimeBonusPickup>> Pickups;
+	/** 보통 하나라 선형 검색한다. */
+	TArray<TWeakObjectPtr<AFRGoalBeacon>> GoalBeacons;
 };
