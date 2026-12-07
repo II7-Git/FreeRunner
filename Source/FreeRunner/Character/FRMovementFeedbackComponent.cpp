@@ -276,6 +276,14 @@ void UFRMovementFeedbackComponent::HandleWallRunUpBoosted()
 	}
 }
 
+void UFRMovementFeedbackComponent::NotifyJumped()
+{
+	if (IsValid(Sounds))
+	{
+		PlayMovementSound(Sounds->Jump);
+	}
+}
+
 void UFRMovementFeedbackComponent::HandleWallJumped()
 {
 	if (IsValid(Sounds))

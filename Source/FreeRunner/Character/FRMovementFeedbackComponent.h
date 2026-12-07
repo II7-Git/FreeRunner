@@ -36,6 +36,9 @@ public:
 	/** 게임 일시정지 상태에 맞춰 바람 소리 재생을 멈추거나 재개한다. */
 	void SetPaused(bool bInPaused);
 
+	/** 캐릭터가 일반 점프로 실제로 뛰었을 때 부른다 (점프 효과음). 벽 차고 점프는 CMC 델리게이트로 따로 받는다. */
+	void NotifyJumped();
+
 	/** 리스폰·재시작·순간이동: 시야각·기울임·흔들림·바람 소리를 즉시 원래대로. */
 	void ResetFeedback();
 

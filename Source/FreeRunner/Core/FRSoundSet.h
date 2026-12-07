@@ -57,6 +57,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	FFRSoundCue WallClimbBoost;
 
+	/** 일반 점프 (땅·늦은·이른·슬라이딩 점프). 벽 차고 점프와 같은 소리를 써서 점프 느낌을 맞춘다. */
+	UPROPERTY(EditDefaultsOnly, Category = "Movement")
+	FFRSoundCue Jump;
+
 	/** 벽 차고 점프. */
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	FFRSoundCue WallJump;
