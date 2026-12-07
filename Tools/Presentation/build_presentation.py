@@ -25,10 +25,10 @@ PRESENTATION = {
     'intro_flight_time': 3.0,
     'intro_flight_max_lift': 4000.0,
     'intro_walk_lead_time': 0.3,
-    'intro_camera_offset': (-350.0, 130.0, 160.0),
+    'intro_camera_offset': (-700.0, 220.0, 190.0),
     'intro_look_offset': (400.0, 0.0, 90.0),
     'intro_camera_fov': 75.0,
-    'intro_walk_in_distance': 800.0,
+    'intro_walk_in_distance': 1000.0,
     'intro_stretch_delay': 0.6,
     'intro_handoff_blend_time': 1.0,
     # 엔딩
