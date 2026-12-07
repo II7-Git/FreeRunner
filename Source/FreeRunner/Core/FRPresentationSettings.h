@@ -48,7 +48,7 @@ public:
 
 	/** 시작 숏 카메라 위치: 출발 지점(발) 기준 (앞 +X, 오른쪽 +Y, 위 +Z). 캐릭터가 카메라 옆을 지나 앞으로 걸어 나간다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Intro")
-	FVector IntroCameraOffset = FVector(-350.f, 130.f, 160.f);
+	FVector IntroCameraOffset = FVector(-700.f, 220.f, 190.f);
 
 	/** 시작 숏 카메라가 바라보는 점: 출발 지점(발) 기준. */
 	UPROPERTY(EditDefaultsOnly, Category = "Intro")
@@ -67,7 +67,7 @@ public:
 
 	/** 캐릭터가 걸어 들어오기 시작하는 곳: 출발 지점 뒤 이 거리. 막혀 있으면 줄인다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Intro", meta = (ClampMin = "0"))
-	float IntroWalkInDistance = 800.f;
+	float IntroWalkInDistance = 1000.f;
 
 	/** 걷기 시작 후 팔 풀기 몽타주를 시작하기까지. */
 	UPROPERTY(EditDefaultsOnly, Category = "Intro", meta = (ClampMin = "0"))

@@ -79,19 +79,21 @@ private:
 	/**
 	 * 시작 숏을 고른다: 설정 오프셋을 출발 지점 둘레로 돌려 가며, 카메라 자리가 비어 있고 출발 지점의 캐릭터(발·허리·머리)가
 	 * 가리지 않고 보이는 첫 각도. 모두 막히면 기본 각도에서 카메라를 막힌 곳 앞으로 당긴다.
-	 * @param OutShotForward 숏이 향하는 수평 방향 (걸어 들어올 방향의 기준).
+	 * 각도마다 걸어 들어올 시작점도 함께 찾아 우선순위(출발 방향과 맞는 걷기 > 화면 가장자리가 가까운 벽에 안 가림 >
+	 * 화면 밖에서 시작 > 화면에 보이며 걷는 거리)로 고른다.
+	 * @param OutWalkStart 고른 숏에서 걸어 들어올 시작점 (발).
 	 */
-	FMinimalViewInfo FindIntroShot(const AFRRunnerCharacter* Runner, const FVector& MarkFeet, const FRotator& Facing,
-		FVector& OutShotForward) const;
+	FMinimalViewInfo FindIntroShot(
+		const AFRRunnerCharacter* Runner, const FVector& MarkFeet, const FRotator& Facing, FVector& OutWalkStart) const;
 	/** 걷기 시작점에서 출발 지점으로 가는 길에서 캐릭터가 처음 시작 숏 화면 안에 드는 지점까지의 거리 (cm). */
 	float FindDistanceIntoShot(
 		const FMinimalViewInfo& ShotView, const FVector& WalkStart, const FVector& MarkFeet) const;
 	/**
 	 * 걸어 들어올 시작점을 찾는다: 바닥이 이어지고 캡슐이 막히지 않는 후보 가운데, 화면 밖에서 시작해
-	 * 시작 숏 화면 안에서 걷는 거리가 가장 긴 곳.
+	 * 시작 숏 화면 안에서 걷는 거리가 가장 긴 곳. 걷는 방향이 출발 방향(RunForward)에서 크게 벗어나면 뒤로 미룬다.
 	 */
 	FVector FindWalkInStart(const AFRRunnerCharacter* Runner, const FVector& MarkFeet, const FVector& Forward,
-		const FMinimalViewInfo& ShotView) const;
+		const FVector& RunForward, const FMinimalViewInfo& ShotView, float& OutVisible, int32& OutRank) const;
 
 	// 엔딩
 	void HandleOutroFrontFinished();
