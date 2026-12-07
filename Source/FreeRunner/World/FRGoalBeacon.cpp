@@ -2,6 +2,10 @@
 
 #include "World/FRGoalBeacon.h"
 #include "Core/FRTypes.h"
+#include "Character/FRRunnerCharacter.h"
+#include "Gameplay/FRRunSubsystem.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -40,6 +44,16 @@ AFRGoalBeacon::AFRGoalBeacon()
 	Light = CreateDefaultSubobject<UPointLightComponent>(TEXT("Light"));
 	Light->SetupAttachment(Root);
 	Light->SetCastShadows(false);
+
+	GoalTrigger = CreateDefaultSubobject<UCapsuleComponent>(TEXT("GoalTrigger"));
+	GoalTrigger->SetupAttachment(Root);
+	GoalTrigger->SetCollisionProfileName(UCollisionProfile::CustomCollisionProfileName);
+	GoalTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	GoalTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
+	GoalTrigger->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	GoalTrigger->SetGenerateOverlapEvents(true);
+	GoalTrigger->SetCanEverAffectNavigation(false);
+	GoalTrigger->SetHiddenInGame(true);
 }
 
 void AFRGoalBeacon::OnConstruction(const FTransform& Transform)
@@ -58,8 +72,50 @@ void AFRGoalBeacon::OnConstruction(const FTransform& Transform)
 		Beam->SetScalarParameterValueOnMaterials(FRGoalBeacon::IntensityParam, BeamIntensity);
 	}
 
+	// 캡슐 양끝은 반구라 그대로 두면 바닥 근처에서 판정 반지름이 줄어든다. 반구를 밑동 아래·판정 높이 위로 빼서
+	// 밑동~GoalTriggerHeight 구간을 기둥과 같은 반지름의 원기둥으로 만든다 (아래 반구는 건물 속이라 상관없다).
+	GoalTrigger->SetCapsuleSize(BeamRadius, GoalTriggerHeight * 0.5f + BeamRadius);
+	GoalTrigger->SetRelativeLocation(FVector(0.f, 0.f, GoalTriggerHeight * 0.5f));
+
 	Light->SetRelativeLocation(FVector(0.f, 0.f, FRGoalBeacon::LightHeight));
 	Light->SetLightColor(BeamColor);
 	Light->SetIntensity(LightIntensity);
 	Light->SetAttenuationRadius(LightRadius);
+}
+
+void AFRGoalBeacon::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UFRRunSubsystem* Run = GetWorld()->GetSubsystem<UFRRunSubsystem>())
+	{
+		Run->RegisterGoalBeacon(this);
+	}
+	GoalTrigger->OnComponentBeginOverlap.AddDynamic(this, &AFRGoalBeacon::HandleGoalTriggerOverlap);
+}
+
+void AFRGoalBeacon::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GoalTrigger->OnComponentBeginOverlap.RemoveDynamic(this, &AFRGoalBeacon::HandleGoalTriggerOverlap);
+	if (UWorld* World = GetWorld())
+	{
+		if (UFRRunSubsystem* Run = World->GetSubsystem<UFRRunSubsystem>())
+		{
+			Run->UnregisterGoalBeacon(this);
+		}
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void AFRGoalBeacon::HandleGoalTriggerOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+{
+	AFRRunnerCharacter* Runner = Cast<AFRRunnerCharacter>(OtherActor);
+	if (!IsValid(Runner))
+	{
+		return;
+	}
+	if (UFRRunSubsystem* Run = GetWorld()->GetSubsystem<UFRRunSubsystem>())
+	{
+		Run->NotifyReachedGoal(Runner);
+	}
 }
