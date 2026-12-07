@@ -62,6 +62,9 @@ public:
 	 */
 	virtual void Jump() override;
 
+	/** 늦은 점프 허용: 걸어서 땅을 벗어난 직후 CoyoteTime 안이면 공중에서도 첫 점프를 땅에서처럼 뛴다. */
+	virtual bool CanJumpWhileFalling() const override;
+
 	/** 샘플 BP의 웅크리기 키(토글)에서 불린다. 달리는 중이면 웅크리면서 슬라이딩을 시작한다. */
 	virtual void Crouch(bool bClientSimulation = false) override;
 
@@ -194,6 +197,20 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Input")
 	TObjectPtr<UInputAction> SprintStandAction;
 
+	/**
+	 * 늦은 점프 허용 시간 (초, 2026-12-07). 옥상 끝을 달려 나간 뒤 이 시간 안에 누른 점프는 땅에서 뛴 것과 같다.
+	 * 사람은 가장자리를 눈으로 보고 누르므로, 한두 프레임 늦어 그냥 떨어지는 일을 막는다. 0이면 쓰지 않는다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Jump", meta = (ClampMin = "0", ClampMax = "0.5"))
+	float CoyoteTime = 0.12f;
+
+	/**
+	 * 이른 점프 기억 시간 (초, 2026-12-07). 착지 전 이 시간 안에 누른 점프(벽 동작이 안 된 경우)는 착지 다음 틱에 뛴다.
+	 * 옥상 사이를 연달아 건널 때 착지 직전 입력이 사라져 리듬이 끊기지 않게 한다. 0이면 쓰지 않는다.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Jump", meta = (ClampMin = "0", ClampMax = "0.5"))
+	float JumpBufferTime = 0.15f;
+
 	/** 속도감 연출(시야각·기울임·착지 흔들림·속도선·바람 소리)의 설정과 상태. 조정값은 BP_FRRunner에서 바꾼다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FreeRunner|Feedback")
 	TObjectPtr<UFRMovementFeedbackComponent> MovementFeedback;
@@ -242,6 +259,16 @@ private:
 
 	/** 달리기 키를 누른 순간: 땅 위에서 (슬라이딩이 아니라) 앉아 있으면 일어선다. */
 	void HandleSprintStandInput();
+
+	// ---- 늦은 점프·이른 점프 ----
+	/** 기억한 이른 점프와 대기 중인 착지 점프를 버린다 (리스폰, 랙돌, 종료). */
+	void CancelBufferedJump();
+
+	/** 걸어서 땅을 벗어난 시각 (게임 시간). 점프·Traversal로 떴거나 땅에 있으면 -1. */
+	float WalkedOffGroundTime = -1.f;
+	/** 공중에서 점프를 누른 시각 (게임 시간). 없으면 -1. */
+	float BufferedJumpPressTime = -1.f;
+	FTimerHandle BufferedJumpTimer;
 
 	// ---- 난간 박차기 점프 ----
 	void HandleParapetJumpInput();
