@@ -369,7 +369,24 @@ void AFRRunnerCharacter::Tick(float DeltaSeconds)
 	}
 
 	// 캡슐을 골반 위치로 옮겨 카메라가 랙돌을 따라가게 한다. 메시는 떼어 두었으므로 캡슐 이동에 끌려가지 않는다.
-	SetActorLocation(GetMesh()->GetSocketLocation(FallFollowBone), false, nullptr, ETeleportType::None);
+	const FVector PelvisLocation = GetMesh()->GetSocketLocation(FallFollowBone);
+	SetActorLocation(PelvisLocation, false, nullptr, ETeleportType::None);
+
+	// 거리에 처음 부딪힌 순간 충격음 (랙돌 동안 트레이스 하나, 소리를 낸 뒤에는 하지 않는다).
+	if (!bFallImpactPlayed)
+	{
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(FRFallImpact), false, this);
+		FHitResult Hit;
+		if (GetWorld()->LineTraceSingleByChannel(Hit, PelvisLocation,
+				PelvisLocation - FVector(0.f, 0.f, FallImpactProbeDistance), ECC_Visibility, Params))
+		{
+			bFallImpactPlayed = true;
+			if (IsValid(MovementFeedback))
+			{
+				MovementFeedback->NotifyFallImpact();
+			}
+		}
+	}
 
 	// 화면 효과는 슬로우 모션과 상관없이 실제 시간으로 서서히 건다.
 	const float Dilation = FMath::Max(UGameplayStatics::GetGlobalTimeDilation(this), KINDA_SMALL_NUMBER);
@@ -384,6 +401,7 @@ void AFRRunnerCharacter::EnterFallRagdoll()
 		return;
 	}
 	bInFallRagdoll = true;
+	bFallImpactPlayed = false;
 	GetWorldTimerManager().ClearTimer(LedgeMountCheckTimer);
 	CancelParapetJump();
 	CancelBufferedJump();

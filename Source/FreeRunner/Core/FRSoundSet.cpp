@@ -2,6 +2,8 @@
 
 #include "Core/FRSoundSet.h"
 #include "Core/FRLogChannels.h"
+#include "Core/FRMusicSubsystem.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 
@@ -20,6 +22,14 @@ namespace FRSound
 		}
 		UGameplayStatics::PlaySound2D(
 			WorldContextObject, Cue.Sound, Cue.Volume, Cue.RollPitch(), 0.f, nullptr, nullptr, bUISound);
+		// 효과음에 집중할 수 있게 배경 음악을 잠깐 줄인다 (이동·주행 효과음 모두 이 함수를 거친다).
+		if (const UWorld* World = WorldContextObject->GetWorld())
+		{
+			if (UFRMusicSubsystem* Music = World->GetSubsystem<UFRMusicSubsystem>())
+			{
+				Music->NotifySfxPlayed();
+			}
+		}
 		UE_LOG(LogFR, Verbose, TEXT("효과음 2D: %s"), *Cue.Sound->GetName());
 		return true;
 	}
