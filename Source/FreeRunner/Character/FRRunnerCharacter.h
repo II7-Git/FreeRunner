@@ -87,6 +87,25 @@ public:
 	UFUNCTION(BlueprintPure, Category = "FreeRunner|ParapetJump")
 	bool IsParapetJumpAvailable() const;
 
+	// ---- 시작·엔딩 연출 (UFRPresentationSubsystem, 2026-12-07) ----
+
+	/**
+	 * 목표 지점까지 샘플 걷기 상태(WantsToWalk)로 똑바로 걸어간다. 반경 안에 닿거나 MaxTime이 지나면 멈추고 OnScriptedWalkFinished를 알린다.
+	 * 샘플 BP는 컨트롤 회전 쪽을 바라보는 모드라 걷는 동안 컨트롤 회전을 걷는 방향으로 맞춘다. 플레이어 입력은 호출한 쪽이 막는다.
+	 */
+	void BeginScriptedWalk(const FVector& Target, float AcceptRadius, float MaxTime);
+
+	/** 걷기 연출을 알림 없이 멈추고 샘플 입력 상태를 되돌린다. 걷는 중이 아니면 아무것도 하지 않는다. */
+	void StopScriptedWalk();
+
+	bool IsScriptedWalking() const { return bScriptedWalk; }
+
+	/** 걷기 연출이 목표에 닿았거나 시간이 다 됐다. */
+	FSimpleMulticastDelegate OnScriptedWalkFinished;
+
+	/** 캐릭터와 거기 붙은 겉모습 액터(VisualOverride)를 함께 숨기거나 보인다. */
+	void SetPresentationHidden(bool bHide);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -262,6 +281,22 @@ private:
 	/** 샘플 올라서기가 시작됐는지 확인하는 타이머. */
 	FTimerHandle LedgeMountCheckTimer;
 	void CheckSampleLedgeMount();
+
+	// ---- 걷기 연출 ----
+	void TickScriptedWalk(float DeltaSeconds);
+	/**
+	 * 샘플 BP 변수 CharacterInputState(S_PlayerInputState)의 bool 멤버를 바꾸고 이전 값을 돌려준다.
+	 * BP 구조체 멤버 이름에는 GUID 꼬리가 붙으므로 접두사로 찾는다. 못 찾으면 경고하고 false.
+	 */
+	bool SetSampleInputFlag(const TCHAR* MemberPrefix, bool bValue);
+
+	bool bScriptedWalk = false;
+	FVector ScriptedWalkTarget = FVector::ZeroVector;
+	float ScriptedWalkAcceptRadius = 25.f;
+	float ScriptedWalkTimeLeft = 0.f;
+	/** 걷기 연출 전 샘플 입력 상태 (끝나면 되돌린다). */
+	bool bSavedWantsToWalk = false;
+	bool bSavedWantsToSprint = false;
 
 	/** 달리기 키를 누른 순간: 땅 위에서 (슬라이딩이 아니라) 앉아 있으면 일어선다. */
 	void HandleSprintStandInput();

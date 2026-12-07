@@ -10,6 +10,7 @@
 
 class AFRPlayerController;
 class UFRFinishWidget;
+class UFRPresentationSubsystem;
 class UFRPauseWidget;
 class UFRRecordsWidget;
 class UFRRunHUDWidget;
@@ -97,6 +98,15 @@ private:
 	UFUNCTION()
 	void HandleFallPresentationChanged(bool bActive);
 
+	/** 시작·엔딩 연출 단계: 주행 화면을 숨기고, 엔딩이 원경에 닿으면 미뤄 둔 기록 창을 띄운다. */
+	void HandlePresentationPhaseChanged(EFRPresentationPhase Phase);
+
+	/** "FINISH!"·기록을 띄우고 잠시 뒤 선택 창을 연다. */
+	void ShowFinishResult(const FFRRunResult& Result);
+
+	/** 주행 화면은 타이틀(과 거기서 연 기록 화면)·연출 동안 숨긴다. */
+	void RefreshRunHUDVisibility();
+
 	/** HUD가 폰 빙의보다 먼저 시작하므로, 메뉴가 열린 채 빙의한 폰의 입력도 막는다. */
 	UFUNCTION()
 	void HandlePossessedPawnChanged(APawn* OldPawn, APawn* NewPawn);
@@ -139,6 +149,10 @@ private:
 	TObjectPtr<UFRRecordsWidget> Records;
 
 	TWeakObjectPtr<UFRRunSubsystem> RunSubsystem;
+	TWeakObjectPtr<UFRPresentationSubsystem> PresentationSubsystem;
+	/** 엔딩 연출이 끝나면 띄울 결과. */
+	FFRRunResult PendingFinishResult;
+	bool bFinishPending = false;
 	TWeakObjectPtr<AFRPlayerController> FRController;
 
 	UPROPERTY(Transient)

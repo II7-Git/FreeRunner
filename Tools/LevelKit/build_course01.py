@@ -157,6 +157,11 @@ STRUCTS = {
     'scaffold2': ((3.0, 3.0), [(T.SCAFFOLD_TIER, 0, 0, 0, (300, 300, 200), 0), (T.SCAFFOLD_TIER, 0, 1.5, 2.0, (300, 150, 200), 0)]),
 }
 # 'tall' structures block the roof and must leave PASSAGE_MIN free; 'parallel' ones run east-west along a roof side.
+# Rooftop structures removed after review, by structure label ('<building>_S<k>'). The random draws still run and the
+# footprint still counts as placed, so everything else on the roof stays exactly where it was.
+# H_c0r0S_0_S0 chimney body: stood between the intro shot camera and the start point (2026-12-07 user feedback).
+DRESS_REMOVED = {'H_c0r0S_0_S0'}
+
 TALL = {'bulkhead_tank', 'tank_stand', 'machine_room', 'cooling_tower', 'hvac_unit', 'chimney_breast', 'greenhouse',
         'duct_run', 'plywood', 'billboard', 'scaffold2'}
 PARALLEL = {'plywood', 'billboard', 'duct_run'}
@@ -625,8 +630,10 @@ def _dress_roof(b, lab, weights, keep, folder):
                 continue
             if nm in TALL and not _passage_ok(b, tall, fp):
                 continue
-            _place_parts('%s_S%d' % (lab, k), nm, x, y, b['h'], yaw, folder)
-            placed.append(fp); n += 1
+            if '%s_S%d' % (lab, k) not in DRESS_REMOVED:
+                _place_parts('%s_S%d' % (lab, k), nm, x, y, b['h'], yaw, folder)
+                n += 1
+            placed.append(fp)
             if nm in TALL:
                 tall.append(fp)
             break
