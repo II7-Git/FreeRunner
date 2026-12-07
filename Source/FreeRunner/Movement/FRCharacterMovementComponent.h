@@ -434,7 +434,7 @@ private:
 	float GetGapToWall(const FHitResult& Hit) const;
 	/** 입력 방향과 진행 방향 좌우로 MaxGap 안의 가장 가까운 벽을 찾는다. */
 	bool FindNearestWall(const FVector& Forward, const FVector& InputDir, float MaxGap, FHitResult& OutHit) const;
-	/** 머리와 발 높이 모두 벽인지. 아니면 옆으로 달리지 않고 오른다. */
+	/** 머리와 발 높이 모두 벽인지. 아니면 벽 달리기 각도여도 벽 동작을 하지 않는다. */
 	bool HasWallRunCoverage(const FHitResult& WallHit) const;
 	FVector GetCameraForward2D() const;
 	/** 발밑 Distance 안에 바닥이 있는지. */
