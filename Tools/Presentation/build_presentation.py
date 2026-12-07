@@ -23,7 +23,8 @@ PRESENTATION = {
     'walk_speed': 200.0,
     # 시작
     'intro_flight_time': 3.0,
-    'intro_flight_apex_height': 4000.0,
+    'intro_flight_max_lift': 4000.0,
+    'intro_walk_lead_time': 0.3,
     'intro_camera_offset': (-350.0, 130.0, 160.0),
     'intro_look_offset': (400.0, 0.0, 90.0),
     'intro_camera_fov': 75.0,

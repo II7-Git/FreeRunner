@@ -52,10 +52,13 @@ public:
 	void HoldAt(const FVector& Location, const FRotator& Rotation, float FOV);
 
 	/**
-	 * 두 자세 사이를 위로 솟는 곡선(2차 베지어)으로 날아간다. 직선으로 가면 배경 빌딩을 뚫고 지나가기 때문이다.
-	 * @param ApexHeight 두 끝 중 높은 쪽보다 곡선 조절점을 띄울 높이 (cm)
+	 * 두 자세 사이를 2차 베지어로 날아간다. Lift가 0이면 직선, 크면 가운데가 위로 휜 곡선 (건물을 넘을 때).
+	 * @param Lift 곡선 조절점을 두 끝의 가운데보다 띄울 높이 (cm)
 	 */
-	void PlayFlight(const FMinimalViewInfo& From, const FMinimalViewInfo& To, float Duration, float ApexHeight);
+	void PlayFlight(const FMinimalViewInfo& From, const FMinimalViewInfo& To, float Duration, float Lift);
+
+	/** PlayFlight와 같은 곡선 위의 점 (Alpha 0~1, 시간 보간 전). 경로가 막히는지 미리 확인할 때 쓴다. */
+	static FVector EvalFlightPath(const FVector& From, const FVector& To, float Lift, float Alpha);
 
 	void PlayOrbit(const FFROrbitShot& Shot);
 

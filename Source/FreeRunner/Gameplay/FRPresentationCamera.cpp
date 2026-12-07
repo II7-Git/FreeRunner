@@ -43,13 +43,12 @@ void AFRPresentationCamera::HoldAt(const FVector& Location, const FRotator& Rota
 }
 
 void AFRPresentationCamera::PlayFlight(
-	const FMinimalViewInfo& From, const FMinimalViewInfo& To, float Duration, float ApexHeight)
+	const FMinimalViewInfo& From, const FMinimalViewInfo& To, float Duration, float Lift)
 {
 	FlightFrom = From;
 	FlightTo = To;
 	FlightDuration = FMath::Max(Duration, KINDA_SMALL_NUMBER);
-	FlightControl = (From.Location + To.Location) * 0.5f;
-	FlightControl.Z = FMath::Max(From.Location.Z, To.Location.Z) + ApexHeight;
+	FlightControl = (From.Location + To.Location) * 0.5f + FVector(0.f, 0.f, Lift);
 
 	Shot = EShot::Flight;
 	Elapsed = 0.f;
@@ -137,6 +136,13 @@ void AFRPresentationCamera::FinishShot()
 		bFinishedNotified = true;
 		OnShotFinished.Broadcast();
 	}
+}
+
+FVector AFRPresentationCamera::EvalFlightPath(const FVector& From, const FVector& To, float Lift, float Alpha)
+{
+	const FVector Control = (From + To) * 0.5f + FVector(0.f, 0.f, Lift);
+	const float U = 1.f - Alpha;
+	return U * U * From + 2.f * U * Alpha * Control + Alpha * Alpha * To;
 }
 
 void AFRPresentationCamera::ApplyFlight(float Alpha)

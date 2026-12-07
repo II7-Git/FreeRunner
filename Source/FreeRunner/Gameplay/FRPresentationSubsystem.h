@@ -64,7 +64,11 @@ private:
 	void SetPhase(EFRPresentationPhase NewPhase);
 
 	// 시작
+	/** 비행이 끝나기 IntroWalkLeadTime 전: 캐릭터를 보이게 하고 걷기 시작. */
+	void StartIntroWalkIn();
 	void HandleIntroFlightFinished();
+	/** 타이틀 카메라에서 시작 숏까지 직선이 비어 있으면 0, 막히면 넘을 수 있는 가장 낮은 곡선 높이. */
+	float FindFlightLift(const FVector& From, const FVector& To) const;
 	void StartIntroStretch();
 	void HandleIntroStretchFinished();
 	void HandleIntroWalkFinished();
@@ -79,6 +83,9 @@ private:
 	 */
 	FMinimalViewInfo FindIntroShot(const AFRRunnerCharacter* Runner, const FVector& MarkFeet, const FRotator& Facing,
 		FVector& OutShotForward) const;
+	/** 걷기 시작점에서 출발 지점으로 가는 길에서 캐릭터가 처음 시작 숏 화면 안에 드는 지점까지의 거리 (cm). */
+	float FindDistanceIntoShot(
+		const FMinimalViewInfo& ShotView, const FVector& WalkStart, const FVector& MarkFeet) const;
 	/** 출발 지점 뒤로 걸어 들어올 시작점을 찾는다: 바닥이 이어지고 캡슐이 막히지 않는 가장 먼 거리. */
 	FVector FindWalkInStart(const AFRRunnerCharacter* Runner, const FVector& MarkFeet, const FVector& Forward) const;
 
@@ -113,6 +120,8 @@ private:
 	FVector IntroMarkFeet = FVector::ZeroVector;
 	FVector IntroForward = FVector::ForwardVector;
 	bool bIntroWalkDone = false;
+	bool bIntroFlightDone = false;
+	bool bIntroWalkStarted = false;
 	bool bIntroStretchDone = false;
 
 	/** 시작 연출 동안 쓰는 팔 풀기 몽타주 (PlayIntro에서 미리 읽는다). */

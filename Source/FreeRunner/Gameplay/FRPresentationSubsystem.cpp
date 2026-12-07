@@ -44,6 +44,16 @@ namespace FRPresentationDefaults
 	constexpr float IntroVisibleHeights[] = {30.f, 100.f, 170.f};
 	/** 시작 숏 확인용 구 반지름 (cm). 카메라가 벽에 너무 붙거나 틈새로만 보이는 자리를 거른다. */
 	constexpr float IntroShotProbeRadius = 15.f;
+	/** 비행 경로 확인: 곡선을 나누는 구간 수, 확인 구 반지름 (cm), 막히면 곡선을 올리는 단위 (cm). */
+	constexpr int32 FlightPathSegments = 16;
+	constexpr float FlightProbeRadius = 40.f;
+	constexpr float FlightLiftStep = 500.f;
+	/** 시작 숏 근처 마지막 구간은 옥상 구조물 옆으로 내려앉으므로 확인하지 않는다 (경로 비율). */
+	constexpr float FlightCheckEndAlpha = 0.9f;
+	/** 걸어오는 캐릭터가 화면에 들었는지: 길을 이 간격(cm)으로 보고, 캐릭터 가운데(발 + 이 높이)가 시야각의 이 비율 안이면 든 것으로 본다. */
+	constexpr float WalkVisibilityStep = 20.f;
+	constexpr float WalkVisibilityHeight = 90.f;
+	constexpr float WalkVisibilityFOVScale = 0.85f;
 	/** 건너뛰거나 엔딩을 닫을 때 게임 카메라로 넘어가는 시간 (초). */
 	constexpr float SkipBlendTime = 0.3f;
 	constexpr float OutroCloseBlendTime = 0.5f;
@@ -129,6 +139,7 @@ void UFRPresentationSubsystem::HandleShotFinished()
 	switch (Phase)
 	{
 	case EFRPresentationPhase::IntroFlight:
+	case EFRPresentationPhase::IntroWalkIn:
 		HandleIntroFlightFinished();
 		break;
 	case EFRPresentationPhase::OutroFront:
@@ -251,7 +262,20 @@ bool UFRPresentationSubsystem::PlayIntro(APlayerController* PC)
 	const FMinimalViewInfo ShotView = FindIntroShot(Character, IntroMarkFeet, Facing, ShotForward);
 
 	// 캐릭터는 카메라 뒤 걸어 들어올 자리에 숨겨 둔다 (비행 중에 보이지 않게).
-	const FVector WalkStart = FindWalkInStart(Character, IntroMarkFeet, ShotForward);
+	FVector WalkStart = FindWalkInStart(Character, IntroMarkFeet, ShotForward);
+	// 카메라가 멈추기 IntroWalkLeadTime 전에 캐릭터가 화면에 들어오도록 걷기 시작 시각을 맞춘다.
+	// 비행 시간 안에 못 들어오면 시작점을 출발 지점 쪽으로 당겨 비행과 함께 걷는다.
+	const float WalkSpeed = FMath::Max(S->WalkSpeed, 1.f);
+	const float TimeIntoShot = FindDistanceIntoShot(ShotView, WalkStart, IntroMarkFeet) / WalkSpeed;
+	float WalkDelay = S->IntroFlightTime - S->IntroWalkLeadTime - TimeIntoShot;
+	if (WalkDelay < 0.f)
+	{
+		const FVector Toward = (IntroMarkFeet - WalkStart).GetSafeNormal2D();
+		const float Pull =
+			FMath::Min(-WalkDelay * WalkSpeed, FVector::Dist2D(WalkStart, IntroMarkFeet) - S->WalkAcceptRadius * 2.f);
+		WalkStart += Toward * FMath::Max(Pull, 0.f);
+		WalkDelay = 0.f;
+	}
 	Character->ResetForRespawn(FTransform(Facing, WalkStart));
 	Character->SetPresentationHidden(true);
 	Character->DisableInput(PC);
@@ -262,7 +286,19 @@ bool UFRPresentationSubsystem::PlayIntro(APlayerController* PC)
 	Camera->HoldAt(From.Location, From.Rotation, From.FOV);
 	PC->SetViewTarget(Camera);
 	SetPhase(EFRPresentationPhase::IntroFlight);
-	Camera->PlayFlight(From, ShotView, S->IntroFlightTime, S->IntroFlightApexHeight);
+	bIntroFlightDone = false;
+	bIntroWalkStarted = false;
+	bIntroWalkDone = false;
+	Camera->PlayFlight(From, ShotView, S->IntroFlightTime, FindFlightLift(From.Location, ShotView.Location));
+	if (WalkDelay > KINDA_SMALL_NUMBER)
+	{
+		GetWorld()->GetTimerManager().SetTimer(
+			StepTimer, this, &UFRPresentationSubsystem::StartIntroWalkIn, WalkDelay, false);
+	}
+	else
+	{
+		StartIntroWalkIn();
+	}
 	return true;
 }
 
@@ -370,7 +406,72 @@ FVector UFRPresentationSubsystem::FindWalkInStart(
 	return MarkFeet;
 }
 
+float UFRPresentationSubsystem::FindDistanceIntoShot(
+	const FMinimalViewInfo& ShotView, const FVector& WalkStart, const FVector& MarkFeet) const
+{
+	const FRotationMatrix View(ShotView.Rotation);
+	const FVector Forward = View.GetUnitAxis(EAxis::X);
+	const FVector Right = View.GetUnitAxis(EAxis::Y);
+	const float MaxTan =
+		FMath::Tan(FMath::DegreesToRadians(ShotView.FOV * 0.5f)) * FRPresentationDefaults::WalkVisibilityFOVScale;
+	const FVector Chest(0.f, 0.f, FRPresentationDefaults::WalkVisibilityHeight);
+	const float Length = FVector::Dist2D(WalkStart, MarkFeet);
+	const FVector Direction = (MarkFeet - WalkStart).GetSafeNormal2D();
+	for (float Distance = 0.f; Distance < Length; Distance += FRPresentationDefaults::WalkVisibilityStep)
+	{
+		const FVector ToPoint = WalkStart + Direction * Distance + Chest - ShotView.Location;
+		const float Depth = FVector::DotProduct(ToPoint, Forward);
+		if (Depth > 0.f && FMath::Abs(FVector::DotProduct(ToPoint, Right)) <= Depth * MaxTan)
+		{
+			return Distance;
+		}
+	}
+	return Length;
+}
+
+float UFRPresentationSubsystem::FindFlightLift(const FVector& From, const FVector& To) const
+{
+	const UFRPresentationSettings* S = Settings;
+	UWorld* World = GetWorld();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FRIntroFlight), false, Runner.Get());
+	const FCollisionShape Probe = FCollisionShape::MakeSphere(FRPresentationDefaults::FlightProbeRadius);
+	const int32 CheckedSegments =
+		FMath::CeilToInt32(FRPresentationDefaults::FlightPathSegments * FRPresentationDefaults::FlightCheckEndAlpha);
+
+	for (float Lift = 0.f; Lift <= S->IntroFlightMaxLift; Lift += FRPresentationDefaults::FlightLiftStep)
+	{
+		bool bClear = true;
+		FVector Prev = From;
+		for (int32 Index = 1; Index <= CheckedSegments && bClear; ++Index)
+		{
+			const float Alpha = static_cast<float>(Index) / FRPresentationDefaults::FlightPathSegments;
+			const FVector Next = AFRPresentationCamera::EvalFlightPath(From, To, Lift, Alpha);
+			bClear = !World->SweepTestByChannel(Prev, Next, FQuat::Identity, ECC_Camera, Probe, Params);
+			Prev = Next;
+		}
+		if (bClear)
+		{
+			return Lift;
+		}
+	}
+	UE_LOG(LogFRGameplay, Log, TEXT("시작 연출: 비행 경로가 막혀 가장 높은 곡선으로 날아갑니다."));
+	return S->IntroFlightMaxLift;
+}
+
 void UFRPresentationSubsystem::HandleIntroFlightFinished()
+{
+	bIntroFlightDone = true;
+	if (!bIntroWalkStarted)
+	{
+		StartIntroWalkIn();
+	}
+	else
+	{
+		TryIntroHandoff();
+	}
+}
+
+void UFRPresentationSubsystem::StartIntroWalkIn()
 {
 	AFRRunnerCharacter* Character = Runner.Get();
 	const UFRPresentationSettings* S = GetSettings();
@@ -379,6 +480,7 @@ void UFRPresentationSubsystem::HandleIntroFlightFinished()
 		Cancel();
 		return;
 	}
+	bIntroWalkStarted = true;
 	Character->SetPresentationHidden(false);
 	SetPhase(EFRPresentationPhase::IntroWalkIn);
 
@@ -438,7 +540,7 @@ void UFRPresentationSubsystem::HandleIntroWalkFinished()
 
 void UFRPresentationSubsystem::TryIntroHandoff()
 {
-	if (Phase == EFRPresentationPhase::IntroWalkIn && bIntroWalkDone && bIntroStretchDone)
+	if (Phase == EFRPresentationPhase::IntroWalkIn && bIntroFlightDone && bIntroWalkDone && bIntroStretchDone)
 	{
 		StartIntroHandoff();
 	}
