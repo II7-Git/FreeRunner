@@ -8,6 +8,7 @@
 #include "Gameplay/FRPresentationSubsystem.h"
 #include "World/FRGoalBeacon.h"
 #include "Character/FRRunnerCharacter.h"
+#include "Character/FRMovementFeedbackComponent.h"
 #include "Core/FRLogChannels.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -461,6 +462,10 @@ void UFRRunSubsystem::ExecuteRespawn()
 		return;
 	}
 	Runner->ResetForRespawn(GetSafeRespawnTransform(Target, Runner));
+	if (UFRMovementFeedbackComponent* Feedback = Runner->GetMovementFeedback())
+	{
+		Feedback->NotifyRespawned();
+	}
 }
 
 void UFRRunSubsystem::NotifyBonusCollected(AFRTimeBonusPickup* Pickup)

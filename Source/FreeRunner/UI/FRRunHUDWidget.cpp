@@ -4,8 +4,14 @@
 #include "UI/FRUIFormat.h"
 #include "Core/FRLogChannels.h"
 #include "Gameplay/FRRunSubsystem.h"
+#include "Character/FRRunnerCharacter.h"
 #include "Animation/WidgetAnimation.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/TextBlock.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 
 namespace FRRunHUD
 {
@@ -17,6 +23,18 @@ namespace FRRunHUD
 	constexpr int32 MaxShownCentiseconds = 99 * CentisecondsPerMinute + 59 * CentisecondsPerSecond + 99;
 	const TCHAR Glyphs[] = TEXT("0123456789:.");
 	constexpr int32 GlyphCount = UE_ARRAY_COUNT(Glyphs) - 1;
+	/** 효과음 글자를 캐릭터 가슴 높이 (캡슐 가운데에서 이만큼 위, cm) 기준으로 놓는다. */
+	constexpr float ActionWordAnchorHeight = 30.f;
+	/** 효과음 글자를 화면 가장자리에서 이만큼 안쪽에 둔다 (화면 단위). */
+	constexpr float ActionWordScreenMargin = 160.f;
+
+	FFRActionWordSet MakeWords(std::initializer_list<FText> Words, const FLinearColor& Color)
+	{
+		FFRActionWordSet Set;
+		Set.Words = Words;
+		Set.Color = Color;
+		return Set;
+	}
 }
 
 UFRRunHUDWidget::UFRRunHUDWidget(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
@@ -24,6 +42,21 @@ UFRRunHUDWidget::UFRRunHUDWidget(const FObjectInitializer& ObjectInitializer) : 
 	BonusExclamations = {
 		INVTEXT("FUNKY!"), INVTEXT("SWEET!"), INVTEXT("GROOVY!"), INVTEXT("SMOOTH!"), INVTEXT("NICE!")};
 	ReadyMessage = INVTEXT("LEAVE THE ROOF TO START!");
+
+	// 미국 카툰 팔레트 (build_run_ui.py COL과 같은 색).
+	const FLinearColor Yellow(1.f, 0.78f, 0.05f);
+	const FLinearColor Magenta(1.f, 0.08f, 0.55f);
+	const FLinearColor Cyan(0.05f, 0.75f, 1.f);
+	const FLinearColor Lime(0.2f, 1.f, 0.25f);
+	const FLinearColor Orange(1.f, 0.35f, 0.03f);
+	using FRRunHUD::MakeWords;
+	WallJumpWords = MakeWords({INVTEXT("BOING!"), INVTEXT("BOUNCE!"), INVTEXT("KAPOW!")}, Yellow);
+	WallRunWords = MakeWords({INVTEXT("ZOOM!"), INVTEXT("WHEEE!"), INVTEXT("VROOM!")}, Magenta);
+	HeavyLandWords = MakeWords({INVTEXT("WHAM!"), INVTEXT("THUD!"), INVTEXT("BAM!")}, Orange);
+	SlideWords = MakeWords({INVTEXT("SKRRT!"), INVTEXT("SWOOSH!")}, Cyan);
+	ClimbBoostWords = MakeWords({INVTEXT("HUP!"), INVTEXT("HYAH!")}, Lime);
+	ParapetJumpWords = MakeWords({INVTEXT("WHOOSH!"), INVTEXT("YEEHAW!")}, Cyan);
+	SpeedBurstWords = MakeWords({INVTEXT("TURBO!"), INVTEXT("ZIP!")}, Yellow);
 }
 
 void UFRRunHUDWidget::NativeOnInitialized()
@@ -64,6 +97,10 @@ void UFRRunHUDWidget::NativeOnInitialized()
 	BonusPopup->SetVisibility(ESlateVisibility::Collapsed);
 	BonusTagText->SetVisibility(ESlateVisibility::Collapsed);
 	FallText->SetVisibility(ESlateVisibility::Collapsed);
+	if (ActionWordBox)
+	{
+		ActionWordBox->SetVisibility(ESlateVisibility::Collapsed);
+	}
 	HandleRunStateChanged(IsValid(Run) ? Run->GetRunState() : EFRRunState::Ready);
 }
 
@@ -79,7 +116,120 @@ void UFRRunHUDWidget::NativeDestruct()
 	}
 	DebugRunChangedHandle.Reset();
 	RunSubsystem.Reset();
+	ClearRunner();
 	Super::NativeDestruct();
+}
+
+void UFRRunHUDWidget::SetRunner(APawn* Pawn)
+{
+	if (Pawn == BoundPawn.Get() && BoundFeedback.IsValid())
+	{
+		return;
+	}
+	ClearRunner();
+	const AFRRunnerCharacter* Runner = Cast<AFRRunnerCharacter>(Pawn);
+	UFRMovementFeedbackComponent* Feedback = IsValid(Runner) ? Runner->GetMovementFeedback() : nullptr;
+	if (!IsValid(Feedback))
+	{
+		return;
+	}
+	BoundPawn = Pawn;
+	BoundFeedback = Feedback;
+	MovementEventHandle = Feedback->OnMovementEvent.AddUObject(this, &UFRRunHUDWidget::HandleMovementEvent);
+}
+
+void UFRRunHUDWidget::ClearRunner()
+{
+	if (UFRMovementFeedbackComponent* Feedback = BoundFeedback.Get())
+	{
+		Feedback->OnMovementEvent.Remove(MovementEventHandle);
+	}
+	MovementEventHandle.Reset();
+	BoundFeedback.Reset();
+	BoundPawn.Reset();
+}
+
+void UFRRunHUDWidget::HandleMovementEvent(EFRMovementEvent Event, const FFRMovementEventContext& Context)
+{
+	switch (Event)
+	{
+	case EFRMovementEvent::WallJumped:
+		ShowActionWord(WallJumpWords);
+		break;
+	case EFRMovementEvent::WallRunStarted:
+		ShowActionWord(WallRunWords);
+		break;
+	case EFRMovementEvent::Landed:
+		if (Context.Strength >= HeavyLandWordSpeed)
+		{
+			ShowActionWord(HeavyLandWords);
+		}
+		break;
+	case EFRMovementEvent::SlideStarted:
+		ShowActionWord(SlideWords);
+		break;
+	case EFRMovementEvent::ClimbBoosted:
+		ShowActionWord(ClimbBoostWords);
+		break;
+	case EFRMovementEvent::ParapetJumped:
+		ShowActionWord(ParapetJumpWords);
+		break;
+	case EFRMovementEvent::SpeedBurst:
+		ShowActionWord(SpeedBurstWords);
+		break;
+	default:
+		break;
+	}
+}
+
+void UFRRunHUDWidget::ShowActionWord(FFRActionWordSet& Set)
+{
+	const UWorld* World = GetWorld();
+	if (!ActionWordBox || !ActionWordText || Set.Words.Num() == 0 || !World || !IsVisible())
+	{
+		return;
+	}
+	const double Now = World->GetRealTimeSeconds();
+	if (Now - LastActionWordTime < ActionWordCooldown)
+	{
+		return;
+	}
+	const AFRRunnerCharacter* Runner = Cast<AFRRunnerCharacter>(BoundPawn.Get());
+	APlayerController* PC = GetOwningPlayer();
+	if (!IsValid(Runner) || !IsValid(PC))
+	{
+		return;
+	}
+	// 캐릭터 가슴의 화면 위치 옆에 둔다. 화면 밖(뒤)이면 띄우지 않는다.
+	FVector2D Anchor;
+	const FVector Chest = Runner->GetActorLocation() + FVector(0.f, 0.f, FRRunHUD::ActionWordAnchorHeight);
+	if (!UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(PC, Chest, Anchor, false))
+	{
+		return;
+	}
+	LastActionWordTime = Now;
+	bActionWordRight = !bActionWordRight;
+	const float Side = bActionWordRight ? 1.f : -1.f;
+	const FVector2D ViewSize =
+		UWidgetLayoutLibrary::GetViewportSize(this) / UWidgetLayoutLibrary::GetViewportScale(this);
+	const float Margin = FRRunHUD::ActionWordScreenMargin;
+	FVector2D Position = Anchor + FVector2D(ActionWordOffset.X * Side, ActionWordOffset.Y);
+	Position.X = FMath::Clamp(Position.X, Margin, FMath::Max(Margin, ViewSize.X - Margin));
+	Position.Y = FMath::Clamp(Position.Y, Margin, FMath::Max(Margin, ViewSize.Y - Margin));
+	if (UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(ActionWordBox->Slot))
+	{
+		CanvasSlot->SetPosition(Position);
+	}
+	ActionWordBox->SetRenderTransformAngle(Side * FMath::FRandRange(ActionWordAngle.Min, ActionWordAngle.Max));
+
+	ActionWordText->SetText(Set.Words[Set.Next % Set.Words.Num()]);
+	Set.Next = (Set.Next + 1) % Set.Words.Num();
+	ActionWordText->SetColorAndOpacity(FSlateColor(Set.Color));
+	ActionWordBox->SetVisibility(ESlateVisibility::HitTestInvisible);
+	if (ActionWordAnim)
+	{
+		PlayAnimation(ActionWordAnim);
+	}
 }
 
 void UFRRunHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -89,6 +239,17 @@ void UFRRunHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	if (CachedRunState == EFRRunState::Running)
 	{
 		RefreshTime(false);
+	}
+	// 효과음 글자는 애니메이션 길이가 지나면 숨긴다. 프레임이 크게 튀면 마지막 키(투명도 0)가 적용되지 않고
+	// 반투명한 글자가 남는 경우가 있었다 (2026-12-08 PIE).
+	if (ActionWordBox && ActionWordBox->GetVisibility() != ESlateVisibility::Collapsed)
+	{
+		const UWorld* World = GetWorld();
+		const float WordLength = ActionWordAnim ? ActionWordAnim->GetEndTime() : 0.f;
+		if (World && World->GetRealTimeSeconds() - LastActionWordTime > WordLength)
+		{
+			ActionWordBox->SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
 }
 
@@ -172,6 +333,10 @@ void UFRRunHUDWidget::HandleRunStateChanged(EFRRunState NewState)
 		BonusPopup->SetVisibility(ESlateVisibility::Collapsed);
 		BonusTagText->SetVisibility(ESlateVisibility::Collapsed);
 		FallText->SetVisibility(ESlateVisibility::Collapsed);
+		if (ActionWordBox)
+		{
+			ActionWordBox->SetVisibility(ESlateVisibility::Collapsed);
+		}
 		NextExclamation = 0;
 	}
 	RefreshStats();

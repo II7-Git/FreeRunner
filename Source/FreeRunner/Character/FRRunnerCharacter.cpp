@@ -3,6 +3,7 @@
 #include "Character/FRRunnerCharacter.h"
 #include "Movement/FRCharacterMovementComponent.h"
 #include "Character/FRMovementFeedbackComponent.h"
+#include "Character/FRMovementFXComponent.h"
 #include "Core/FRLogChannels.h"
 #include "Gameplay/FRRunSubsystem.h"
 #include "Animation/AnimInstance.h"
@@ -52,6 +53,7 @@ AFRRunnerCharacter::AFRRunnerCharacter(const FObjectInitializer& ObjectInitializ
 	FallPostProcess->BlendWeight = 0.f;
 
 	MovementFeedback = CreateDefaultSubobject<UFRMovementFeedbackComponent>(TEXT("MovementFeedback"));
+	MovementFX = CreateDefaultSubobject<UFRMovementFXComponent>(TEXT("MovementFX"));
 
 	static ConstructorHelpers::FObjectFinder<UInputAction> SprintActionFinder(
 		FRRunnerCharacter::DefaultSprintActionPath);
@@ -387,7 +389,7 @@ void AFRRunnerCharacter::Tick(float DeltaSeconds)
 			bFallImpactPlayed = true;
 			if (IsValid(MovementFeedback))
 			{
-				MovementFeedback->NotifyFallImpact();
+				MovementFeedback->NotifyFallImpact(Hit.ImpactPoint, Hit.ImpactNormal);
 			}
 		}
 	}
@@ -410,6 +412,10 @@ void AFRRunnerCharacter::EnterFallRagdoll()
 	CancelParapetJump();
 	CancelBufferedJump();
 	StopScriptedWalk();
+	if (IsValid(MovementFeedback))
+	{
+		MovementFeedback->NotifyFallStarted();
+	}
 
 	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
 	Movement->CancelWallRunUp();

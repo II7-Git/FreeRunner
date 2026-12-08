@@ -193,6 +193,9 @@ public:
 	/** 진행 중인 벽 달리기를 끊는다 (리스폰 등). */
 	void CancelWallRun();
 
+	/** 지금(또는 마지막) 벽 달리기 벽의 바깥 법선 (수평). 벽 차고 점프 직후에도 찬 벽의 법선이다. */
+	FVector GetWallRunNormal() const { return WallRunNormal; }
+
 	FFROnWallRunStartedSignature OnWallRunStarted;
 	FFROnWallRunEndedSignature OnWallRunEnded;
 	/** 벽 달리기 중 벽을 차고 뛰었다. */

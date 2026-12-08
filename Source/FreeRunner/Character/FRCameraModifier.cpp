@@ -8,6 +8,16 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
 
+namespace FRCameraModifier
+{
+	/** 카메라를 물릴 때 벽을 확인하는 구의 반지름 (cm). 샘플 리그의 카메라 충돌 탐침과 비슷한 크기. */
+	constexpr float PullBackProbeRadius = 12.f;
+	/** 막힌 곳에서 이만큼 앞에 멈춘다 (cm). */
+	constexpr float PullBackWallMargin = 8.f;
+	/** 막혔다가 풀릴 때 다시 뒤로 가는 빠르기 (FInterpTo 속도). 막힐 때는 바로 당긴다. */
+	constexpr float PullBackRecoverSpeed = 4.f;
+}
+
 UFRMovementFeedbackComponent* UFRCameraModifier::GetFeedback()
 {
 	APawn* Pawn = CameraOwner ? CameraOwner->GetViewTargetPawn() : nullptr;
@@ -38,10 +48,42 @@ void UFRCameraModifier::ModifyCamera(float DeltaTime, FVector ViewLocation, FRot
 		Feedback->UpdateFeedback(static_cast<float>(FApp::GetDeltaTime()));
 	}
 
+	ApplyPullBack(*Feedback, NewViewLocation, NewViewRotation);
+
 	NewFOV += Feedback->GetFOVBonus();
 	NewViewRotation.Roll += Feedback->GetRoll();
 	NewViewRotation.Pitch -= Feedback->GetShakePitch();
 	NewViewLocation.Z -= Feedback->GetShakeDrop();
+}
+
+void UFRCameraModifier::ApplyPullBack(
+	const UFRMovementFeedbackComponent& Feedback, FVector& ViewLocation, const FRotator& ViewRotation)
+{
+	using namespace FRCameraModifier;
+	const float Desired = Feedback.GetCameraPullBack();
+	const UWorld* World = GetWorld();
+	if (Desired <= KINDA_SMALL_NUMBER || !World)
+	{
+		AppliedPullBack = 0.f;
+		return;
+	}
+	// 샘플 리그가 이미 벽을 피한 위치에서 시선 반대쪽(+ 조금 위)으로 물린다. 벽에 막히면 그 앞까지만.
+	const FVector Offset = -ViewRotation.Vector() * Desired + FVector(0.f, 0.f, Feedback.GetCameraLift());
+	const FVector Target = ViewLocation + Offset;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FRCameraPullBack), false, CachedPawn.Get());
+	FHitResult Hit;
+	float Allowed = 1.f;
+	if (World->SweepSingleByChannel(Hit, ViewLocation, Target, FQuat::Identity, ECC_Camera,
+			FCollisionShape::MakeSphere(PullBackProbeRadius), Params))
+	{
+		const float Length = Offset.Size();
+		Allowed = Length > KINDA_SMALL_NUMBER ? FMath::Max(Hit.Distance - PullBackWallMargin, 0.f) / Length : 0.f;
+	}
+	// 벽에 막히면 바로 당기고, 풀리면 천천히 돌아간다 (모퉁이를 돌 때 카메라가 튀지 않게).
+	AppliedPullBack = Allowed < AppliedPullBack
+		? Allowed
+		: FMath::FInterpTo(AppliedPullBack, Allowed, static_cast<float>(FApp::GetDeltaTime()), PullBackRecoverSpeed);
+	ViewLocation += Offset * AppliedPullBack;
 }
 
 void UFRCameraModifier::ModifyPostProcess(

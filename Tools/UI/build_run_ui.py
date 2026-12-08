@@ -2,7 +2,8 @@
 """FreeRunner 게임 UI 위젯 블루프린트를 만든다 (에디터 Python, MCP execute_python에서 exec).
 
 만드는 것 (/Game/FreeRunner/UI):
-  WBP_RunHUD  (부모 UFRRunHUDWidget) - 오른쪽 아래 기록 시간, 대기 안내, 낙하 배너, 보너스 팝업
+  WBP_RunHUD  (부모 UFRRunHUDWidget) - 오른쪽 아래 기록 시간, 대기 안내, 낙하 배너, 보너스 팝업,
+              파쿠르 동작 만화 효과음 글자 (ActionWordBox/ActionWordText, 2026-12-08)
   WBP_Finish  (부모 UFRFinishWidget) - FINISH! + 기록, 결과 창 + BACK TO START? YES / NO
   WBP_Title   (부모 UFRTitleWidget) - FREE RUNNER + 최고 기록, START / RECORDS / QUIT
   WBP_Pause   (부모 UFRPauseWidget) - PAUSED, RESUME / RESTART / RECORDS / TITLE
@@ -253,8 +254,27 @@ def build_run_hud():
     secs = _text(bp, 'BonusSecondsText', popup, '-3s', 64, 'green', outline=6, justify='center', angle=4.0)
     _box_slot(secs, 'center', pad=(0, -18, 0, 0))
 
+    # 만화 효과음 글자 ("BOING!"): 캔버스 왼쪽 위 기준 + 가운데 정렬. 위치·기울기·색은 C++이 띄울 때 정한다.
+    # 바깥 상자는 C++이 기울이고, 애니메이션은 안쪽 글자만 움직인다 (같은 위젯이면 애니메이션이 각도를 덮는다).
+    action_box = _add(bp, unreal.VerticalBox, 'ActionWordBox', root)
+    _canvas_slot(action_box, (0, 0), (0.5, 0.5), (400, 300))
+    _pivot_center(action_box)
+    action = _text(bp, 'ActionWordText', action_box, 'BOING!', 84, 'yellow', outline=7, justify='center')
+    _box_slot(action, 'center')
+    _pivot_center(action)
+
     if not wbs.compile_widget_blueprint(bp):
         raise RuntimeError('WBP_RunHUD 컴파일 실패')
+
+    # 효과음 글자: 쾅 튀어나와 흔들리고 → 살짝 커지며 떠올라 사라짐 (0.75초)
+    L = 0.75
+    a = _anim(bp, 'ActionWordAnim', L)
+    b = _bind(bp, a, action)
+    _transform_track(b, L,
+                     angle=[(0, -10), (0.08, 6), (0.16, -3), (0.24, 0)],
+                     translation_y=[(0, 20), (0.08, 0), (0.5, -10), (L, -45)],
+                     **_scale([(0, 0.1), (0.08, 1.45), (0.16, 0.9), (0.24, 1.05), (0.32, 1.0), (L, 1.15)]))
+    _opacity_track(b, L, [(0, 0.0), (0.04, 1.0), (0.5, 1.0), (L, 0.0)])
 
     # 보너스 팝업: 튀어나와 크게 → 흔들리며 자리 잡고 → 위로 떠오르며 사라짐 (1.3초)
     L = 1.3

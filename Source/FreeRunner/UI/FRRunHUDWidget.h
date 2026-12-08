@@ -5,17 +5,36 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Core/FRTypes.h"
+#include "Character/FRMovementFeedbackComponent.h"
 #include "FRRunHUDWidget.generated.h"
 
+class APawn;
 class UTextBlock;
 class UWidgetAnimation;
 class UFRRunSubsystem;
+
+/** 만화 효과음 글자 한 종류: 차례로 돌려 쓰는 말과 색. */
+USTRUCT(BlueprintType)
+struct FREERUNNER_API FFRActionWordSet
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|UI")
+	TArray<FText> Words;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|UI")
+	FLinearColor Color = FLinearColor::White;
+
+	/** 다음에 쓸 말 (Words 안에서 돈다). */
+	int32 Next = 0;
+};
 
 /**
  * 주행 중 화면 (WBP_RunHUD의 부모).
  * 오른쪽 아래 기록 시간·횟수, 대기 안내, 낙하 배너, 보너스 감탄사 팝업을 보여 준다.
  * UFRRunSubsystem 델리게이트를 스스로 구독하고, 시간 글자만 화면 값이 바뀔 때 Tick에서 갱신한다.
  * 생김새와 애니메이션은 WBP가, 언제 무엇을 띄울지는 이 클래스가 정한다.
+ * 파쿠르 동작마다 캐릭터 옆에 만화 효과음 글자("BOING!")를 띄운다 (2026-12-08). AFRHUD가 SetRunner로 캐릭터를 넘긴다.
  */
 UCLASS(Abstract)
 class FREERUNNER_API UFRRunHUDWidget : public UUserWidget
@@ -24,6 +43,9 @@ class FREERUNNER_API UFRRunHUDWidget : public UUserWidget
 
 public:
 	UFRRunHUDWidget(const FObjectInitializer& ObjectInitializer);
+
+	/** 효과음 글자를 띄울 캐릭터 (빙의한 폰이 바뀔 때마다 AFRHUD가 부른다). 러너가 아니면 구독만 푼다. */
+	void SetRunner(APawn* Pawn);
 
 protected:
 	virtual void NativeOnInitialized() override;
@@ -73,6 +95,55 @@ protected:
 	UPROPERTY(Transient, meta = (BindWidgetAnimOptional))
 	TObjectPtr<UWidgetAnimation> FallAnim;
 
+	/** 만화 효과음 글자 묶음 (캔버스 왼쪽 위 기준, 가운데 정렬). 위치·기울기는 띄울 때 정하고 애니메이션은 안쪽 글자를 움직인다. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> ActionWordBox;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> ActionWordText;
+
+	UPROPERTY(Transient, meta = (BindWidgetAnimOptional))
+	TObjectPtr<UWidgetAnimation> ActionWordAnim;
+
+	// ---- 만화 효과음 글자 (동작별) ----
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FFRActionWordSet WallJumpWords;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FFRActionWordSet WallRunWords;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FFRActionWordSet HeavyLandWords;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FFRActionWordSet SlideWords;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FFRActionWordSet ClimbBoostWords;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FFRActionWordSet ParapetJumpWords;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FFRActionWordSet SpeedBurstWords;
+
+	/** 이 낙하 속도(cm/s) 이상으로 착지해야 착지 글자를 띄운다 (자잘한 착지마다 뜨면 시끄럽다). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords", meta = (ClampMin = "0"))
+	float HeavyLandWordSpeed = 1100.f;
+
+	/** 글자 사이 최소 간격 (초, 실제 시간). 연속 동작에서 글자가 겹쳐 읽히지 않게. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords", meta = (ClampMin = "0"))
+	float ActionWordCooldown = 0.35f;
+
+	/** 캐릭터 가슴 화면 위치에서 글자를 놓는 거리 (화면 단위, 좌우는 번갈아). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FVector2D ActionWordOffset = FVector2D(230.f, -150.f);
+
+	/** 글자 기울기 범위 (도, 좌우에 따라 부호가 바뀐다). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FFloatInterval ActionWordAngle = FFloatInterval(6.f, 14.f);
+
 	/** 보너스를 먹을 때마다 차례로 돌려 쓰는 감탄사. 연달아 같은 말이 나오지 않는다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI")
 	TArray<FText> BonusExclamations;
@@ -94,6 +165,10 @@ private:
 	UFUNCTION()
 	void HandleFallPresentationChanged(bool bActive);
 
+	void HandleMovementEvent(EFRMovementEvent Event, const FFRMovementEventContext& Context);
+	void ShowActionWord(FFRActionWordSet& Set);
+	void ClearRunner();
+
 	void RefreshStats();
 	void RefreshTime(bool bForce);
 	void SetTimeChar(int32 Index, TCHAR Char);
@@ -108,4 +183,11 @@ private:
 	/** '0'~'9', ':', '.' 글자 FText를 미리 만들어 두고 매 프레임 재사용한다. */
 	TArray<FText, TInlineAllocator<12>> GlyphTexts;
 	int32 NextExclamation = 0;
+
+	TWeakObjectPtr<UFRMovementFeedbackComponent> BoundFeedback;
+	TWeakObjectPtr<APawn> BoundPawn;
+	FDelegateHandle MovementEventHandle;
+	/** 마지막 글자를 띄운 실제 시각과 좌우 (번갈아 놓는다). */
+	double LastActionWordTime = -1000.0;
+	bool bActionWordRight = true;
 };

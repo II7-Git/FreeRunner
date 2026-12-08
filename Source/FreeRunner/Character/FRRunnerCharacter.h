@@ -9,6 +9,7 @@
 
 class UFRCharacterMovementComponent;
 class UFRMovementFeedbackComponent;
+class UFRMovementFXComponent;
 class UFRRunSubsystem;
 class UPostProcessComponent;
 class UInputAction;
@@ -30,6 +31,8 @@ public:
 	/** FreeRunner 이동 컴포넌트. 생성자에서 교체하므로 항상 유효하다. */
 	UFUNCTION(BlueprintPure, Category = "FreeRunner|Character")
 	UFRCharacterMovementComponent* GetFRMovementComponent() const;
+
+	UFRMovementFeedbackComponent* GetMovementFeedback() const { return MovementFeedback; }
 
 	/**
 	 * 진행 중인 파쿠르 동작(몽타주)과 이동 상태를 끊고 지정한 위치·방향으로 옮긴다.
@@ -245,6 +248,10 @@ protected:
 	/** 속도감 연출(시야각·기울임·착지 흔들림·속도선·바람 소리)의 설정과 상태. 조정값은 BP_FRRunner에서 바꾼다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FreeRunner|Feedback")
 	TObjectPtr<UFRMovementFeedbackComponent> MovementFeedback;
+
+	/** 파쿠르 동작 이펙트 (만화·네온풍 나이아가라). 이펙트 목록은 DA_FX. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FreeRunner|Feedback")
+	TObjectPtr<UFRMovementFXComponent> MovementFX;
 
 	/** 낙하 연출 화면 효과(회색·비네트). 평소에는 가중치 0이다. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FreeRunner|Fall")
