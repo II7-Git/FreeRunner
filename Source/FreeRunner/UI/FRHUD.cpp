@@ -91,6 +91,7 @@ void AFRHUD::BeginPlay()
 		if (IsValid(RunHUD))
 		{
 			RunHUD->AddToViewport();
+			RunHUD->SetRunner(PC->GetPawn());
 		}
 	}
 	else
@@ -283,6 +284,10 @@ void AFRHUD::RefreshRunHUDVisibility()
 
 void AFRHUD::HandlePossessedPawnChanged(APawn* OldPawn, APawn* NewPawn)
 {
+	if (IsValid(RunHUD))
+	{
+		RunHUD->SetRunner(NewPawn);
+	}
 	APlayerController* PC = GetOwningPlayerController();
 	if (bUIInputActive && IsValid(NewPawn) && IsValid(PC))
 	{

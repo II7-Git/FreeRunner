@@ -6,6 +6,7 @@
 #include "Gameplay/FRRunSubsystem.h"
 #include "Core/FRSoundSet.h"
 #include "Components/AudioComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Sound/SoundBase.h"
@@ -21,6 +22,14 @@ namespace FRMovementFeedback
 	constexpr float MinShakeStrength = 0.25f;
 	/** 낙하 속도선이 최대가 되는 속도 = SpeedLinesFallSpeed × 이 배수. */
 	constexpr float FallSpeedLinesFullScale = 1.5f;
+	/** 벽 오르기 시작 이펙트를 놓을 높이 (발에서, cm): 무릎께 벽을 차는 곳. */
+	constexpr float ClimbFXHeight = 50.f;
+	/** 박차기 이펙트 높이 (발에서, cm): 손이 벽 위를 짚는 곳. */
+	constexpr float BoostFXHeight = 160.f;
+	/** 점수 오브젝트 이펙트 높이 (발에서, cm). */
+	constexpr float BonusFXHeight = 100.f;
+	/** 질주 돌입 충격파 높이 (발에서, cm): 몸 가운데를 감싸는 세로 링. */
+	constexpr float SpeedBurstFXHeight = 90.f;
 
 	float RangeAlpha(float Min, float Max, float Value)
 	{
@@ -48,7 +57,12 @@ void UFRMovementFeedbackComponent::BeginPlay()
 	Owner->LandedDelegate.AddDynamic(this, &UFRMovementFeedbackComponent::HandleLanded);
 	if (UWorld* World = GetWorld())
 	{
-		RunSubsystem = World->GetSubsystem<UFRRunSubsystem>();
+		UFRRunSubsystem* Run = World->GetSubsystem<UFRRunSubsystem>();
+		RunSubsystem = Run;
+		if (IsValid(Run))
+		{
+			Run->OnBonusCollected.AddDynamic(this, &UFRMovementFeedbackComponent::HandleBonusCollected);
+		}
 	}
 
 	// 효과음 목록은 작은 데이터 에셋이라 시작할 때 한 번 동기 로드한다.
@@ -57,6 +71,8 @@ void UFRMovementFeedbackComponent::BeginPlay()
 	{
 		BoundMovement = Movement;
 		Movement->OnWallRunStarted.AddUObject(this, &UFRMovementFeedbackComponent::HandleWallRunStarted);
+		Movement->OnWallRunEnded.AddUObject(this, &UFRMovementFeedbackComponent::HandleWallRunEnded);
+		Movement->OnSlideChanged.AddUObject(this, &UFRMovementFeedbackComponent::HandleSlideChanged);
 		Movement->OnWallRunUpStarted.AddUObject(this, &UFRMovementFeedbackComponent::HandleWallRunUpStarted);
 		Movement->OnWallRunUpBoosted.AddUObject(this, &UFRMovementFeedbackComponent::HandleWallRunUpBoosted);
 		Movement->OnWallJumped.AddUObject(this, &UFRMovementFeedbackComponent::HandleWallJumped);
@@ -89,9 +105,15 @@ void UFRMovementFeedbackComponent::EndPlay(const EEndPlayReason::Type EndPlayRea
 	{
 		Owner->LandedDelegate.RemoveDynamic(this, &UFRMovementFeedbackComponent::HandleLanded);
 	}
+	if (UFRRunSubsystem* Run = RunSubsystem.Get())
+	{
+		Run->OnBonusCollected.RemoveDynamic(this, &UFRMovementFeedbackComponent::HandleBonusCollected);
+	}
 	if (UFRCharacterMovementComponent* Movement = BoundMovement.Get())
 	{
 		Movement->OnWallRunStarted.RemoveAll(this);
+		Movement->OnWallRunEnded.RemoveAll(this);
+		Movement->OnSlideChanged.RemoveAll(this);
 		Movement->OnWallRunUpStarted.RemoveAll(this);
 		Movement->OnWallRunUpBoosted.RemoveAll(this);
 		Movement->OnWallJumped.RemoveAll(this);
@@ -149,6 +171,26 @@ void UFRMovementFeedbackComponent::UpdateFeedback(float RealDeltaSeconds)
 		TargetWind = RangeAlpha(WindSpeedRange.Min, WindSpeedRange.Max, Velocity.Size());
 	}
 
+	// 카메라 거리: 늘 조금 뒤에서, 빠를수록 더 뒤에서 본다 (낙하 연출 중에도 유지해 화면이 튀지 않게).
+	const float TargetPullBack =
+		CameraExtraDistance + CameraSpeedExtraDistance * RangeAlpha(SpeedFOVStartSpeed, SpeedFOVMaxSpeed, Speed2D);
+	CurrentCameraPullBack =
+		FMath::FInterpTo(CurrentCameraPullBack, TargetPullBack, RealDeltaSeconds, CameraDistanceInterpSpeed);
+
+	// 질주 돌입: 땅에서 속도가 기준을 아래에서 넘는 순간 한 번 (뒤에 충격파를 남긴다).
+	SpeedBurstCooldownLeft = FMath::Max(SpeedBurstCooldownLeft - RealDeltaSeconds, 0.f);
+	if (!bSuppressed && Movement && Movement->IsMovingOnGround() && PreviousSpeed2D < SpeedBurstSpeed &&
+		Speed2D >= SpeedBurstSpeed && SpeedBurstCooldownLeft <= 0.f)
+	{
+		SpeedBurstCooldownLeft = SpeedBurstCooldown;
+		FFRMovementEventContext Context;
+		Context.Location = GetFeetLocation() + FVector(0.f, 0.f, SpeedBurstFXHeight);
+		Context.Normal = -Velocity.GetSafeNormal2D();
+		Context.Strength = Speed2D;
+		BroadcastMovementEvent(EFRMovementEvent::SpeedBurst, Context, true);
+	}
+	PreviousSpeed2D = Speed2D;
+
 	CurrentFOVBonus = FMath::FInterpTo(CurrentFOVBonus, TargetFOV, RealDeltaSeconds, FOVInterpSpeed);
 	CurrentRoll = FMath::FInterpTo(CurrentRoll, TargetRoll, RealDeltaSeconds, RollInterpSpeed);
 	CurrentSpeedLines = FMath::FInterpTo(CurrentSpeedLines, TargetLines, RealDeltaSeconds, SpeedLinesInterpSpeed);
@@ -205,6 +247,8 @@ void UFRMovementFeedbackComponent::ResetFeedback()
 	CurrentShakeDrop = 0.f;
 	CurrentShakePitch = 0.f;
 	ShakeTimeLeft = 0.f;
+	CurrentCameraPullBack = CameraExtraDistance;
+	PreviousSpeed2D = 0.f;
 	if (IsValid(SpeedLinesMID))
 	{
 		AppliedSpeedLines = 0.f;
@@ -216,6 +260,34 @@ void UFRMovementFeedbackComponent::ResetFeedback()
 		WindAudio->SetVolumeMultiplier(WindVolumeRange.Min);
 		WindAudio->SetPitchMultiplier(WindPitchRange.Min);
 	}
+	BroadcastMovementEvent(EFRMovementEvent::Reset, FFRMovementEventContext(), false);
+}
+
+void UFRMovementFeedbackComponent::NotifyFallStarted()
+{
+	BroadcastMovementEvent(EFRMovementEvent::Reset, FFRMovementEventContext(), false);
+}
+
+void UFRMovementFeedbackComponent::BroadcastMovementEvent(
+	EFRMovementEvent Event, const FFRMovementEventContext& Context, bool bSuppressible) const
+{
+	if (bSuppressible && IsFallPresentationActive())
+	{
+		return;
+	}
+	OnMovementEvent.Broadcast(Event, Context);
+}
+
+FVector UFRMovementFeedbackComponent::GetFeetLocation() const
+{
+	const AFRRunnerCharacter* Owner = Runner.Get();
+	if (!IsValid(Owner))
+	{
+		return FVector::ZeroVector;
+	}
+	const UCapsuleComponent* Capsule = Owner->GetCapsuleComponent();
+	const float HalfHeight = IsValid(Capsule) ? Capsule->GetScaledCapsuleHalfHeight() : 0.f;
+	return Owner->GetActorLocation() - FVector(0.f, 0.f, HalfHeight);
 }
 
 void UFRMovementFeedbackComponent::HandleLanded(const FHitResult& Hit)
@@ -227,6 +299,11 @@ void UFRMovementFeedbackComponent::HandleLanded(const FHitResult& Hit)
 	}
 	// 엔진은 Landed를 부른 뒤에 낙하 속도를 지우므로 여기서는 아직 착지 직전 속도다.
 	const float FallSpeed = FMath::Max(-Owner->GetVelocity().Z, 0.f);
+	FFRMovementEventContext Context;
+	Context.Location = Hit.bBlockingHit ? FVector(Hit.ImpactPoint) : GetFeetLocation();
+	Context.Normal = Hit.bBlockingHit ? FVector(Hit.ImpactNormal) : FVector::UpVector;
+	Context.Strength = FallSpeed;
+	BroadcastMovementEvent(EFRMovementEvent::Landed, Context, true);
 	if (FallSpeed < HardLandingSpeed)
 	{
 		return;
@@ -258,6 +335,37 @@ void UFRMovementFeedbackComponent::HandleWallRunStarted(EFRWallSide Side)
 	{
 		PlayMovementSound(Sounds->WallRunStart);
 	}
+	BroadcastMovementEvent(EFRMovementEvent::WallRunStarted, FFRMovementEventContext(), true);
+}
+
+void UFRMovementFeedbackComponent::HandleWallRunEnded(EFRWallRunEndReason Reason)
+{
+	BroadcastMovementEvent(EFRMovementEvent::WallRunEnded, FFRMovementEventContext(), false);
+}
+
+void UFRMovementFeedbackComponent::HandleSlideChanged(bool bIsSliding)
+{
+	FFRMovementEventContext Context;
+	Context.Location = GetFeetLocation();
+	BroadcastMovementEvent(
+		bIsSliding ? EFRMovementEvent::SlideStarted : EFRMovementEvent::SlideEnded, Context, bIsSliding);
+}
+
+FFRMovementEventContext UFRMovementFeedbackComponent::MakeWallContext(float Height) const
+{
+	// 벽 오르기 중 캐릭터는 벽을 본다: 벽면 = 캡슐 앞, 법선 = 캐릭터 뒤쪽.
+	FFRMovementEventContext Context;
+	const AFRRunnerCharacter* Owner = Runner.Get();
+	if (!IsValid(Owner))
+	{
+		return Context;
+	}
+	const UCapsuleComponent* Capsule = Owner->GetCapsuleComponent();
+	const float Radius = IsValid(Capsule) ? Capsule->GetScaledCapsuleRadius() : 0.f;
+	const FVector Forward = Owner->GetActorForwardVector().GetSafeNormal2D();
+	Context.Location = GetFeetLocation() + Forward * Radius + FVector(0.f, 0.f, Height);
+	Context.Normal = Forward.IsNearlyZero() ? FVector::UpVector : -Forward;
+	return Context;
 }
 
 void UFRMovementFeedbackComponent::HandleWallRunUpStarted()
@@ -266,6 +374,7 @@ void UFRMovementFeedbackComponent::HandleWallRunUpStarted()
 	{
 		PlayMovementSound(Sounds->WallClimbStart);
 	}
+	BroadcastMovementEvent(EFRMovementEvent::ClimbStarted, MakeWallContext(FRMovementFeedback::ClimbFXHeight), true);
 }
 
 void UFRMovementFeedbackComponent::HandleWallRunUpBoosted()
@@ -274,14 +383,35 @@ void UFRMovementFeedbackComponent::HandleWallRunUpBoosted()
 	{
 		PlayMovementSound(Sounds->WallClimbBoost);
 	}
+	BroadcastMovementEvent(EFRMovementEvent::ClimbBoosted, MakeWallContext(FRMovementFeedback::BoostFXHeight), true);
 }
 
-void UFRMovementFeedbackComponent::NotifyFallImpact()
+void UFRMovementFeedbackComponent::NotifyFallImpact(const FVector& Location, const FVector& Normal)
 {
 	if (IsValid(Sounds))
 	{
 		FRSound::Play2D(this, Sounds->FallImpact, false);
 	}
+	FFRMovementEventContext Context;
+	Context.Location = Location;
+	Context.Normal = Normal.IsNearlyZero() ? FVector::UpVector : Normal;
+	BroadcastMovementEvent(EFRMovementEvent::FallImpact, Context, false);
+}
+
+void UFRMovementFeedbackComponent::NotifyRespawned()
+{
+	FFRMovementEventContext Context;
+	Context.Location = GetFeetLocation();
+	BroadcastMovementEvent(EFRMovementEvent::Respawned, Context, true);
+}
+
+void UFRMovementFeedbackComponent::HandleBonusCollected(float Seconds)
+{
+	// 점수 오브젝트는 몸에 닿아 먹으므로 허리 높이에서 터뜨린다.
+	FFRMovementEventContext Context;
+	Context.Location = GetFeetLocation() + FVector(0.f, 0.f, FRMovementFeedback::BonusFXHeight);
+	Context.Strength = FMath::Abs(Seconds);
+	BroadcastMovementEvent(EFRMovementEvent::BonusCollected, Context, true);
 }
 
 void UFRMovementFeedbackComponent::NotifyJumped()
@@ -290,6 +420,9 @@ void UFRMovementFeedbackComponent::NotifyJumped()
 	{
 		PlayMovementSound(Sounds->Jump);
 	}
+	FFRMovementEventContext Context;
+	Context.Location = GetFeetLocation();
+	BroadcastMovementEvent(EFRMovementEvent::Jumped, Context, true);
 }
 
 void UFRMovementFeedbackComponent::HandleWallJumped()
@@ -297,6 +430,19 @@ void UFRMovementFeedbackComponent::HandleWallJumped()
 	if (IsValid(Sounds))
 	{
 		PlayMovementSound(Sounds->WallJump);
+	}
+	// 찬 벽면 (캡슐 옆, 허리 높이)에서 벽 바깥을 향해 터진다.
+	const AFRRunnerCharacter* Owner = Runner.Get();
+	const UFRCharacterMovementComponent* Movement = BoundMovement.Get();
+	if (IsValid(Owner) && Movement)
+	{
+		const FVector WallNormal = Movement->GetWallRunNormal();
+		const UCapsuleComponent* Capsule = Owner->GetCapsuleComponent();
+		const float Radius = IsValid(Capsule) ? Capsule->GetScaledCapsuleRadius() : 0.f;
+		FFRMovementEventContext Context;
+		Context.Location = Owner->GetActorLocation() - WallNormal * Radius;
+		Context.Normal = WallNormal.IsNearlyZero() ? FVector::UpVector : WallNormal;
+		BroadcastMovementEvent(EFRMovementEvent::WallJumped, Context, true);
 	}
 }
 
@@ -306,4 +452,7 @@ void UFRMovementFeedbackComponent::HandleParapetJumped()
 	{
 		PlayMovementSound(Sounds->ParapetJump);
 	}
+	FFRMovementEventContext Context;
+	Context.Location = GetFeetLocation();
+	BroadcastMovementEvent(EFRMovementEvent::ParapetJumped, Context, true);
 }
