@@ -383,9 +383,10 @@ SYSTEMS = {
         _streaks(6, 0.26, 15, 520, 180, (16, 72), drag=3.0, gravity=0.0),
     ]),
     # Parapet jump: flash under the feet + ring + streaks thrown up.
+    # Spawned 70 cm above the feet (C++ ParapetJumpFXHeight) so it stays on screen; the ring sits back on the parapet.
     'NS_FR_ParapetJump': dict(loop=False, emitters=[
         _flash(0.26, 220, z=15.0),
-        _ring(0.34, 0.5, 1.3),
+        _ring(0.34, 0.5, 1.3, z=-67.0),
         _streaks(8, 0.3, 28, 260, 700, (16, 84)),
     ]),
     # Speed burst ("sonic boom"): +Z points backwards, so the ring stands upright around the body and is left behind;

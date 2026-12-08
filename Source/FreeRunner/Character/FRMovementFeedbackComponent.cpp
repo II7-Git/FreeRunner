@@ -30,6 +30,8 @@ namespace FRMovementFeedback
 	constexpr float BonusFXHeight = 100.f;
 	/** 질주 돌입 충격파 높이 (발에서, cm): 몸 가운데를 감싸는 세로 링. */
 	constexpr float SpeedBurstFXHeight = 90.f;
+	/** 난간 박차기 이펙트 높이 (발에서, cm). 발밑이면 뛰어오르는 순간 화면 아래 끝에 걸렸다 (2026-12-09 PIE). */
+	constexpr float ParapetJumpFXHeight = 70.f;
 
 	float RangeAlpha(float Min, float Max, float Value)
 	{
@@ -172,10 +174,17 @@ void UFRMovementFeedbackComponent::UpdateFeedback(float RealDeltaSeconds)
 	}
 
 	// 카메라 거리: 늘 조금 뒤에서, 빠를수록 더 뒤에서 본다 (낙하 연출 중에도 유지해 화면이 튀지 않게).
-	const float TargetPullBack =
-		CameraExtraDistance + CameraSpeedExtraDistance * RangeAlpha(SpeedFOVStartSpeed, SpeedFOVMaxSpeed, Speed2D);
+	// 벽 달리기 중에는 더 뒤·위에서 내려다봐 벽에 남는 리본이 보이게 한다.
+	const bool bWallRunCamera = Movement && Movement->IsWallRunning();
+	const float TargetPullBack = CameraExtraDistance +
+		CameraSpeedExtraDistance * RangeAlpha(SpeedFOVStartSpeed, SpeedFOVMaxSpeed, Speed2D) +
+		(bWallRunCamera ? CameraWallRunExtraDistance : 0.f);
+	const float TargetLift = CameraExtraHeight + (bWallRunCamera ? CameraWallRunExtraHeight : 0.f);
 	CurrentCameraPullBack =
 		FMath::FInterpTo(CurrentCameraPullBack, TargetPullBack, RealDeltaSeconds, CameraDistanceInterpSpeed);
+	CurrentCameraLift = FMath::FInterpTo(CurrentCameraLift, TargetLift, RealDeltaSeconds, CameraDistanceInterpSpeed);
+	CurrentCameraPitchDown = FMath::FInterpTo(CurrentCameraPitchDown, bWallRunCamera ? CameraWallRunPitchDown : 0.f,
+		RealDeltaSeconds, CameraDistanceInterpSpeed);
 
 	// 질주 돌입: 땅에서 속도가 기준을 아래에서 넘는 순간 한 번 (뒤에 충격파를 남긴다).
 	SpeedBurstCooldownLeft = FMath::Max(SpeedBurstCooldownLeft - RealDeltaSeconds, 0.f);
@@ -248,6 +257,8 @@ void UFRMovementFeedbackComponent::ResetFeedback()
 	CurrentShakePitch = 0.f;
 	ShakeTimeLeft = 0.f;
 	CurrentCameraPullBack = CameraExtraDistance;
+	CurrentCameraLift = CameraExtraHeight;
+	CurrentCameraPitchDown = 0.f;
 	PreviousSpeed2D = 0.f;
 	if (IsValid(SpeedLinesMID))
 	{
@@ -453,6 +464,6 @@ void UFRMovementFeedbackComponent::HandleParapetJumped()
 		PlayMovementSound(Sounds->ParapetJump);
 	}
 	FFRMovementEventContext Context;
-	Context.Location = GetFeetLocation();
+	Context.Location = GetFeetLocation() + FVector(0.f, 0.f, FRMovementFeedback::ParapetJumpFXHeight);
 	BroadcastMovementEvent(EFRMovementEvent::ParapetJumped, Context, true);
 }

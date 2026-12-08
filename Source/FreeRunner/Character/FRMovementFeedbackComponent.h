@@ -107,7 +107,9 @@ public:
 	float GetSpeedLinesAlpha() const { return CurrentSpeedLines; }
 	/** 카메라를 샘플 리그 위치보다 뒤로 물릴 거리와 올릴 높이 (cm, 충돌은 카메라 수정자가 막는다). */
 	float GetCameraPullBack() const { return CurrentCameraPullBack; }
-	float GetCameraLift() const { return CameraExtraHeight; }
+	float GetCameraLift() const { return CurrentCameraLift; }
+	/** 카메라를 내려다보게 하는 각도 (도, 양수 = 아래). */
+	float GetCameraPitchDown() const { return CurrentCameraPitchDown; }
 
 	// ---- 시야각 ----
 
@@ -140,6 +142,18 @@ public:
 	/** 물린 카메라를 올리는 높이 (cm). 뒤로만 빼면 캐릭터가 화면 아래로 내려간다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Camera")
 	float CameraExtraHeight = 25.f;
+
+	/** 벽 달리기 중 더 물리는 거리와 높이 (cm). 벽에 붙은 샘플 카메라가 캐릭터 바로 뒤 수평이라 발 리본이 화면
+	 * 아래로 빠졌다 (2026-12-08 PIE). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Camera", meta = (ClampMin = "0"))
+	float CameraWallRunExtraDistance = 80.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Camera")
+	float CameraWallRunExtraHeight = 40.f;
+
+	/** 벽 달리기 중 내려다보는 각도 (도). 높이만 올리면 시선이 수평이라 캐릭터가 화면 맨 아래에 걸렸다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Camera", meta = (ClampMin = "0", ClampMax = "45"))
+	float CameraWallRunPitchDown = 15.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Feedback|Camera", meta = (ClampMin = "0"))
 	float CameraDistanceInterpSpeed = 3.f;
@@ -280,6 +294,8 @@ private:
 	float CurrentShakeDrop = 0.f;
 	float CurrentShakePitch = 0.f;
 	float CurrentCameraPullBack = 0.f;
+	float CurrentCameraLift = 0.f;
+	float CurrentCameraPitchDown = 0.f;
 	/** 질주 돌입 판정: 지난 갱신의 수평 속도와 다음 이벤트까지 남은 시간 (실제 시간). */
 	float PreviousSpeed2D = 0.f;
 	float SpeedBurstCooldownLeft = 0.f;

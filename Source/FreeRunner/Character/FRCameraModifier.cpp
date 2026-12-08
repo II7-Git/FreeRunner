@@ -48,6 +48,8 @@ void UFRCameraModifier::ModifyCamera(float DeltaTime, FVector ViewLocation, FRot
 		Feedback->UpdateFeedback(static_cast<float>(FApp::GetDeltaTime()));
 	}
 
+	// 내려다보는 각도를 먼저 넣고 그 시선 반대쪽으로 물려야 카메라가 위로 올라가며 캐릭터를 계속 비춘다.
+	NewViewRotation.Pitch -= Feedback->GetCameraPitchDown();
 	ApplyPullBack(*Feedback, NewViewLocation, NewViewRotation);
 
 	NewFOV += Feedback->GetFOVBonus();
@@ -73,8 +75,15 @@ void UFRCameraModifier::ApplyPullBack(
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FRCameraPullBack), false, CachedPawn.Get());
 	FHitResult Hit;
 	float Allowed = 1.f;
-	if (World->SweepSingleByChannel(Hit, ViewLocation, Target, FQuat::Identity, ECC_Camera,
-			FCollisionShape::MakeSphere(PullBackProbeRadius), Params))
+	bool bBlocked = World->SweepSingleByChannel(Hit, ViewLocation, Target, FQuat::Identity, ECC_Camera,
+		FCollisionShape::MakeSphere(PullBackProbeRadius), Params);
+	if (bBlocked && Hit.bStartPenetrating)
+	{
+		// 벽 달리기처럼 샘플 리그가 카메라를 벽에 바짝 붙여 둔 경우, 구가 시작부터 벽에 겹쳐 거리 0으로 막혔다
+		// (카메라가 캐릭터 몸 위치까지 붙음, 2026-12-08 PIE). 그때는 선으로 다시 재서 벽을 따라 물린다.
+		bBlocked = World->LineTraceSingleByChannel(Hit, ViewLocation, Target, ECC_Camera, Params);
+	}
+	if (bBlocked)
 	{
 		const float Length = Offset.Size();
 		Allowed = Length > KINDA_SMALL_NUMBER ? FMath::Max(Hit.Distance - PullBackWallMargin, 0.f) / Length : 0.f;
