@@ -139,6 +139,20 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0.01", ClampMax = "1"))
 	float HitStopTimeDilation = 0.05f;
 
+	/** 이 시간(초, 실제 시간) 안에 만화 컷이 다시 오면 연속으로 친다 (2026-12-13: 마주 보는 벽 연속 벽 점프가 0.5초마다
+	 * 같은 세기로 화면을 바꿔 피곤했다). 마주 보는 벽 3.5m 사이 연속 벽 점프 간격은 약 1.06초. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0"))
+	float ComicChainWindow = 1.6f;
+
+	/** 연속 중 약한 컷의 세기·히트스톱·펀치 배수. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0", ClampMax = "1"))
+	float ComicChainScale = 0.45f;
+
+	/** 연속 몇 번째마다 다시 크게 터뜨리는지 (3 = 1번째 크게, 2번째 약하게, 3번째 크게, 4·5번째 약하게, 6번째 크게...).
+	 * 1이면 줄이지 않는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "1"))
+	int32 ComicChainPeakEvery = 3;
+
 	/** 시야각 펀치 길이 (초, 실제 시간): 앞 15%에 들어갔다가 나머지 동안 돌아온다. */
 	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0.05"))
 	float FOVPunchDuration = 0.3f;
