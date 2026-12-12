@@ -6,6 +6,8 @@
 #include "Core/FRLogChannels.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -15,6 +17,14 @@ namespace FRMovementFX
 	/** 나이아가라 시스템 사용자 파라미터 이름 (build_fx.py가 시스템마다 만든다). */
 	const FName ColorParam(TEXT("User.Color"));
 	const FName ScaleParam(TEXT("User.Scale"));
+	/** 만화 컷 머티리얼 파라미터 (build_comic.py가 만든다). */
+	const FName ComicAmountParam(TEXT("Amount"));
+	const FName ComicAgeParam(TEXT("Age"));
+	const FName ComicTintParam(TEXT("Tint"));
+	/** 시야각 펀치가 최대까지 들어가는 구간 (펀치 길이 대비). */
+	constexpr float PunchAttackRatio = 0.15f;
+	/** 이 배율에서 벗어나 있으면 다른 연출(낙하 슬로우 등)이 시간을 쥐고 있는 것으로 보고 히트스톱을 걸지 않는다. */
+	constexpr float NormalTimeDilationTolerance = 0.01f;
 }
 
 UFRMovementFXComponent::UFRMovementFXComponent()
@@ -39,6 +49,11 @@ void UFRMovementFXComponent::BeginPlay()
 		UE_LOG(LogFR, Warning, TEXT("이펙트 목록을 찾지 못함: %s"), *FXSet.ToString());
 		return;
 	}
+	if (IsValid(Effects->ComicCutMaterial))
+	{
+		ComicCutMID = UMaterialInstanceDynamic::Create(Effects->ComicCutMaterial, this);
+		ComicCutMID->SetScalarParameterValue(FRMovementFX::ComicAmountParam, 0.f);
+	}
 	if (UFRMovementFeedbackComponent* Feedback = Owner->GetMovementFeedback())
 	{
 		BoundFeedback = Feedback;
@@ -53,6 +68,7 @@ void UFRMovementFXComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Feedback->OnMovementEvent.Remove(MovementEventHandle);
 	}
 	MovementEventHandle.Reset();
+	CancelComicCut();
 	StopLoops(true);
 	for (TObjectPtr<UNiagaraComponent>* Slot : {&WallRunTrailLeft, &WallRunTrailRight, &SlideSparks})
 	{
@@ -157,6 +173,7 @@ void UFRMovementFXComponent::HandleMovementEvent(EFRMovementEvent Event, const F
 		break;
 	case EFRMovementEvent::Reset:
 		StopLoops(true);
+		CancelComicCut();
 		break;
 	case EFRMovementEvent::Count:
 		break;
@@ -175,6 +192,7 @@ void UFRMovementFXComponent::SpawnBurstOnce(
 void UFRMovementFXComponent::SpawnBurst(
 	const FFRFXCue& Cue, const FVector& Location, const FVector& Normal, float ScaleMultiplier)
 {
+	StartComicCut(Cue);
 	if (!Cue.IsSet())
 	{
 		return;
@@ -246,6 +264,136 @@ void UFRMovementFXComponent::StopLoops(bool bImmediate)
 			{
 				(*Slot)->Deactivate();
 			}
+		}
+	}
+}
+
+void UFRMovementFXComponent::StartComicCut(const FFRFXCue& Cue)
+{
+	const UWorld* World = GetWorld();
+	if (!World || !IsValid(Effects))
+	{
+		return;
+	}
+	const double Now = World->GetRealTimeSeconds();
+	if (Cue.ComicCut > KINDA_SMALL_NUMBER && Cue.ComicCut >= CurrentComicAlpha)
+	{
+		ComicStartTime = Now;
+		ComicStrength = Cue.ComicCut;
+		ComicTint = Cue.Color;
+		if (IsValid(ComicCutMID))
+		{
+			ComicCutMID->SetVectorParameterValue(FRMovementFX::ComicTintParam, ComicTint);
+		}
+	}
+	if (!FMath::IsNearlyZero(Cue.FOVPunch) && FMath::Abs(Cue.FOVPunch) >= FMath::Abs(CurrentFOVPunch))
+	{
+		PunchStartTime = Now;
+		PunchAmount = Cue.FOVPunch;
+	}
+	if (Cue.HitStop > KINDA_SMALL_NUMBER)
+	{
+		StartHitStop(Cue.HitStop);
+	}
+	UpdateComicCut();
+}
+
+void UFRMovementFXComponent::StartHitStop(float RealSeconds)
+{
+	UWorld* World = GetWorld();
+	if (!World || !IsValid(Effects))
+	{
+		return;
+	}
+	const float Current = UGameplayStatics::GetGlobalTimeDilation(this);
+	const bool bOurs = AppliedHitStopDilation > 0.f && FMath::IsNearlyEqual(Current, AppliedHitStopDilation);
+	if (!bOurs && !FMath::IsNearlyEqual(Current, 1.f, FRMovementFX::NormalTimeDilationTolerance))
+	{
+		return;
+	}
+	const float Dilation = Effects->HitStopTimeDilation;
+	UGameplayStatics::SetGlobalTimeDilation(this, Dilation);
+	AppliedHitStopDilation = UGameplayStatics::GetGlobalTimeDilation(this);
+	// 타이머도 늦춰진 시간으로 흐르므로 배율을 곱해 실제 시간 RealSeconds 뒤에 풀리게 한다 (연달아 오면 다시 잰다).
+	World->GetTimerManager().SetTimer(HitStopTimer, this, &UFRMovementFXComponent::EndHitStop,
+		FMath::Max(RealSeconds * AppliedHitStopDilation, KINDA_SMALL_NUMBER), false);
+	UE_LOG(LogFRMovement, Verbose, TEXT("히트스톱 %.3f초 (배율 %.2f)"), RealSeconds, AppliedHitStopDilation);
+}
+
+void UFRMovementFXComponent::EndHitStop()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(HitStopTimer);
+	}
+	if (AppliedHitStopDilation > 0.f &&
+		FMath::IsNearlyEqual(UGameplayStatics::GetGlobalTimeDilation(this), AppliedHitStopDilation))
+	{
+		UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	}
+	AppliedHitStopDilation = 0.f;
+}
+
+void UFRMovementFXComponent::CancelComicCut()
+{
+	EndHitStop();
+	ComicStartTime = -1.0;
+	PunchStartTime = -1.0;
+	ComicStrength = 0.f;
+	PunchAmount = 0.f;
+	CurrentComicAlpha = 0.f;
+	CurrentFOVPunch = 0.f;
+	if (IsValid(ComicCutMID))
+	{
+		ComicCutMID->SetScalarParameterValue(FRMovementFX::ComicAmountParam, 0.f);
+	}
+}
+
+void UFRMovementFXComponent::UpdateComicCut()
+{
+	const UWorld* World = GetWorld();
+	if (!World || !IsValid(Effects) || (ComicStartTime < 0.0 && PunchStartTime < 0.0))
+	{
+		return;
+	}
+	const double Now = World->GetRealTimeSeconds();
+	if (ComicStartTime >= 0.0)
+	{
+		const float Age = static_cast<float>(Now - ComicStartTime) / Effects->ComicCutDuration;
+		if (Age >= 1.f)
+		{
+			ComicStartTime = -1.0;
+			CurrentComicAlpha = 0.f;
+		}
+		else
+		{
+			// 앞쪽은 그대로 두고(한 컷으로 읽히는 시간) 뒤쪽에서 걷힌다. 걷히는 모양은 머티리얼이 Age로 그린다.
+			const float Fade = FMath::SmoothStep(Effects->ComicCutHoldRatio, 1.f, Age);
+			CurrentComicAlpha = ComicStrength * (1.f - Fade);
+			if (IsValid(ComicCutMID))
+			{
+				ComicCutMID->SetScalarParameterValue(FRMovementFX::ComicAgeParam, Age);
+			}
+		}
+		if (IsValid(ComicCutMID))
+		{
+			ComicCutMID->SetScalarParameterValue(FRMovementFX::ComicAmountParam, CurrentComicAlpha);
+		}
+	}
+	if (PunchStartTime >= 0.0)
+	{
+		const float Age = static_cast<float>(Now - PunchStartTime) / Effects->FOVPunchDuration;
+		if (Age >= 1.f)
+		{
+			PunchStartTime = -1.0;
+			CurrentFOVPunch = 0.f;
+		}
+		else
+		{
+			const float Attack = FRMovementFX::PunchAttackRatio;
+			const float Envelope =
+				Age < Attack ? FMath::Sin(HALF_PI * Age / Attack) : 1.f - FMath::SmoothStep(Attack, 1.f, Age);
+			CurrentFOVPunch = PunchAmount * Envelope;
 		}
 	}
 }

@@ -9,6 +9,7 @@
 #include "FRRunHUDWidget.generated.h"
 
 class APawn;
+class UImage;
 class UTextBlock;
 class UWidgetAnimation;
 class UFRRunSubsystem;
@@ -101,6 +102,10 @@ protected:
 
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> ActionWordText;
+
+	/** 글자 뒤 팝아트 폭발 말풍선 (2026-12-13, M_FR_UI_ComicBurst: Color 벡터·Seed 스칼라). 색은 글자 묶음 색. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UImage> ActionWordBurst;
 
 	UPROPERTY(Transient, meta = (BindWidgetAnimOptional))
 	TObjectPtr<UWidgetAnimation> ActionWordAnim;

@@ -6,6 +6,7 @@
 #include "Engine/DataAsset.h"
 #include "FRFXSet.generated.h"
 
+class UMaterialInterface;
 class UNiagaraSystem;
 
 /** 이펙트 하나: 나이아가라 시스템 + 색·크기 (시스템의 User.Color·User.Scale로 넘긴다). 비어 있으면 띄우지 않는다. */
@@ -22,6 +23,21 @@ struct FREERUNNER_API FFRFXCue
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|FX", meta = (ClampMin = "0"))
 	float Scale = 1.f;
+
+	/** 만화 컷 세기 (0~1, 0이면 없음, 2026-12-13): 화면이 잠깐 인쇄 만화(망점·잉크 외곽선·색판 어긋남)로 바뀐다.
+	 * 테두리 망점 색은 Color. */
+	UPROPERTY(
+		EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|FX|ComicCut", meta = (ClampMin = "0", ClampMax = "1"))
+	float ComicCut = 0.f;
+
+	/** 히트스톱 시간 (초, 실제 시간). 0이면 멈추지 않는다. 게임 시간 전체가 느려지므로 짧게 둔다. */
+	UPROPERTY(
+		EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|FX|ComicCut", meta = (ClampMin = "0", ClampMax = "0.2"))
+	float HitStop = 0.f;
+
+	/** 시야각 펀치 (도). 양수 = 잠깐 좁아짐(당겨 봄), 음수 = 잠깐 넓어짐. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|FX|ComicCut")
+	float FOVPunch = 0.f;
 
 	bool IsSet() const { return System != nullptr; }
 };
@@ -105,6 +121,27 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Movement|Landing", meta = (ClampMin = "1"))
 	float LandMaxScale = 1.8f;
+
+	// ---- 만화 컷 (2026-12-13, 사용자 승인 설계 A안: 큰 동작 순간에만 화면이 인쇄 만화 한 컷이 된다) ----
+
+	/** 만화 컷 후처리 머티리얼 (Amount·Age 스칼라, Tint 벡터 파라미터). 비어 있으면 화면 효과 없이 히트스톱·펀치만. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut")
+	TObjectPtr<UMaterialInterface> ComicCutMaterial;
+
+	/** 만화 컷 길이 (초, 실제 시간). 앞쪽 ComicCutHoldRatio 동안 그대로 있다가 가운데부터 걷힌다. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0.05"))
+	float ComicCutDuration = 0.35f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0", ClampMax = "0.9"))
+	float ComicCutHoldRatio = 0.3f;
+
+	/** 히트스톱 동안의 전체 시간 배율. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0.01", ClampMax = "1"))
+	float HitStopTimeDilation = 0.05f;
+
+	/** 시야각 펀치 길이 (초, 실제 시간): 앞 15%에 들어갔다가 나머지 동안 돌아온다. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0.05"))
+	float FOVPunchDuration = 0.3f;
 };
 
 namespace FRFX
