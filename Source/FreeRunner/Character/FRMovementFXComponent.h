@@ -102,6 +102,9 @@ private:
 	double ComicStartTime = -1.0;
 	float ComicStrength = 0.f;
 	FLinearColor ComicTint = FLinearColor::White;
+	/** 연속 만화 컷: 마지막 컷 실제 시각과 연속 번호 (0 = 첫 컷). */
+	double LastComicEventTime = -1000.0;
+	int32 ComicChainIndex = 0;
 	double PunchStartTime = -1.0;
 	float PunchAmount = 0.f;
 	float CurrentComicAlpha = 0.f;

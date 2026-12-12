@@ -276,24 +276,37 @@ void UFRMovementFXComponent::StartComicCut(const FFRFXCue& Cue)
 		return;
 	}
 	const double Now = World->GetRealTimeSeconds();
-	if (Cue.ComicCut > KINDA_SMALL_NUMBER && Cue.ComicCut >= CurrentComicAlpha)
+	// 연속으로 오는 만화 컷은 사이사이를 약하게 해 리듬을 만든다 (펀치만 있는 항목은 연속으로 치지 않는다).
+	float ChainScale = 1.f;
+	if (Cue.ComicCut > KINDA_SMALL_NUMBER)
+	{
+		ComicChainIndex = Now - LastComicEventTime <= Effects->ComicChainWindow ? ComicChainIndex + 1 : 0;
+		LastComicEventTime = Now;
+		const int32 PeakEvery = FMath::Max(Effects->ComicChainPeakEvery, 1);
+		const bool bPeak = PeakEvery == 1 || ComicChainIndex % PeakEvery == 0;
+		ChainScale = bPeak ? 1.f : Effects->ComicChainScale;
+		UE_LOG(LogFRMovement, Verbose, TEXT("만화 컷: 연속 %d번째, 배수 %.2f"), ComicChainIndex + 1, ChainScale);
+	}
+	const float Strength = Cue.ComicCut * ChainScale;
+	if (Strength > KINDA_SMALL_NUMBER && Strength >= CurrentComicAlpha)
 	{
 		ComicStartTime = Now;
-		ComicStrength = Cue.ComicCut;
+		ComicStrength = Strength;
 		ComicTint = Cue.Color;
 		if (IsValid(ComicCutMID))
 		{
 			ComicCutMID->SetVectorParameterValue(FRMovementFX::ComicTintParam, ComicTint);
 		}
 	}
-	if (!FMath::IsNearlyZero(Cue.FOVPunch) && FMath::Abs(Cue.FOVPunch) >= FMath::Abs(CurrentFOVPunch))
+	const float Punch = Cue.FOVPunch * ChainScale;
+	if (!FMath::IsNearlyZero(Punch) && FMath::Abs(Punch) >= FMath::Abs(CurrentFOVPunch))
 	{
 		PunchStartTime = Now;
-		PunchAmount = Cue.FOVPunch;
+		PunchAmount = Punch;
 	}
-	if (Cue.HitStop > KINDA_SMALL_NUMBER)
+	if (Cue.HitStop * ChainScale > KINDA_SMALL_NUMBER)
 	{
-		StartHitStop(Cue.HitStop);
+		StartHitStop(Cue.HitStop * ChainScale);
 	}
 	UpdateComicCut();
 }
@@ -341,6 +354,8 @@ void UFRMovementFXComponent::CancelComicCut()
 	PunchStartTime = -1.0;
 	ComicStrength = 0.f;
 	PunchAmount = 0.f;
+	ComicChainIndex = 0;
+	LastComicEventTime = -1000.0;
 	CurrentComicAlpha = 0.f;
 	CurrentFOVPunch = 0.f;
 	if (IsValid(ComicCutMID))

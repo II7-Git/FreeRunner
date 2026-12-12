@@ -34,8 +34,11 @@ COMIC = {
     'bonus':        (0.6, 0.0, 3.0),
     'speed_burst':  (0.0, 0.0, -5.0),
 }
+# Chain: cuts within comic_chain_window seconds count as a chain; only every comic_chain_peak_every-th one is full
+# strength, the ones between are scaled by comic_chain_scale (strength, hit stop and punch).
 COMIC_SETTINGS = dict(comic_cut_duration=0.35, comic_cut_hold_ratio=0.3, hit_stop_time_dilation=0.05,
-                      fov_punch_duration=0.3)
+                      fov_punch_duration=0.3, comic_chain_window=1.6, comic_chain_scale=0.45,
+                      comic_chain_peak_every=3)
 
 # ---------------------------------------------------------------------------------------------------------------
 # HLSL
@@ -66,6 +69,8 @@ float3 pop = saturate(satc * (q / max(L, 0.03)));
 float2 uvD = GetDefaultSceneTextureUV(Parameters, PPI_SceneDepth);
 float2 pxD = GetSceneTextureBufferSize(PPI_SceneDepth).zw * 1.5;
 float dC = SceneTextureLookup(uvD, PPI_SceneDepth, false).r;
+// The sky is a smooth gradient: tone steps drew a dark contour ring across it (2026-12-13), so keep it unstepped.
+pop = lerp(pop, satc, smoothstep(5.0e5, 1.0e6, dC));
 float dL = SceneTextureLookup(uvD - float2(pxD.x, 0), PPI_SceneDepth, false).r;
 float dR = SceneTextureLookup(uvD + float2(pxD.x, 0), PPI_SceneDepth, false).r;
 float dU = SceneTextureLookup(uvD - float2(0, pxD.y), PPI_SceneDepth, false).r;

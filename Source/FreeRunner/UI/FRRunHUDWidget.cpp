@@ -233,6 +233,15 @@ void UFRRunHUDWidget::ShowActionWord(FFRActionWordSet& Set)
 	Set.Next = (Set.Next + 1) % Set.Words.Num();
 	if (ActionWordBurst)
 	{
+		// 새 글자의 폭을 바로 재서 말풍선을 맞춘다 (이벤트마다 한 번이라 레이아웃 계산 비용은 작다).
+		ActionWordText->ForceLayoutPrepass();
+		const float TextWidth = static_cast<float>(ActionWordText->GetDesiredSize().X);
+		const float Width = FMath::Clamp(TextWidth * ActionBurstWidthScale + ActionBurstPadding,
+			ActionBurstWidthRange.Min, ActionBurstWidthRange.Max);
+		ActionWordBurst->SetDesiredSizeOverride(FVector2D(Width, ActionBurstHeight));
+	}
+	if (ActionWordBurst)
+	{
 		// 팝아트: 말풍선이 동작 색, 글자는 흰색 + 잉크 외곽선 (WBP 기본값). 첫 호출에 만든 MID를 계속 쓴다.
 		if (UMaterialInstanceDynamic* Burst = ActionWordBurst->GetDynamicMaterial())
 		{
