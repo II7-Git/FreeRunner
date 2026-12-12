@@ -283,7 +283,8 @@ void UFRMovementFXComponent::StartComicCut(const FFRFXCue& Cue)
 		ComicChainIndex = Now - LastComicEventTime <= Effects->ComicChainWindow ? ComicChainIndex + 1 : 0;
 		LastComicEventTime = Now;
 		const int32 PeakEvery = FMath::Max(Effects->ComicChainPeakEvery, 1);
-		const bool bPeak = PeakEvery == 1 || ComicChainIndex % PeakEvery == 0;
+		// 처음 한 번과 PeakEvery번째마다(1·3·6·9번째…) 그대로 건다. 번호가 0부터라 % 만 쓰면 1·4·7번째가 됐다.
+		const bool bPeak = ComicChainIndex == 0 || (ComicChainIndex + 1) % PeakEvery == 0;
 		ChainScale = bPeak ? 1.f : Effects->ComicChainScale;
 		UE_LOG(LogFRMovement, Verbose, TEXT("만화 컷: 연속 %d번째, 배수 %.2f"), ComicChainIndex + 1, ChainScale);
 	}
