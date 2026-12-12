@@ -104,8 +104,10 @@ pop = lerp(pop, Tint, frame * 0.35);
 pop = lerp(pop, Tint * 0.3, bdots * frame);
 pop = lerp(pop, float3(0.03, 0.02, 0.05), ink);
 
-// Short white impact flash at the very start.
-pop = lerp(pop, float3(1, 1, 1), saturate(1.0 - Age / 0.07) * 0.35);
+// Short white impact flash at the very start. Only full-strength cuts flash (weakened chain cuts and
+// the small bonus cut stay flash-free), and it fades out quadratically - 0.35 flat was harsh in chains.
+float flashT = saturate(1.0 - Age / 0.06);
+pop = lerp(pop, float3(1, 1, 1), flashT * flashT * 0.22 * smoothstep(0.6, 0.9, Amount));
 
 // Clears from the centre outwards in the second part of the cut, dissolving through big halftone dots.
 float reveal = smoothstep(0.3, 1.0, Age) * 1.3;
