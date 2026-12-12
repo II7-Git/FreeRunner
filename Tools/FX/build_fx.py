@@ -665,7 +665,8 @@ def build_fx_set():
     if not isinstance(ds, unreal.FRFXSet):
         raise RuntimeError('DA_FX is not an FRFXSet')
     for prop, (system, color, scale) in FX.items():
-        cue = unreal.FRFXCue()
+        # Start from the stored cue so the comic fields build_comic.py writes (ComicCut/HitStop/FOVPunch) survive.
+        cue = ds.get_editor_property(prop)
         cue.set_editor_property('system', eal.load_asset(FX_DIR + system))
         cue.set_editor_property('color', unreal.LinearColor(*PALETTE[color]))
         cue.set_editor_property('scale', scale)

@@ -33,6 +33,7 @@ public:
 	UFRCharacterMovementComponent* GetFRMovementComponent() const;
 
 	UFRMovementFeedbackComponent* GetMovementFeedback() const { return MovementFeedback; }
+	UFRMovementFXComponent* GetMovementFX() const { return MovementFX; }
 
 	/**
 	 * 진행 중인 파쿠르 동작(몽타주)과 이동 상태를 끊고 지정한 위치·방향으로 옮긴다.

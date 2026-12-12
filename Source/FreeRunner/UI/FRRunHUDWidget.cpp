@@ -9,6 +9,8 @@
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/Image.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Components/TextBlock.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -27,6 +29,11 @@ namespace FRRunHUD
 	constexpr float ActionWordAnchorHeight = 30.f;
 	/** 효과음 글자를 화면 가장자리에서 이만큼 안쪽에 둔다 (화면 단위). */
 	constexpr float ActionWordScreenMargin = 160.f;
+	/** 폭발 말풍선 머티리얼 파라미터 (build_comic.py). Seed가 바뀌면 가시 모양이 바뀐다. */
+	const FName BurstColorParam(TEXT("Color"));
+	const FName BurstSeedParam(TEXT("Seed"));
+	/** 말풍선 가시 모양 난수 범위. */
+	constexpr float BurstSeedRange = 100.f;
 
 	FFRActionWordSet MakeWords(std::initializer_list<FText> Words, const FLinearColor& Color)
 	{
@@ -224,7 +231,19 @@ void UFRRunHUDWidget::ShowActionWord(FFRActionWordSet& Set)
 
 	ActionWordText->SetText(Set.Words[Set.Next % Set.Words.Num()]);
 	Set.Next = (Set.Next + 1) % Set.Words.Num();
-	ActionWordText->SetColorAndOpacity(FSlateColor(Set.Color));
+	if (ActionWordBurst)
+	{
+		// 팝아트: 말풍선이 동작 색, 글자는 흰색 + 잉크 외곽선 (WBP 기본값). 첫 호출에 만든 MID를 계속 쓴다.
+		if (UMaterialInstanceDynamic* Burst = ActionWordBurst->GetDynamicMaterial())
+		{
+			Burst->SetVectorParameterValue(FRRunHUD::BurstColorParam, Set.Color);
+			Burst->SetScalarParameterValue(FRRunHUD::BurstSeedParam, FMath::FRandRange(0.f, FRRunHUD::BurstSeedRange));
+		}
+	}
+	else
+	{
+		ActionWordText->SetColorAndOpacity(FSlateColor(Set.Color));
+	}
 	ActionWordBox->SetVisibility(ESlateVisibility::HitTestInvisible);
 	if (ActionWordAnim)
 	{
