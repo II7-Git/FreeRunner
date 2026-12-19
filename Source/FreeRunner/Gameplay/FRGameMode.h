@@ -24,10 +24,13 @@ class FREERUNNER_API AFRGameMode : public AGameModeBase
 public:
 	AFRGameMode();
 
-	/** 플레이어 캐릭터가 없으면 스폰해 빙의시킨다 (위치는 PlayerStart, 출발 옥상으로 옮기는 것은 호출한 쪽). 이미 있으면 false. */
+	/**
+	 * 플레이어 캐릭터가 없으면 빙의시킨다 (위치는 PlayerStart, 출발 옥상으로 옮기는 것은 호출한 쪽). 이미 있으면 false.
+	 * 타이틀 동안 숨겨 만들어 둔 캐릭터가 있으면 그것을 쓰고, 없을 때만 새로 스폰한다.
+	 */
 	bool SpawnRunner(APlayerController* Controller);
 
-	/** 플레이어 캐릭터를 없애고 타이틀 카메라로 돌아간다. */
+	/** 플레이어 캐릭터를 빙의 해제해 숨겨 두고(다음 START에 다시 씀) 타이틀 카메라로 돌아간다. */
 	void DespawnRunner(APlayerController* Controller);
 
 	/** 시작할 때 캐릭터를 스폰하지 않고 타이틀 카메라를 보여 준다. 끄면 엔진 기본대로 바로 스폰한다. */
@@ -71,6 +74,16 @@ private:
 	void ShowTitleView(APlayerController* Controller);
 	/** 타이틀 카메라를 찾는다. 맵에서 한 번만 찾아 캐시하고, 없으면 임시 카메라를 만든다. */
 	ACameraActor* GetTitleCamera(APlayerController* Controller);
+	/**
+	 * 타이틀 동안 쓸 캐릭터를 빙의 없이 숨겨 PlayerStart에 만들어 둔다 (이미 있으면 그대로).
+	 * START 프레임에 캐릭터 스폰(BP 구성·애님 초기화·외형 자식 액터)이 몰려 약 50ms 끊겼다 (2026-12-19 PIE).
+	 * 숨김은 액터 숨김이라 렌더 프록시는 만들어진 채로 남는다.
+	 */
+	void PrepareReservedRunner(APlayerController* Controller);
+	/** 캐릭터를 숨기고 PlayerStart로 옮겨 타이틀 대기 상태로 둔다. */
+	void StashRunner(APawn* Pawn, APlayerController* Controller);
 
 	TWeakObjectPtr<ACameraActor> TitleCamera;
+	/** 타이틀 동안 숨겨 둔, 아직 빙의하지 않은 캐릭터. 레벨이 소유한다. */
+	TWeakObjectPtr<APawn> ReservedRunner;
 };
