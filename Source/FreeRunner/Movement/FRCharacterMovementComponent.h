@@ -9,6 +9,8 @@
 
 /** 벽 차고 오르기 중 손이 가장자리 높이에 닿았을 때. 캐릭터가 샘플 Traversal(잡기·올라서기)로 넘긴다. */
 DECLARE_MULTICAST_DELEGATE(FFROnWallRunUpReachedLedgeSignature);
+/** 샘플 잡기가 가장자리 아래에서 끝나 보조 올라서기로 다시 올렸을 때. 박차기 몽타주 재생에 쓴다. */
+DECLARE_MULTICAST_DELEGATE(FFROnLedgeRemountedSignature);
 /** 벽 차고 오르기를 시작했을 때. 겉모습(몽타주) 재생에 쓴다. */
 DECLARE_MULTICAST_DELEGATE(FFROnWallRunUpStartedSignature);
 /** 벽 타고 오르기 중 한 번 더 박찼을 때. 겉모습(몽타주)을 다시 재생하는 데 쓴다. */
@@ -118,6 +120,24 @@ public:
 	 * @return 보조 동작을 시작했으면 true (공중이 아니면 false)
 	 */
 	bool TryLedgeMountFallback();
+
+	/**
+	 * 샘플 잡기(Catch)가 끝났는데 발이 가장자리 아래에 남아 다시 올라선 순간 알린다(보조 올라서기와 같은 박차기 몽타주용).
+	 * 프레임이 느리면(약 30fps 이하) 샘플 잡기 몽타주가 처음 몇 프레임에 캐릭터를 더 아래로 끌어내려 가장자리 아래에서 끝났다.
+	 */
+	FFROnLedgeRemountedSignature OnLedgeRemounted;
+
+	/** 샘플 잡기가 끝난 뒤 발이 가장자리보다 이만큼 이상 낮으면 올라서지 못한 것으로 보고 다시 올린다 (cm). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
+	float LedgeRemountMinShortfall = 5.f;
+
+	/** 이보다 더 낮으면(가장자리에서 멀리 떨어짐) 다시 올리지 않는다 (cm). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
+	float LedgeRemountMaxShortfall = 150.f;
+
+	/** 가장자리를 잡고 이 시간 안에 샘플 잡기가 끝나야 다시 올리기를 판정한다 (초). 잡기 몽타주 길이보다 넉넉하게. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|WallRunUp", meta = (ClampMin = "0"))
+	float LedgeRemountWatchTime = 3.f;
 
 	// ---- 난간 박차기 점프 ----
 
@@ -491,6 +511,15 @@ private:
 	FVector LastLedgeWallNormal = FVector::ZeroVector;
 	/** 이번 벽 차고 오르기가 가장자리에 닿아 끝났는지. 종료 이벤트에 실어 보낸다. */
 	bool bWallRunUpReachedLedge = false;
+	/** 가장자리를 잡은 시각 (게임 시간). 샘플 잡기가 끝날 때 다시 올리기를 판정하는 기한. 음수면 지켜보지 않음. */
+	float LedgeCatchTime = -1.f;
+	/** 샘플 잡기가 가장자리 아래에서 끝났다: 다음 PhysFalling에서 다시 올린다. */
+	bool bLedgeRemountPending = false;
+
+	/** 샘플 잡기가 끝난 뒤 발이 가장자리 아래에 남았으면 보조 올라서기로 다시 올린다. @return 올렸으면 true */
+	bool TryLedgeRemount();
+	/** 발이 마지막으로 잡은 가장자리보다 조금 아래이고 그 벽에 붙어 있는지. */
+	bool IsBelowCaughtLedge() const;
 
 	/** 슬라이딩 중인지와 경과 시간, 다시 시작할 수 있는 월드 시각. */
 	bool bIsSliding = false;

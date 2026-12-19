@@ -365,6 +365,12 @@ class District:
             else:
                 b['h'] = a['h']
             a['fixed'] = b['fixed'] = True
+            # A plank/scaffold whose end lies on the seam of two buildings lands on both: give the neighbours the
+            # same height (2026-12-19 playtest: half the scaffold at x 24 hit a 1.3m step on the next building).
+            for end, main in ((p0, a), (p1, b)):
+                for o in _end_buildings(blds, end, p1 if end is p0 else p0, w):
+                    if o is not main and not o['fixed']:   # a roof pinned by another crossing keeps its height
+                        o['h'] = main['h']; o['fixed'] = True
 
         # attached north/south pairs (field districts): roofs overlapping in x on both sides of a block's middle line
         ns_pairs = []
@@ -466,15 +472,18 @@ class District:
     def crossing_faces(self):
         """Roof faces a crossing lands on or leaves from: those faces get no parapet. Returns set of (row, i, face)."""
         faces = set()
+        blds, _ = self.layout()
         for route, kind, p0, p1, w in self.crossings:
             for p, q in ((p0, p1), (p1, p0)):
                 b = self.roof_of(p)
                 if not b:
                     continue
-                if abs(q[1] - p[1]) > abs(q[0] - p[0]):
-                    faces.add((b['row'], b['i'], 'pos_y' if q[1] > p[1] else 'neg_y'))
-                else:
-                    faces.add((b['row'], b['i'], 'pos_x' if q[0] > p[0] else 'neg_x'))
+                # every building the crossing's end touches (a seam end lands on two roofs)
+                for o in [b] + [o for o in _end_buildings(blds, p, q, w) if o is not b]:
+                    if abs(q[1] - p[1]) > abs(q[0] - p[0]):
+                        faces.add((o['row'], o['i'], 'pos_y' if q[1] > p[1] else 'neg_y'))
+                    else:
+                        faces.add((o['row'], o['i'], 'pos_x' if q[0] > p[0] else 'neg_x'))
         return faces
 
     def label(self, b):
@@ -756,6 +765,25 @@ def build_base():
     # The goal (helipad) is built with district 3 (build_highrise_buildings); the old placeholder block is gone.
 
 
+def _end_buildings(blds, p, q, w, tol=1.6):
+    """Buildings under a crossing end p (heading away toward q) of width w: the strip p +- w/2 across the crossing,
+    within `tol` of p along it. A zero-width crossing (jump) touches none here."""
+    if w <= 0:
+        return []
+    along_y = abs(q[1] - p[1]) > abs(q[0] - p[0])
+    out = []
+    for b in blds:
+        if along_y:
+            near = b['y0'] - tol <= p[1] <= b['y1'] + tol
+            cross = min(b['x1'], p[0] + w / 2) - max(b['x0'], p[0] - w / 2)
+        else:
+            near = b['x0'] - tol <= p[0] <= b['x1'] + tol
+            cross = min(b['y1'], p[1] + w / 2) - max(b['y0'], p[1] - w / 2)
+        if near and cross > 0.05:
+            out.append(b)
+    return out
+
+
 # ---- dressing helpers ----
 def _footprint(x, y, yaw, sx, sy):
     """AABB (x0, x1, y0, y1) of a box rotated by yaw around its min corner (metres)."""
@@ -970,7 +998,9 @@ def _shop_extra_buildings():
 SHOPS = District(tag='S', folder='Course01/D2', rows=shop_rows(), seg=(10, 20), height_mode='field', base_fn=_shop_base,
                  clip=_shop_clip, ns_max_step=S_NS_MAX_STEP, h_min=S_H_MIN, h_max=S_H_MAX,
                  crossings=S_CROSSINGS, fixed=S_FIXED, start_point=None,
-                 extra_keep=[(S_ENTRY[0] - 3, S_ENTRY[0] + 3, S_ENTRY[1] - 3, S_ENTRY[1] + 3)],
+                 # entry roof, and the run-up to the district 3 steel beam (D3_SHOP_EXIT (441, 231)): a hurdle 3m before
+                 # the 0.8m beam pushed the runner sideways off its line (2026-12-19 playtest)
+                 extra_keep=[(S_ENTRY[0] - 3, S_ENTRY[0] + 3, S_ENTRY[1] - 3, S_ENTRY[1] + 3), (431.0, 441.5, 228.5, 233.5)],
                  parapets=_shop_parapets, concept=_shop_concept, struct_weights=S_STRUCT_WEIGHTS,
                  extra_buildings=_shop_extra_buildings)
 
@@ -1060,7 +1090,10 @@ D3_LIFTS = [('D3_Hoist', 504, 243, 42.0, 18.0, (-4.5, 0), (4.5, 0), (4, 4), 300)
 D3_CRANE = dict(x=598, cab_y=266, jib_y0=197, jib_y1=276, top=80.0)
 D3_BONUS = [('D3_BonusCrane', 598, 214, 81.3), ('D3_BonusWallRun', 540, 220.5, 61.5)]
 D3_DEBUG_TP = [(9, 'HIGHRISE ENTRY', 476, 236), (10, 'GOAL TOWER', 631, 208)]
-D3_DRESS_MIN = 6.0                            # m: exposed terrace pieces narrower than this get no dressing
+# Route climb / mantle walls between setbacks (x, y on the wall in m, wall runs along 'x' or 'y'): kept clear of dressing
+D3_CLIMB_SPOTS = [(548, 244, 'y'), (556, 270, 'x'), (604, 240, 'x'), (622, 234, 'x'), (615, 204, 'y'), (615, 196, 'y'),
+                  (610, 170, 'x'), (626, 165, 'x'), (520, 200, 'y'), (530, 165, 'x')]
+D3_DRESS_MIN = 6.0                           # m: exposed terrace pieces narrower than this get no dressing
 D3_WEIGHTS = {
     CON: [('scaffold2', 4), ('plywood', 3), ('duct_run', 2), ('machine_room', 1), ('hvac_unit', 1)],
     TWR: [('cooling_tower', 3), ('machine_room', 3), ('hvac_unit', 3), ('billboard', 2), ('skylight_gable', 2),
@@ -1120,10 +1153,20 @@ def _d3_devices():
     # gondola landings
     gx, gy = D3_LIFTS[1][1], D3_LIFTS[1][2]
     keep(gx - 8, gx + 8, gy - 1.5, gy + 7)
+    # the top stop opens onto D3_G_4, the last roof before the helipad climb: keep all of it clear (2026-12-19
+    # playtest: a duct blocked the gondola exit, a billboard stood against the helipad wall, skylights filled the strip)
+    keep(630, 660, 122, gy + 1.5)
     for lab, x, y, z, run, w, rise in D3_RAMPS:
         keep(x - 2, x + run + 1, y - 0.5, y + w + 0.5)
     # approach from the bridge to the goal tower's first climb
     keep(626, 636, 196, 212)
+    # setback climbs and mantles on the routes: no structure or lane obstacle within 4m of the wall on either roof
+    # (2026-12-19 playtest: a duct run right behind the T1 A->B wall caught the runner after the climb)
+    for x, y, face in D3_CLIMB_SPOTS:
+        if face == 'y':
+            keep(x - 6, x + 6, y - 4, y + 4)
+        else:
+            keep(x - 4, x + 4, y - 6, y + 6)
     return it
 
 
