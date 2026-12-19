@@ -519,6 +519,22 @@ FVector UFRPresentationSubsystem::FindWalkInStart(const AFRRunnerCharacter* Char
 		for (int32 DirectionIndex = 0; DirectionIndex < Directions.Num(); ++DirectionIndex)
 		{
 			const FVector Candidate = MarkFeet - Directions[DirectionIndex] * Distance;
+			// 곧게·출발 방향·들어오는 쪽은 수평 위치만으로 정해진다. 이 셋이 지금 최선보다 못하면 남은 기준(화면 밖·보이는 거리)과
+			// 상관없이 뽑히지 않으므로, 트레이스(바닥·캡슐 경로·화면 안 거리)를 건너뛴다. 결과는 그대로이고 START 프레임 비용만 준다.
+			const bool bStraight = bPreferStraight && DirectionIndex == 0;
+			const bool bFacing = FVector::DotProduct((MarkFeet - Candidate).GetSafeNormal2D(),
+									 RunForward.GetSafeNormal2D()) >= MinFacingDot;
+			const bool bSide = IsOnPreferredSide(ShotView, Candidate, MarkFeet);
+			if (BestVisible >= 0.f)
+			{
+				const bool bWorse = bStraight != bBestStraight ? !bStraight
+					: bFacing != bBestFacing                   ? !bFacing
+															   : (bSide != bBestSide && !bSide);
+				if (bWorse)
+				{
+					continue;
+				}
+			}
 			FHitResult Floor;
 			if (!World->LineTraceSingleByChannel(Floor,
 					Candidate + FVector(0.f, 0.f, FRPresentationDefaults::FloorProbeUp),
@@ -538,10 +554,6 @@ FVector UFRPresentationSubsystem::FindWalkInStart(const AFRRunnerCharacter* Char
 			const float Hidden = FindDistanceIntoShot(ShotView, CandidateFeet, MarkFeet);
 			const float Visible = FVector::Dist2D(CandidateFeet, MarkFeet) - Hidden;
 			const bool bHidden = Hidden >= FRPresentationDefaults::WalkInMinHiddenDistance;
-			const bool bFacing = FVector::DotProduct((MarkFeet - CandidateFeet).GetSafeNormal2D(),
-									 RunForward.GetSafeNormal2D()) >= MinFacingDot;
-			const bool bSide = IsOnPreferredSide(ShotView, CandidateFeet, MarkFeet);
-			const bool bStraight = bPreferStraight && DirectionIndex == 0;
 			const bool bBetter = bStraight != bBestStraight ? bStraight
 				: bFacing != bBestFacing                    ? bFacing
 				: bSide != bBestSide                        ? bSide
