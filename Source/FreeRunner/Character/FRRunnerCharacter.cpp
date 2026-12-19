@@ -79,6 +79,7 @@ void AFRRunnerCharacter::BeginPlay()
 	UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
 	WallRunUpLedgeHandle =
 		Movement->OnWallRunUpReachedLedge.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpReachedLedge);
+	LedgeRemountedHandle = Movement->OnLedgeRemounted.AddUObject(this, &AFRRunnerCharacter::HandleLedgeRemounted);
 	WallRunUpStartedHandle = Movement->OnWallRunUpStarted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpStarted);
 	WallRunUpBoostedHandle = Movement->OnWallRunUpBoosted.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpBoosted);
 	WallRunUpEndedHandle = Movement->OnWallRunUpEnded.AddUObject(this, &AFRRunnerCharacter::HandleWallRunUpEnded);
@@ -96,6 +97,7 @@ void AFRRunnerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UFRCharacterMovementComponent* Movement = Cast<UFRCharacterMovementComponent>(GetCharacterMovement()))
 	{
 		Movement->OnWallRunUpReachedLedge.Remove(WallRunUpLedgeHandle);
+		Movement->OnLedgeRemounted.Remove(LedgeRemountedHandle);
 		Movement->OnWallRunUpStarted.Remove(WallRunUpStartedHandle);
 		Movement->OnWallRunUpBoosted.Remove(WallRunUpBoostedHandle);
 		Movement->OnWallRunUpEnded.Remove(WallRunUpEndedHandle);
@@ -587,7 +589,24 @@ void AFRRunnerCharacter::CheckSampleLedgeMount()
 	{
 		return;
 	}
-	if (GetFRMovementComponent()->TryLedgeMountFallback() && AnimInstance && WallClimbBoostMontage)
+	if (GetFRMovementComponent()->TryLedgeMountFallback())
+	{
+		PlayLedgeMountMontage();
+	}
+}
+
+void AFRRunnerCharacter::HandleLedgeRemounted()
+{
+	if (!bInFallRagdoll)
+	{
+		PlayLedgeMountMontage();
+	}
+}
+
+void AFRRunnerCharacter::PlayLedgeMountMontage()
+{
+	UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	if (AnimInstance && WallClimbBoostMontage)
 	{
 		AnimInstance->Montage_Play(WallClimbBoostMontage, WallClimbBoostMontagePlayRate);
 	}
