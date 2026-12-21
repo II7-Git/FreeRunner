@@ -63,7 +63,10 @@ UFRRunHUDWidget::UFRRunHUDWidget(const FObjectInitializer& ObjectInitializer) : 
 	SlideWords = MakeWords({INVTEXT("SKRRT!"), INVTEXT("SWOOSH!")}, Cyan);
 	ClimbBoostWords = MakeWords({INVTEXT("HUP!"), INVTEXT("HYAH!")}, Lime);
 	ParapetJumpWords = MakeWords({INVTEXT("WHOOSH!"), INVTEXT("YEEHAW!")}, Cyan);
-	SpeedBurstWords = MakeWords({INVTEXT("TURBO!"), INVTEXT("ZIP!")}, Yellow);
+	HurdleWords = MakeWords({INVTEXT("HOP!"), INVTEXT("LEAP!")}, Lime);
+	VaultWords = MakeWords({INVTEXT("VAULT!"), INVTEXT("FLIP!")}, Yellow);
+	MantleWords = MakeWords({INVTEXT("UP!"), INVTEXT("CLIMB!")}, Orange);
+	LedgeGrabWords = MakeWords({INVTEXT("GRAB!"), INVTEXT("GOTCHA!")}, Magenta);
 }
 
 void UFRRunHUDWidget::NativeOnInitialized()
@@ -79,6 +82,8 @@ void UFRRunHUDWidget::NativeOnInitialized()
 		Run->OnPenaltyAdded.AddDynamic(this, &UFRRunHUDWidget::HandlePenaltyAdded);
 		Run->OnFallPresentationChanged.AddDynamic(this, &UFRRunHUDWidget::HandleFallPresentationChanged);
 		DebugRunChangedHandle = Run->OnDebugRunChanged.AddUObject(this, &UFRRunHUDWidget::RefreshStats);
+		Run->OnScoreAdded.AddDynamic(this, &UFRRunHUDWidget::HandleScoreAdded);
+		ComboEndedHandle = Run->OnComboEnded.AddUObject(this, &UFRRunHUDWidget::HandleComboEnded);
 	}
 
 	GlyphTexts.Reset();
@@ -108,6 +113,14 @@ void UFRRunHUDWidget::NativeOnInitialized()
 	{
 		ActionWordBox->SetVisibility(ESlateVisibility::Collapsed);
 	}
+	if (ComboText)
+	{
+		ComboText->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (ScorePopText)
+	{
+		ScorePopText->SetVisibility(ESlateVisibility::Collapsed);
+	}
 	HandleRunStateChanged(IsValid(Run) ? Run->GetRunState() : EFRRunState::Ready);
 }
 
@@ -120,8 +133,11 @@ void UFRRunHUDWidget::NativeDestruct()
 		Run->OnPenaltyAdded.RemoveAll(this);
 		Run->OnFallPresentationChanged.RemoveAll(this);
 		Run->OnDebugRunChanged.Remove(DebugRunChangedHandle);
+		Run->OnScoreAdded.RemoveAll(this);
+		Run->OnComboEnded.Remove(ComboEndedHandle);
 	}
 	DebugRunChangedHandle.Reset();
+	ComboEndedHandle.Reset();
 	RunSubsystem.Reset();
 	ClearRunner();
 	Super::NativeDestruct();
@@ -161,10 +177,10 @@ void UFRRunHUDWidget::HandleMovementEvent(EFRMovementEvent Event, const FFRMovem
 	switch (Event)
 	{
 	case EFRMovementEvent::WallJumped:
-		ShowActionWord(WallJumpWords);
+		ShowActionWord(WallJumpWords, EFRParkourAction::WallJump);
 		break;
 	case EFRMovementEvent::WallRunStarted:
-		ShowActionWord(WallRunWords);
+		ShowActionWord(WallRunWords, EFRParkourAction::WallRun);
 		break;
 	case EFRMovementEvent::Landed:
 		if (Context.Strength >= HeavyLandWordSpeed)
@@ -173,23 +189,39 @@ void UFRRunHUDWidget::HandleMovementEvent(EFRMovementEvent Event, const FFRMovem
 		}
 		break;
 	case EFRMovementEvent::SlideStarted:
-		ShowActionWord(SlideWords);
+		ShowActionWord(SlideWords, EFRParkourAction::Slide);
 		break;
 	case EFRMovementEvent::ClimbBoosted:
-		ShowActionWord(ClimbBoostWords);
+		ShowActionWord(ClimbBoostWords, EFRParkourAction::ClimbBoost);
 		break;
 	case EFRMovementEvent::ParapetJumped:
-		ShowActionWord(ParapetJumpWords);
+		ShowActionWord(ParapetJumpWords, EFRParkourAction::ParapetJump);
 		break;
-	case EFRMovementEvent::SpeedBurst:
-		ShowActionWord(SpeedBurstWords);
+	case EFRMovementEvent::Traversed:
+		switch (Context.Action)
+		{
+		case EFRParkourAction::Hurdle:
+			ShowActionWord(HurdleWords, EFRParkourAction::Hurdle);
+			break;
+		case EFRParkourAction::Vault:
+			ShowActionWord(VaultWords, EFRParkourAction::Vault);
+			break;
+		case EFRParkourAction::Mantle:
+			ShowActionWord(MantleWords, EFRParkourAction::Mantle);
+			break;
+		case EFRParkourAction::LedgeGrab:
+			ShowActionWord(LedgeGrabWords, EFRParkourAction::LedgeGrab);
+			break;
+		default:
+			break;
+		}
 		break;
 	default:
 		break;
 	}
 }
 
-void UFRRunHUDWidget::ShowActionWord(FFRActionWordSet& Set)
+void UFRRunHUDWidget::ShowActionWord(FFRActionWordSet& Set, EFRParkourAction Action)
 {
 	const UWorld* World = GetWorld();
 	if (!ActionWordBox || !ActionWordText || Set.Words.Num() == 0 || !World || !IsVisible())
@@ -215,6 +247,7 @@ void UFRRunHUDWidget::ShowActionWord(FFRActionWordSet& Set)
 		return;
 	}
 	LastActionWordTime = Now;
+	ActionWordAction = Action;
 	bActionWordRight = !bActionWordRight;
 	const float Side = bActionWordRight ? 1.f : -1.f;
 	const FVector2D ViewSize =
@@ -231,6 +264,11 @@ void UFRRunHUDWidget::ShowActionWord(FFRActionWordSet& Set)
 
 	ActionWordText->SetText(Set.Words[Set.Next % Set.Words.Num()]);
 	Set.Next = (Set.Next + 1) % Set.Words.Num();
+	if (ActionPointsText)
+	{
+		// 점수는 이 글자를 띄운 동작이 점수를 받으면 바로 뒤(HandleScoreAdded)에 채운다.
+		ActionPointsText->SetVisibility(ESlateVisibility::Collapsed);
+	}
 	if (ActionWordBurst)
 	{
 		// 새 글자의 폭을 바로 재서 말풍선을 맞춘다 (이벤트마다 한 번이라 레이아웃 계산 비용은 작다).
@@ -365,10 +403,72 @@ void UFRRunHUDWidget::HandleRunStateChanged(EFRRunState NewState)
 		{
 			ActionWordBox->SetVisibility(ESlateVisibility::Collapsed);
 		}
+		if (ComboText)
+		{
+			ComboText->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		if (ScorePopText)
+		{
+			ScorePopText->SetVisibility(ESlateVisibility::Collapsed);
+		}
 		NextExclamation = 0;
 	}
 	RefreshStats();
 	RefreshTime(true);
+	RefreshScore();
+}
+
+void UFRRunHUDWidget::RefreshScore()
+{
+	const UFRRunSubsystem* Run = RunSubsystem.Get();
+	if (ScoreText && IsValid(Run))
+	{
+		ScoreText->SetText(FText::FromString(TEXT("SCORE ") + FRUIFormat::Score(Run->GetActionScore())));
+	}
+}
+
+void UFRRunHUDWidget::HandleScoreAdded(const FFRScoreEvent& ScoreEvent)
+{
+	RefreshScore();
+	const bool bCombo = ScoreEvent.Multiplier > 1.f + KINDA_SMALL_NUMBER;
+	const FString Points = TEXT("+") + FRUIFormat::Score(ScoreEvent.Points);
+
+	if (ScorePopText)
+	{
+		ScorePopText->SetText(FText::FromString(Points));
+		ScorePopText->SetVisibility(ESlateVisibility::HitTestInvisible);
+		if (ScorePopAnim)
+		{
+			PlayAnimation(ScorePopAnim);
+		}
+	}
+	if (ComboText && bCombo)
+	{
+		ComboText->SetText(FText::FromString(FRUIFormat::Multiplier(ScoreEvent.Multiplier)));
+		ComboText->SetVisibility(ESlateVisibility::HitTestInvisible);
+		if (ComboPopAnim)
+		{
+			PlayAnimation(ComboPopAnim);
+		}
+	}
+
+	// 떠 있는 효과 글자가 이 동작의 글자면 그 밑에 점수를 붙인다. 시각이 아니라 동작으로 맞춰서,
+	// 슬라이딩(글자는 시작할 때, 점수는 덮인 곳에 들어갈 때)처럼 늦게 온 점수도 붙고 다른 동작 글자에는 붙지 않는다.
+	if (ActionPointsText && ActionWordBox && ActionWordBox->GetVisibility() != ESlateVisibility::Collapsed &&
+		ActionWordAction == ScoreEvent.Action)
+	{
+		ActionPointsText->SetText(FText::FromString(
+			bCombo ? FString::Printf(TEXT("%s %s"), *Points, *FRUIFormat::Multiplier(ScoreEvent.Multiplier)) : Points));
+		ActionPointsText->SetVisibility(ESlateVisibility::HitTestInvisible);
+	}
+}
+
+void UFRRunHUDWidget::HandleComboEnded()
+{
+	if (ComboText)
+	{
+		ComboText->SetVisibility(ESlateVisibility::Collapsed);
+	}
 }
 
 void UFRRunHUDWidget::HandleBonusCollected(float Seconds)

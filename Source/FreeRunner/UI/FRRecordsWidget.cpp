@@ -23,12 +23,13 @@ void UFRRecordsWidget::NativeOnInitialized()
 	{
 		FFRRecordRowWidgets Row;
 		Row.Row = GetWidgetFromName(*FString::Printf(TEXT("RecRow_%d"), Index));
+		Row.Score = Cast<UTextBlock>(GetWidgetFromName(*FString::Printf(TEXT("Rec%d_Score"), Index)));
 		Row.Total = Cast<UTextBlock>(GetWidgetFromName(*FString::Printf(TEXT("Rec%d_Total"), Index)));
-		Row.Run = Cast<UTextBlock>(GetWidgetFromName(*FString::Printf(TEXT("Rec%d_Run"), Index)));
+		Row.Parkour = Cast<UTextBlock>(GetWidgetFromName(*FString::Printf(TEXT("Rec%d_Parkour"), Index)));
 		Row.Falls = Cast<UTextBlock>(GetWidgetFromName(*FString::Printf(TEXT("Rec%d_Falls"), Index)));
 		Row.Bonus = Cast<UTextBlock>(GetWidgetFromName(*FString::Printf(TEXT("Rec%d_Bonus"), Index)));
 		Row.Date = Cast<UTextBlock>(GetWidgetFromName(*FString::Printf(TEXT("Rec%d_Date"), Index)));
-		if (!Row.Row || !Row.Total || !Row.Run || !Row.Falls || !Row.Bonus || !Row.Date)
+		if (!Row.Row || !Row.Score || !Row.Total || !Row.Parkour || !Row.Falls || !Row.Bonus || !Row.Date)
 		{
 			UE_LOG(LogFR, Warning,
 				TEXT("UFRRecordsWidget: %d번 줄 위젯이 없어 기록 표를 쓰지 않습니다. (Tools/UI/build_run_ui.py로 다시 "
@@ -57,8 +58,10 @@ void UFRRecordsWidget::SetRecords(const TArray<FFRRunRecord>& Runs)
 		}
 		const FFRRunRecord& Record = Runs[Index];
 		Row.Row->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		Row.Score->SetText(FText::FromString(FRUIFormat::Score(Record.TotalScore)));
 		Row.Total->SetText(FRUIFormat::RaceTime(Record.TotalTime));
-		Row.Run->SetText(FRUIFormat::RaceTime(Record.RunTime));
+		Row.Parkour->SetText(
+			Record.bScored ? FText::FromString(FRUIFormat::Score(Record.ActionScore)) : FText::FromString(TEXT("-")));
 		Row.Falls->SetText(FText::AsNumber(Record.FallCount));
 		Row.Bonus->SetText(FText::AsNumber(Record.BonusCount));
 		Row.Date->SetText(FText::FromString(Record.Date.ToString(TEXT("%Y.%m.%d"))));

@@ -175,6 +175,9 @@ void UFRMovementFXComponent::HandleMovementEvent(EFRMovementEvent Event, const F
 		StopLoops(true);
 		CancelComicCut();
 		break;
+	case EFRMovementEvent::Traversed:
+		// 샘플 Traversal은 효과 글자·점수만 (이펙트 목록 DA_FX에 항목이 없다).
+		break;
 	case EFRMovementEvent::Count:
 		break;
 	}

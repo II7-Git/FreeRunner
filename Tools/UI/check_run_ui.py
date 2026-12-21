@@ -110,5 +110,5 @@ def record_rows():
     for i in range(10):
         if not _visible(ws.get('RecRow_%d' % i)):
             continue
-        rows.append([str(ws['Rec%d_%s' % (i, k)].get_text()) for k in ('Total', 'Run', 'Falls', 'Bonus', 'Date')])
+        rows.append([str(ws['Rec%d_%s' % (i, k)].get_text()) for k in ('Score', 'Total', 'Parkour', 'Falls', 'Bonus', 'Date')])
     return {'empty': _visible(ws.get('EmptyText')), 'rows': rows}

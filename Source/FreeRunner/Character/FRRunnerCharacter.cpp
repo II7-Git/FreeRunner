@@ -22,6 +22,12 @@
 
 namespace FRRunnerCharacter
 {
+	/** Traversal 장애물 찾기: 발에서 무릎·허리·손 높이 (cm), 앞으로 훑는 거리와 구 반지름 (cm). 시작 순간 한 번만 쓴다. */
+	constexpr float TraversalProbeHeights[] = {50.f, 90.f, 150.f};
+	constexpr float TraversalProbeLength = 200.f;
+	constexpr float TraversalProbeRadius = 15.f;
+	/** 이보다 느리면 (cm/s) 속도 방향 대신 몸 방향으로만 장애물을 찾는다. */
+	constexpr float TraversalProbeMinSpeed = 100.f;
 	/** 리스폰 위치에서 바닥에 끼지 않도록 띄우는 높이. */
 	constexpr float RespawnLift = 2.f;
 	/** 가장자리 도달 후 샘플 올라서기가 시작됐는지 확인하기까지의 시간 (초). 몇 프레임이면 충분하다. */
@@ -166,6 +172,92 @@ const UAnimMontage* AFRRunnerCharacter::GetSampleTraversalMontage(float& OutProg
 	}
 	OutProgress = AnimInstance->Montage_GetPosition(Montage) / Length;
 	return Montage;
+}
+
+void AFRRunnerCharacter::ReportSampleTraversal()
+{
+	float Progress = 0.f;
+	const UAnimMontage* Montage = GetSampleTraversalMontage(Progress);
+	if (bInFallRagdoll || !Montage || !IsValid(MovementFeedback))
+	{
+		return;
+	}
+
+	// 샘플 몽타주 이름: AM_M_<Neutral|Relaxed>_Traversal_<Hurdle|Vault|Mantle|Climb_Start|Catch_<종류>>_...
+	// Catch_Hurdle·Catch_Vault·Catch_Mantle은 공중에서 잡은 같은 동작이고, Cliff(벽 오르기 끝 잡기)·Climb(2m 오르기)은 가장자리 잡기다.
+	const FString Name = Montage->GetName();
+	EFRParkourAction Action;
+	if (Name.Contains(TEXT("Vault")))
+	{
+		Action = EFRParkourAction::Vault;
+	}
+	else if (Name.Contains(TEXT("Hurdle")))
+	{
+		Action = EFRParkourAction::Hurdle;
+	}
+	else if (Name.Contains(TEXT("Mantle")))
+	{
+		Action = EFRParkourAction::Mantle;
+	}
+	else if (Name.Contains(TEXT("Cliff")) || Name.Contains(TEXT("Climb")))
+	{
+		Action = EFRParkourAction::LedgeGrab;
+	}
+	else
+	{
+		UE_LOG(LogFRMovement, Verbose, TEXT("점수 없는 Traversal 몽타주: %s"), *Name);
+		return;
+	}
+
+	// 넘은 장애물: 같은 장애물은 한 판에 한 번만 점수다.
+	const UCapsuleComponent* Capsule = GetCapsuleComponent();
+	const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, Capsule->GetScaledCapsuleHalfHeight());
+	const AActor* Obstacle = nullptr;
+	FVector Location = Feet;
+	// 벽 타고 오르기가 넘긴 잡기(Catch_Cliff·Catch_Mantle 등)는 오른 벽이 장애물이다 (같은 벽을 다시 올라 잡아도 한 번만).
+	// 캐릭터가 벽에 붙어 있어 앞 스윕이 벽을 못 잡는 경우가 있었다 (Catch_Mantle, 2026-12-21).
+	const UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
+	const AActor* ClimbedWall = Movement->GetLastWallActor();
+	if (Movement->IsCatchingClimbedLedge() && IsValid(ClimbedWall))
+	{
+		Obstacle = ClimbedWall;
+	}
+	else
+	{
+		// 진행 방향(거의 멈춰 있으면 쓰지 않음)과 몸 방향 앞을 무릎·허리·손 높이에서 훑어 처음 닿은 액터.
+		// 아주 작은 속도의 방향은 엉뚱한 옆쪽일 수 있어 몸 방향도 함께 본다.
+		const FVector Velocity2D = FVector(GetVelocity().X, GetVelocity().Y, 0.f);
+		const FVector Directions[] = {Velocity2D.Size() >= FRRunnerCharacter::TraversalProbeMinSpeed
+				? Velocity2D.GetSafeNormal()
+				: FVector::ZeroVector,
+			GetActorForwardVector().GetSafeNormal2D()};
+		const FCollisionQueryParams Params(SCENE_QUERY_STAT(FRTraversalObstacle), false, this);
+		const FCollisionShape Probe = FCollisionShape::MakeSphere(FRRunnerCharacter::TraversalProbeRadius);
+		for (const FVector& Forward : Directions)
+		{
+			if (Forward.IsNearlyZero() || Obstacle)
+			{
+				continue;
+			}
+			for (const float Height : FRRunnerCharacter::TraversalProbeHeights)
+			{
+				const FVector Start = Feet + FVector(0.f, 0.f, Height);
+				FHitResult Hit;
+				if (GetWorld()->SweepSingleByChannel(Hit, Start,
+						Start + Forward * FRRunnerCharacter::TraversalProbeLength, FQuat::Identity, ECC_Visibility,
+						Probe, Params) &&
+					Hit.GetActor())
+				{
+					Obstacle = Hit.GetActor();
+					Location = Hit.ImpactPoint;
+					break;
+				}
+			}
+		}
+	}
+	UE_LOG(LogFRMovement, Verbose, TEXT("Traversal 점수: %s, 장애물 %s (%s)"), *UEnum::GetValueAsString(Action),
+		*GetNameSafe(Obstacle), *Name);
+	MovementFeedback->NotifyTraversed(Action, Obstacle, Location);
 }
 
 bool AFRRunnerCharacter::HasFloorAhead() const
@@ -792,6 +884,13 @@ void AFRRunnerCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, u
 	{
 		CancelParapetJump();
 		TraversalStartTime = GetWorld()->GetTimeSeconds();
+		// 샘플 BP가 이동 모드와 몽타주를 같은 프레임 어느 순서로 바꾸는지 기대지 않도록 다음 틱에 몽타주를 읽는다.
+		// 샘플이 한 프레임에 Flying을 두 번 거치는 경우가 있어, 이미 걸려 있으면 다시 걸지 않는다.
+		if (!GetWorldTimerManager().TimerExists(TraversalReportTimer))
+		{
+			TraversalReportTimer = GetWorldTimerManager().SetTimerForNextTick(
+				FTimerDelegate::CreateUObject(this, &AFRRunnerCharacter::ReportSampleTraversal));
+		}
 	}
 
 	// 늦은 점프: 점프 입력 없이 걸어서(달리다·미끄러지다) 땅을 벗어난 시각만 기억한다. 점프로 뜨면 bPressedJump가 켜져 있다.

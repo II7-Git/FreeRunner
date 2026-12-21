@@ -42,12 +42,16 @@ enum class EFRMovementEvent : uint8
 	BonusCollected,
 	/** 리스폰·낙하·재시작: 계속 도는 효과를 모두 즉시 끈다. */
 	Reset,
+	/** 샘플 Traversal(허들·볼트·맨틀·가장자리 잡기)을 시작했다 (Action = 종류, 2026-12-21). */
+	Traversed,
 	Count
 };
 
 /** 이동 이벤트가 일어난 곳. */
 struct FFRMovementEventContext
 {
+	/** Traversed 이벤트의 동작 종류. 다른 이벤트에서는 쓰지 않는다. */
+	EFRParkourAction Action = EFRParkourAction::Hurdle;
 	/** 발밑(점프·착지), 벽면(벽 차고 점프) 등 효과를 놓을 월드 위치. */
 	FVector Location = FVector::ZeroVector;
 	/** 효과가 향할 면 법선 (바닥이면 위, 벽이면 벽 바깥). */
@@ -93,6 +97,12 @@ public:
 
 	/** 낙하 랙돌이 시작됐다: 계속 도는 이펙트(벽 달리기 꼬리·슬라이딩 불꽃)를 즉시 끈다. */
 	void NotifyFallStarted();
+
+	/**
+	 * 샘플 Traversal을 시작했다 (캐릭터가 몽타주 이름으로 종류를 가려 부른다). 효과 글자 이벤트를 내고 점수를 요청한다.
+	 * @param Obstacle 넘은 장애물 (같은 장애물은 한 판에 한 번만 점수). 못 찾았으면 nullptr — 위치로 대신 구분한다.
+	 */
+	void NotifyTraversed(EFRParkourAction Action, const UObject* Obstacle, const FVector& Location);
 
 	/** 이동 이벤트 (이펙트 컴포넌트가 구독한다). 게임플레이는 이펙트를 모르고 이 알림만 낸다. */
 	FFROnMovementEventSignature OnMovementEvent;
@@ -268,6 +278,9 @@ private:
 	void HandleWallRunUpBoosted();
 	void HandleWallJumped();
 	void HandleParapetJumped();
+	void HandleSlideUnderCover(const UPrimitiveComponent* Cover);
+	/** 낙하 연출 중이 아니면 주행 관리에 파쿠르 점수를 요청한다. */
+	void ScoreAction(EFRParkourAction Action, const UObject* Obstacle, const FVector& Location) const;
 	/** 낙하 연출 중이 아니면 효과음을 낸다. 일시정지하면 함께 멈추도록 UI 소리가 아니다. */
 	void PlayMovementSound(const struct FFRSoundCue& Cue) const;
 
