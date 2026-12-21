@@ -25,6 +25,15 @@ void UFRFinishWidget::ShowIntro(const FFRRunResult& Result, const FFRRunRecord* 
 {
 	const FFRRunRecord& Record = Result.Record;
 	TotalTimeText->SetText(FRUIFormat::RaceTime(Record.TotalTime));
+	if (TotalScoreText)
+	{
+		TotalScoreText->SetText(FText::FromString(FRUIFormat::Score(Record.TotalScore) + TEXT(" PTS")));
+	}
+	if (ScoreBreakdownText)
+	{
+		ScoreBreakdownText->SetText(FText::FromString(FString::Printf(TEXT("TIME %s  +  PARKOUR %s  (%d MOVES)"),
+			*FRUIFormat::Score(Record.TimeScore), *FRUIFormat::Score(Record.ActionScore), Record.ActionCount)));
+	}
 	BreakdownText->SetText(FText::FromString(FString::Printf(TEXT("RUN %s    FALLS %d (%s)    BONUS %d (%s)"),
 		*FRUIFormat::RaceTime(Record.RunTime).ToString(), Record.FallCount,
 		*FRUIFormat::SignedSeconds(Record.PenaltyTime).ToString(), Record.BonusCount,
@@ -44,7 +53,7 @@ void UFRFinishWidget::ShowIntro(const FFRRunResult& Result, const FFRRunRecord* 
 		Rank = Result.Rank > 0 ? FString::Printf(TEXT("RANK #%d"), Result.Rank) : FString(TEXT("NOT IN TOP 10"));
 		if (BestRecord)
 		{
-			Rank += FString::Printf(TEXT("    BEST %s"), *FRUIFormat::RaceTime(BestRecord->TotalTime).ToString());
+			Rank += FString::Printf(TEXT("    BEST %s"), *FRUIFormat::Score(BestRecord->TotalScore));
 		}
 	}
 	RankText->SetText(FText::FromString(Rank));

@@ -350,6 +350,15 @@ private:
 	bool HasFloorAhead() const;
 
 	FTimerHandle ParapetJumpTimer;
+
+	// ---- 파쿠르 점수 (2026-12-21) ----
+	/**
+	 * 샘플 Traversal이 시작된 다음 틱에 몽타주 이름으로 종류(허들·볼트·맨틀·가장자리 잡기)를 가리고,
+	 * 앞의 장애물을 한 번 훑어 이동 연출 컴포넌트에 알린다 (효과 글자·점수).
+	 */
+	void ReportSampleTraversal();
+	FTimerHandle TraversalReportTimer;
+
 	/** 지금 Traversal이 시작된 시각. 이 Traversal을 시작시킨 바로 그 점프 입력을 무시하는 데 쓴다. */
 	float TraversalStartTime = -1.f;
 	/** 한 번의 Traversal에서 한 번만 뛴다. */

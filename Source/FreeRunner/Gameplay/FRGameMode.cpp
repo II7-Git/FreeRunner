@@ -3,6 +3,7 @@
 #include "Gameplay/FRGameMode.h"
 #include "Core/FRLogChannels.h"
 #include "Core/FRPresentationSettings.h"
+#include "Core/FRScoreSet.h"
 #include "Character/FRRunnerCharacter.h"
 #include "Camera/CameraActor.h"
 #include "Components/CapsuleComponent.h"
@@ -15,6 +16,7 @@ AFRGameMode::AFRGameMode()
 	// HUD 클래스는 GM_FR(BP)에서 BP_FRHUD로 지정한다. 게임플레이 모듈 코드가 UI 클래스를 몰라야 하므로 (CLAUDE.md 12-1).
 	PresentationSettings =
 		TSoftObjectPtr<UFRPresentationSettings>(FSoftObjectPath(FRPresentation::DefaultSettingsPath));
+	ScoreSettings = TSoftObjectPtr<UFRScoreSet>(FSoftObjectPath(FRScore::DefaultScoreSetPath));
 }
 
 void AFRGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)

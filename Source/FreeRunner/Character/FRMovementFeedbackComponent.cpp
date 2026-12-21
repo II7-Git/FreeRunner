@@ -79,6 +79,7 @@ void UFRMovementFeedbackComponent::BeginPlay()
 		Movement->OnWallRunUpBoosted.AddUObject(this, &UFRMovementFeedbackComponent::HandleWallRunUpBoosted);
 		Movement->OnWallJumped.AddUObject(this, &UFRMovementFeedbackComponent::HandleWallJumped);
 		Movement->OnParapetJumped.AddUObject(this, &UFRMovementFeedbackComponent::HandleParapetJumped);
+		Movement->OnSlideUnderCover.AddUObject(this, &UFRMovementFeedbackComponent::HandleSlideUnderCover);
 	}
 
 	if (IsValid(SpeedLinesMaterial))
@@ -120,6 +121,7 @@ void UFRMovementFeedbackComponent::EndPlay(const EEndPlayReason::Type EndPlayRea
 		Movement->OnWallRunUpBoosted.RemoveAll(this);
 		Movement->OnWallJumped.RemoveAll(this);
 		Movement->OnParapetJumped.RemoveAll(this);
+		Movement->OnSlideUnderCover.RemoveAll(this);
 	}
 	if (IsValid(WindAudio))
 	{
@@ -347,6 +349,10 @@ void UFRMovementFeedbackComponent::HandleWallRunStarted(EFRWallSide Side)
 		PlayMovementSound(Sounds->WallRunStart);
 	}
 	BroadcastMovementEvent(EFRMovementEvent::WallRunStarted, FFRMovementEventContext(), true);
+	if (const UFRCharacterMovementComponent* Movement = BoundMovement.Get())
+	{
+		ScoreAction(EFRParkourAction::WallRun, Movement->GetLastWallActor(), GetFeetLocation());
+	}
 }
 
 void UFRMovementFeedbackComponent::HandleWallRunEnded(EFRWallRunEndReason Reason)
@@ -394,7 +400,12 @@ void UFRMovementFeedbackComponent::HandleWallRunUpBoosted()
 	{
 		PlayMovementSound(Sounds->WallClimbBoost);
 	}
-	BroadcastMovementEvent(EFRMovementEvent::ClimbBoosted, MakeWallContext(FRMovementFeedback::BoostFXHeight), true);
+	const FFRMovementEventContext Context = MakeWallContext(FRMovementFeedback::BoostFXHeight);
+	BroadcastMovementEvent(EFRMovementEvent::ClimbBoosted, Context, true);
+	if (const UFRCharacterMovementComponent* Movement = BoundMovement.Get())
+	{
+		ScoreAction(EFRParkourAction::ClimbBoost, Movement->GetLastWallActor(), Context.Location);
+	}
 }
 
 void UFRMovementFeedbackComponent::NotifyFallImpact(const FVector& Location, const FVector& Normal)
@@ -454,6 +465,7 @@ void UFRMovementFeedbackComponent::HandleWallJumped()
 		Context.Location = Owner->GetActorLocation() - WallNormal * Radius;
 		Context.Normal = WallNormal.IsNearlyZero() ? FVector::UpVector : WallNormal;
 		BroadcastMovementEvent(EFRMovementEvent::WallJumped, Context, true);
+		ScoreAction(EFRParkourAction::WallJump, Movement->GetLastWallActor(), Context.Location);
 	}
 }
 
@@ -466,4 +478,35 @@ void UFRMovementFeedbackComponent::HandleParapetJumped()
 	FFRMovementEventContext Context;
 	Context.Location = GetFeetLocation() + FVector(0.f, 0.f, FRMovementFeedback::ParapetJumpFXHeight);
 	BroadcastMovementEvent(EFRMovementEvent::ParapetJumped, Context, true);
+	// 난간 박차기는 직전 Traversal(Vault)과 같은 난간이라 장애물 대신 위치로 구분한다.
+	ScoreAction(EFRParkourAction::ParapetJump, nullptr, Context.Location);
+}
+
+void UFRMovementFeedbackComponent::HandleSlideUnderCover(const UPrimitiveComponent* Cover)
+{
+	// 슬라이딩 글자(SKRRT!)는 시작할 때 이미 떴으므로 여기서는 점수만.
+	ScoreAction(EFRParkourAction::Slide, IsValid(Cover) ? Cover->GetOwner() : nullptr, GetFeetLocation());
+}
+
+void UFRMovementFeedbackComponent::NotifyTraversed(
+	EFRParkourAction Action, const UObject* Obstacle, const FVector& Location)
+{
+	FFRMovementEventContext Context;
+	Context.Action = Action;
+	Context.Location = Location;
+	BroadcastMovementEvent(EFRMovementEvent::Traversed, Context, true);
+	ScoreAction(Action, Obstacle, Location);
+}
+
+void UFRMovementFeedbackComponent::ScoreAction(
+	EFRParkourAction Action, const UObject* Obstacle, const FVector& Location) const
+{
+	if (IsFallPresentationActive())
+	{
+		return;
+	}
+	if (UFRRunSubsystem* Run = RunSubsystem.Get())
+	{
+		Run->NotifyParkourAction(Action, Obstacle, Location);
+	}
 }

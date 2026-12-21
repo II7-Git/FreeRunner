@@ -10,6 +10,7 @@
 #include "Character/FRRunnerCharacter.h"
 #include "Character/FRMovementFeedbackComponent.h"
 #include "Core/FRLogChannels.h"
+#include "Core/FRScoreSet.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -25,6 +26,113 @@ namespace FRRunDefaults
 	constexpr float RespawnDelaySeconds = 0.5f;
 	constexpr float FallSlowMoTimeDilation = 0.25f;
 	constexpr float FallSlowMoSeconds = 1.5f;
+	/** 장애물을 못 찾은 동작은 이 크기 (cm) 격자 칸으로 같은 자리 반복을 가린다. */
+	constexpr float ScoreCellSize = 300.f;
+	/** 한 판에 점수를 받는 (장애물, 동작) 짝 예상 수. 재시작할 때 미리 잡아 둔다. */
+	constexpr int32 ScoredKeysReserve = 256;
+}
+
+void UFRRunSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	ScoredKeys.Reserve(FRRunDefaults::ScoredKeysReserve);
+	// 점수가 생기기 전 기록과 기준 시간이 바뀐 기록의 점수를 지금 규칙으로 맞춘다 (타이틀 최고 기록 표시 전에).
+	const UGameInstance* GameInstance = InWorld.GetGameInstance();
+	if (UFRRecordSubsystem* Records = GameInstance ? GameInstance->GetSubsystem<UFRRecordSubsystem>() : nullptr)
+	{
+		Records->ApplyScoreRules(GetScoreSet());
+	}
+}
+
+const UFRScoreSet* UFRRunSubsystem::GetScoreSet()
+{
+	if (!bScoreSetLoaded)
+	{
+		bScoreSetLoaded = true;
+		// 작은 데이터 에셋이라 처음 쓸 때 동기 로드한다.
+		const AFRGameMode* GameMode = GetWorld()->GetAuthGameMode<AFRGameMode>();
+		ScoreSet = GameMode ? GameMode->ScoreSettings.LoadSynchronous() : nullptr;
+		if (!IsValid(ScoreSet))
+		{
+			UE_LOG(LogFRGameplay, Warning, TEXT("점수 규칙(ScoreSettings)이 없어 파쿠르 점수를 주지 않습니다."));
+		}
+	}
+	return ScoreSet;
+}
+
+bool UFRRunSubsystem::IsComboActive() const
+{
+	const UWorld* World = GetWorld();
+	return World && LastActionTime >= 0.f && World->GetTimerManager().IsTimerActive(ComboTimer);
+}
+
+void UFRRunSubsystem::EndCombo()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ComboTimer);
+	}
+	const bool bWasActive = LastActionTime >= 0.f;
+	ComboChain = 0;
+	LastActionTime = -1.f;
+	LastComboMultiplier = 1.f;
+	if (bWasActive)
+	{
+		OnComboEnded.Broadcast();
+	}
+}
+
+void UFRRunSubsystem::NotifyParkourAction(EFRParkourAction Action, const UObject* Obstacle, const FVector& Location)
+{
+	if (RunState != EFRRunState::Running || bRespawnPending)
+	{
+		return;
+	}
+	const UFRScoreSet* Rules = GetScoreSet();
+	const int32 BasePoints = IsValid(Rules) ? Rules->GetActionPoints(Action) : 0;
+	if (BasePoints <= 0)
+	{
+		return;
+	}
+
+	FFRScoredKey Key;
+	Key.Action = static_cast<uint8>(Action);
+	if (IsValid(Obstacle))
+	{
+		Key.Obstacle = FObjectKey(Obstacle);
+	}
+	else
+	{
+		Key.Cell = FIntVector(FMath::FloorToInt(Location.X / FRRunDefaults::ScoreCellSize),
+			FMath::FloorToInt(Location.Y / FRRunDefaults::ScoreCellSize),
+			FMath::FloorToInt(Location.Z / FRRunDefaults::ScoreCellSize));
+	}
+	bool bAlreadyScored = false;
+	ScoredKeys.Add(Key, &bAlreadyScored);
+	if (bAlreadyScored)
+	{
+		UE_LOG(LogFRGameplay, Verbose, TEXT("점수 없음 (이미 받은 장애물): %s %s"), *UEnum::GetValueAsString(Action),
+			*GetNameSafe(Obstacle));
+		return;
+	}
+
+	// 콤보: 앞 동작의 창 안이면 이어지고, 아니면 새로 시작한다.
+	ComboChain = IsComboActive() ? ComboChain + 1 : 0;
+	LastComboMultiplier = Rules->GetComboMultiplier(ComboChain);
+	LastActionTime = GetNow();
+	GetWorld()->GetTimerManager().SetTimer(
+		ComboTimer, this, &UFRRunSubsystem::EndCombo, FMath::Max(Rules->ComboWindow, KINDA_SMALL_NUMBER), false);
+
+	FFRScoreEvent Event;
+	Event.Action = Action;
+	Event.Multiplier = LastComboMultiplier;
+	Event.Points = FMath::RoundToInt(static_cast<float>(BasePoints) * LastComboMultiplier);
+	ActionScore += Event.Points;
+	++ActionCount;
+	Event.ActionScore = ActionScore;
+	UE_LOG(LogFRGameplay, Log, TEXT("파쿠르 점수: %s +%d (x%.1f, 합계 %d) %s"), *UEnum::GetValueAsString(Action),
+		Event.Points, Event.Multiplier, ActionScore, *GetNameSafe(Obstacle));
+	OnScoreAdded.Broadcast(Event);
 }
 
 bool UFRRunSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -38,6 +146,7 @@ void UFRRunSubsystem::Deinitialize()
 	{
 		World->GetTimerManager().ClearTimer(RespawnTimer);
 		World->GetTimerManager().ClearTimer(FallSlowMoTimer);
+		World->GetTimerManager().ClearTimer(ComboTimer);
 		if (bFallPresentationActive)
 		{
 			UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
@@ -49,7 +158,9 @@ void UFRRunSubsystem::Deinitialize()
 	PendingRespawnRunner.Reset();
 	Zones.Reset();
 	Pickups.Reset();
+	ScoredKeys.Empty();
 	OnDebugRunChanged.Clear();
+	OnComboEnded.Clear();
 	Super::Deinitialize();
 }
 
@@ -364,6 +475,7 @@ void UFRRunSubsystem::NotifyFell(AFRRunnerCharacter* Runner)
 	}
 
 	CancelPresentation();
+	EndCombo();
 	LastFallPenalty = 0.f;
 	if (RunState == EFRRunState::Running)
 	{
@@ -506,7 +618,14 @@ void UFRRunSubsystem::FinishRun()
 	Result.Record.BonusCount = BonusCount;
 	Result.Record.TotalTime = GetTotalTime();
 	Result.Record.Date = FDateTime::Now();
+	const UFRScoreSet* Rules = GetScoreSet();
+	Result.Record.TimeScore = IsValid(Rules) ? Rules->ComputeTimeScore(Result.Record.TotalTime) : 0;
+	Result.Record.ActionScore = ActionScore;
+	Result.Record.ActionCount = ActionCount;
+	Result.Record.TotalScore = Result.Record.TimeScore + ActionScore;
+	Result.Record.bScored = true;
 	Result.bDebugRun = bDebugRun;
+	EndCombo();
 
 	if (!bDebugRun)
 	{
@@ -517,9 +636,11 @@ void UFRRunSubsystem::FinishRun()
 		}
 	}
 
-	UE_LOG(LogFRGameplay, Log, TEXT("완료: 기록 %.2f초 (주행 %.2f + 패널티 %.1f - 보너스 %.1f), 순위 %d%s"),
-		Result.Record.TotalTime, FrozenRunTime, PenaltyTime, BonusTime, Result.Rank,
-		bDebugRun ? TEXT(" [디버그, 미저장]") : TEXT(""));
+	UE_LOG(LogFRGameplay, Log,
+		TEXT("완료: 점수 %d (시간 %d + 파쿠르 %d, 동작 %d), 기록 %.2f초 (주행 %.2f + 패널티 %.1f - 보너스 %.1f), 순위 "
+			 "%d%s"),
+		Result.Record.TotalScore, Result.Record.TimeScore, ActionScore, ActionCount, Result.Record.TotalTime,
+		FrozenRunTime, PenaltyTime, BonusTime, Result.Rank, bDebugRun ? TEXT(" [디버그, 미저장]") : TEXT(""));
 	LastResult = Result;
 	OnRunFinished.Broadcast(Result);
 }
@@ -547,6 +668,10 @@ void UFRRunSubsystem::RestartRun()
 	BonusCount = 0;
 	bDebugRun = false;
 	CheckpointZone.Reset();
+	EndCombo();
+	ActionScore = 0;
+	ActionCount = 0;
+	ScoredKeys.Reset();
 
 	for (const TWeakObjectPtr<AFRTimeBonusPickup>& Entry : Pickups)
 	{

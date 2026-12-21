@@ -5,12 +5,14 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Core/FRTypes.h"
+#include "UObject/ObjectKey.h"
 #include "FRRunSubsystem.generated.h"
 
 class AFRGoalBeacon;
 class AFRRooftopZone;
 class AFRRunnerCharacter;
 class AFRTimeBonusPickup;
+class UFRScoreSet;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFROnRunStateChangedSignature, EFRRunState, NewState);
 /** 기록 시간이 바뀌었을 때 (초, 패널티는 +, 보너스는 - 방향 값). */
@@ -18,6 +20,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFROnRunTimeAdjustedSignature, float
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFROnRunFinishedSignature, const FFRRunResult&, Result);
 /** 낙하 탈락 연출(슬로우 모션·랙돌)이 시작되거나 끝났을 때. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFROnFallPresentationChangedSignature, bool, bActive);
+/** 파쿠르 점수를 더했을 때 (2026-12-21). */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFROnScoreAddedSignature, const FFRScoreEvent&, ScoreEvent);
 
 /**
  * 한 판(런)의 상태·시간·리스폰을 관리한다.
@@ -52,6 +56,31 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "FreeRunner|Run")
 	int32 GetBonusCount() const { return BonusCount; }
+
+	/** 이번 판 파쿠르 점수 합계 (콤보 배율 포함). */
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Run")
+	int32 GetActionScore() const { return ActionScore; }
+
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Run")
+	int32 GetActionCount() const { return ActionCount; }
+
+	/** 콤보가 이어지는 중인지 (마지막 동작 뒤 ComboWindow 안). */
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Run")
+	bool IsComboActive() const;
+
+	/** 마지막 동작에 적용한 콤보 배율. 콤보가 끊겼으면 1. */
+	UFUNCTION(BlueprintPure, Category = "FreeRunner|Run")
+	float GetComboMultiplier() const { return IsComboActive() ? LastComboMultiplier : 1.f; }
+
+	/** 점수 규칙. 비어 있으면 점수 없이 시간만 잰다. */
+	const UFRScoreSet* GetScoreSet();
+
+	/**
+	 * 파쿠르 동작을 했다 (이동 연출 컴포넌트가 부른다). 주행 중이고 이번 판에 이 (장애물, 동작) 짝이 처음이면
+	 * 콤보 배율을 곱한 점수를 더하고 OnScoreAdded를 알린다.
+	 * @param Obstacle 넘은 장애물·벽. nullptr이면 Location을 격자로 나눠 같은 자리 반복을 막는다.
+	 */
+	void NotifyParkourAction(EFRParkourAction Action, const UObject* Obstacle, const FVector& Location);
 
 	/** 디버그 순간이동을 써서 이번 판을 기록에 남기지 않는지. */
 	UFUNCTION(BlueprintPure, Category = "FreeRunner|Run")
@@ -127,11 +156,18 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "FreeRunner|Run")
 	FFROnFallPresentationChangedSignature OnFallPresentationChanged;
 
+	UPROPERTY(BlueprintAssignable, Category = "FreeRunner|Run")
+	FFROnScoreAddedSignature OnScoreAdded;
+
+	/** 콤보가 끊겼을 때 (시간 초과·낙하·재시작). HUD가 배율 표시를 숨긴다. */
+	FSimpleMulticastDelegate OnComboEnded;
+
 	/** 디버그 순간이동으로 이번 판이 디버그 런으로 바뀌었을 때 (HUD 통계 즉시 갱신용). */
 	FSimpleMulticastDelegate OnDebugRunChanged;
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Deinitialize() override;
 
 private:
@@ -180,6 +216,39 @@ private:
 	FTimerHandle RespawnTimer;
 	FTimerHandle FallSlowMoTimer;
 	FFRRunResult LastResult;
+
+	// ---- 점수 (2026-12-21) ----
+	/** 콤보를 끊고 알린다. */
+	void EndCombo();
+
+	/** 한 판에 한 번만 점수를 주는 (장애물 또는 자리, 동작) 열쇠. */
+	struct FFRScoredKey
+	{
+		FObjectKey Obstacle;
+		FIntVector Cell = FIntVector::ZeroValue;
+		uint8 Action = 0;
+
+		bool operator==(const FFRScoredKey& Other) const
+		{
+			return Obstacle == Other.Obstacle && Cell == Other.Cell && Action == Other.Action;
+		}
+		friend uint32 GetTypeHash(const FFRScoredKey& Key)
+		{
+			return HashCombine(HashCombine(GetTypeHash(Key.Obstacle), GetTypeHash(Key.Cell)), Key.Action);
+		}
+	};
+	TSet<FFRScoredKey> ScoredKeys;
+
+	UPROPERTY(Transient)
+	TObjectPtr<const UFRScoreSet> ScoreSet;
+	bool bScoreSetLoaded = false;
+	int32 ActionScore = 0;
+	int32 ActionCount = 0;
+	/** 이어진 동작 수 (0 = 콤보 첫 동작)와 마지막 동작 시각 (게임 시간), 그때 쓴 배율. */
+	int32 ComboChain = 0;
+	float LastActionTime = -1.f;
+	float LastComboMultiplier = 1.f;
+	FTimerHandle ComboTimer;
 
 	/** 옥상 영역과 월드 AABB 캐시. 착지 탐색 시 연속 메모리 AABB로 먼저 걸러 역변환 호출을 최소화한다. */
 	struct FFRZoneEntry

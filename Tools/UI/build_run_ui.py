@@ -32,6 +32,7 @@ COL = {
     'cyan': (0.05, 0.75, 1.0, 1.0),
     'green': (0.2, 1.0, 0.25, 1.0),
     'red': (1.0, 0.12, 0.06, 1.0),
+    'orange': (1.0, 0.35, 0.03, 1.0),
     'white': (1.0, 1.0, 1.0, 1.0),
     'ink': (0.0, 0.0, 0.0, 1.0),
     'panel': (0.02, 0.01, 0.04, 0.82),
@@ -229,10 +230,24 @@ def build_run_hud():
     bp = _new_wbp('WBP_RunHUD', unreal.load_class(None, '/Script/FreeRunner.FRRunHUDWidget'))
     root = _add(bp, unreal.CanvasPanel, 'Root')
 
-    # 오른쪽 아래: [-3s] 01:23.45 / FALLS 0  BONUS 0
+    # 오른쪽 아래: [+150] [x1.5] SCORE 12,340 / [-3s] 01:23.45 / FALLS 0  BONUS 0
     time_box = _add(bp, unreal.VerticalBox, 'TimeBox', root)
     _canvas_slot(time_box, (1, 1), (1, 1), (-56, -40))
     _set_angle(time_box, -3.0)
+    # 점수 줄 (2026-12-21): 파쿠르 점수 합계, 콤보 배율, 방금 얻은 점수
+    score_row = _add(bp, unreal.HorizontalBox, 'ScoreRow', time_box)
+    _box_slot(score_row, 'right', pad=(0, 0, 4, -8))
+    score_pop = _text(bp, 'ScorePopText', score_row, '+150', 38, 'green', outline=4, justify='right')
+    s = _box_slot(score_pop, pad=(0, 0, 14, 0))
+    s.set_vertical_alignment(unreal.VerticalAlignment.V_ALIGN_CENTER)
+    _pivot_center(score_pop)
+    combo = _text(bp, 'ComboText', score_row, 'x1.5', 46, 'orange', outline=5, justify='right', angle=-6.0)
+    s = _box_slot(combo, pad=(0, 0, 14, 0))
+    s.set_vertical_alignment(unreal.VerticalAlignment.V_ALIGN_CENTER)
+    _pivot_center(combo)
+    score = _text(bp, 'ScoreText', score_row, 'SCORE 0', 48, 'magenta', outline=5, justify='right')
+    s = _box_slot(score)
+    s.set_vertical_alignment(unreal.VerticalAlignment.V_ALIGN_BOTTOM)
     row = _add(bp, unreal.HorizontalBox, 'TimeRow', time_box)
     _box_slot(row, 'right')
     tag = _text(bp, 'BonusTagText', row, '-3s', 40, 'green', justify='right')
@@ -280,6 +295,13 @@ def build_run_hud():
     aslot.set_horizontal_alignment(unreal.HorizontalAlignment.H_ALIGN_CENTER)
     aslot.set_vertical_alignment(unreal.VerticalAlignment.V_ALIGN_CENTER)
     _pivot_center(action)
+    # 글자 밑 얻은 점수 "+150 x1.5" (2026-12-21): 말풍선 아래 끝에 걸쳐 둔다.
+    points = _text(bp, 'ActionPointsText', action_box, '+150 x1.5', 44, 'yellow', outline=5, justify='center')
+    pslot = points.get_editor_property('slot')
+    pslot.set_horizontal_alignment(unreal.HorizontalAlignment.H_ALIGN_CENTER)
+    pslot.set_vertical_alignment(unreal.VerticalAlignment.V_ALIGN_BOTTOM)
+    pslot.set_padding(unreal.Margin(0, 0, 0, -26))
+    _pivot_center(points)
 
     if not wbs.compile_widget_blueprint(bp):
         raise RuntimeError('WBP_RunHUD 컴파일 실패')
@@ -301,6 +323,28 @@ def build_run_hud():
                      scale_x=[(0, 0.2), (0.06, 1.3), (0.13, 0.88), (0.2, 1.06), (0.3, 1.0), (L, 1.2)],
                      scale_y=[(0, 0.2), (0.06, 1.1), (0.13, 1.08), (0.2, 0.96), (0.3, 1.0), (L, 1.2)])
     _opacity_track(b, L, [(0, 0.0), (0.03, 1.0), (0.48, 1.0), (L, 0.0)])
+    # 점수: 글자보다 조금 늦게 톡 튀어나와 함께 떠오른다.
+    b = _bind(bp, a, points)
+    _transform_track(b, L,
+                     angle=[(0, 0), (L, 0)],
+                     translation_y=[(0, 10), (0.12, 0), (0.5, -10), (L, -45)],
+                     **_scale([(0, 0.2), (0.1, 0.2), (0.18, 1.3), (0.26, 1.0), (L, 1.1)]))
+    _opacity_track(b, L, [(0, 0.0), (0.1, 0.0), (0.14, 1.0), (0.5, 1.0), (L, 0.0)])
+
+    # 점수 옆 +150: 톡 튀고 0.9초 뒤 사라짐
+    L = 1.1
+    a = _anim(bp, 'ScorePopAnim', L)
+    b = _bind(bp, a, score_pop)
+    _transform_track(b, L, translation_y=[(0, 10), (0.12, 0), (L, -12)],
+                     **_scale([(0, 1.7), (0.12, 0.9), (0.22, 1.0)]))
+    _opacity_track(b, L, [(0, 1.0), (0.8, 1.0), (L, 0.0)])
+
+    # 콤보 배율: 오를 때마다 쾅 커졌다 자리 잡음 (사라지는 것은 C++이 숨김)
+    L = 0.3
+    a = _anim(bp, 'ComboPopAnim', L)
+    b = _bind(bp, a, combo)
+    _transform_track(b, L, angle=[(0, -16), (0.12, 2), (L, -6)],
+                     **_scale([(0, 1.9), (0.12, 0.9), (0.2, 1.05), (L, 1.0)]))
 
     # 보너스 팝업: 튀어나와 크게 → 흔들리며 자리 잡고 → 위로 떠오르며 사라짐 (1.3초)
     L = 1.3
@@ -371,8 +415,11 @@ def build_finish():
     _pivot_center(intro)
     title = _text(bp, 'FinishTitleText', intro, 'FINISH!', 150, 'yellow', outline=8, justify='center', angle=-5.0)
     _box_slot(title, 'center')
-    total = _text(bp, 'TotalTimeText', intro, '01:23.45', 96, 'white', outline=6, justify='center', angle=2.0)
-    _box_slot(total, 'center', pad=(0, -20, 0, 0))
+    # 2026-12-21: 점수를 크게, 기록 시간은 그 아래
+    score = _text(bp, 'TotalScoreText', intro, '12,340 PTS', 96, 'magenta', outline=6, justify='center', angle=2.0)
+    _box_slot(score, 'center', pad=(0, -20, 0, 0))
+    total = _text(bp, 'TotalTimeText', intro, '01:23.45', 64, 'white', outline=5, justify='center', angle=-1.0)
+    _box_slot(total, 'center', pad=(0, -10, 0, 0))
 
     panel = _add(bp, unreal.Border, 'ChoicePanel', root)
     _canvas_slot(panel, (0.5, 0.66), (0.5, 0.5))
@@ -380,6 +427,9 @@ def build_finish():
     panel.set_editor_property('padding', unreal.Margin(56, 28, 56, 32))
     _pivot_center(panel)
     col = _add(bp, unreal.VerticalBox, 'ChoiceBox', panel)
+    score_bd = _text(bp, 'ScoreBreakdownText', col, 'TIME 7,200  +  PARKOUR 5,140  (32 MOVES)', 34, 'yellow',
+                     outline=3, justify='center')
+    _box_slot(score_bd, 'center', pad=(0, 0, 0, 4))
     breakdown = _text(bp, 'BreakdownText', col, 'RUN 01:20.45    FALLS 1 (+10s)    BONUS 2 (-6s)', 30, 'cyan',
                       outline=3, justify='center')
     _box_slot(breakdown, 'center')
@@ -455,7 +505,7 @@ def build_title():
     _box_slot(logo, 'center')
     sub = _text(bp, 'SubText', box, 'ROOFTOP RUN TO THE BEACON!', 40, 'cyan', outline=4, justify='center', angle=2.0)
     _box_slot(sub, 'center', pad=(0, -24, 0, 4))
-    best = _text(bp, 'BestText', box, 'BEST 03:58.12', 44, 'magenta', outline=4, justify='center', angle=-2.0)
+    best = _text(bp, 'BestText', box, 'BEST 12,340 PTS  /  03:58.12', 44, 'magenta', outline=4, justify='center', angle=-2.0)
     _box_slot(best, 'center', pad=(0, 0, 0, 18))
     btns = _menu_buttons(bp, box, [('StartButton', 'START', 'green'), ('RecordsButton', 'RECORDS', 'cyan'),
                                    ('QuitButton', 'QUIT', 'red')])
@@ -504,8 +554,9 @@ def build_pause():
 # 기록 표 칸: (이름 꼬리, 머리글, 폭 px, 글자 크기, 색). 줄 i의 칸 이름은 Rec{i}_{꼬리} (UFRRecordsWidget이 찾음).
 RECORD_COLS = [
     ('Rank', '#', 90, 40, 'magenta'),
-    ('Total', 'TIME', 230, 44, 'yellow'),
-    ('Run', 'RUN', 200, 34, 'white'),
+    ('Score', 'SCORE', 220, 44, 'yellow'),
+    ('Total', 'TIME', 200, 36, 'white'),
+    ('Parkour', 'PARKOUR', 190, 34, 'white'),
     ('Falls', 'FALLS', 130, 34, 'white'),
     ('Bonus', 'BONUS', 130, 34, 'white'),
     ('Date', 'DATE', 220, 30, 'cyan'),
@@ -548,7 +599,7 @@ def build_records():
     for i in range(RECORD_ROWS):
         row = _add(bp, unreal.HorizontalBox, 'RecRow_%d' % i, table)
         for key, label, width, size, color in RECORD_COLS:
-            text = '#%d' % (i + 1) if key == 'Rank' else {'Total': '03:58.12', 'Run': '04:10.12', 'Falls': '1',
+            text = '#%d' % (i + 1) if key == 'Rank' else {'Score': '12,340', 'Total': '03:58.12', 'Parkour': '5,140', 'Falls': '1',
                                                          'Bonus': '4', 'Date': '2026.12.03'}[key]
             _record_cell(bp, row, 'Rec%d_%s' % (i, key), text, width, size, color)
 

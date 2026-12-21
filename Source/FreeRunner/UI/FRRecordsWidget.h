@@ -20,11 +20,17 @@ struct FFRRecordRowWidgets
 	UPROPERTY(Transient)
 	TObjectPtr<UWidget> Row;
 
+	/** 최종 점수 (순위 기준, 2026-12-21). */
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> Score;
+
+	/** 최종 기록 시간. */
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Total;
 
+	/** 파쿠르 점수 (예전 기록은 "-"). 주행 시간 칸을 대신한다. */
 	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> Run;
+	TObjectPtr<UTextBlock> Parkour;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> Falls;

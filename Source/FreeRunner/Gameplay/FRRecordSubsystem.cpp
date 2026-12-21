@@ -3,6 +3,7 @@
 #include "Gameplay/FRRecordSubsystem.h"
 #include "Gameplay/FRRecordSaveGame.h"
 #include "Core/FRLogChannels.h"
+#include "Core/FRScoreSet.h"
 #include "Kismet/GameplayStatics.h"
 
 namespace FRRecords
@@ -42,7 +43,7 @@ int32 UFRRecordSubsystem::SubmitRecord(FName CourseId, const FFRRunRecord& Recor
 	int32 InsertIndex = Runs.Num();
 	for (int32 Index = 0; Index < Runs.Num(); ++Index)
 	{
-		if (Record.TotalTime < Runs[Index].TotalTime)
+		if (IsBetterRecord(Record, Runs[Index]))
 		{
 			InsertIndex = Index;
 			break;
@@ -61,6 +62,52 @@ int32 UFRRecordSubsystem::SubmitRecord(FName CourseId, const FFRRunRecord& Recor
 	}
 	SaveToDisk();
 	return InsertIndex + 1;
+}
+
+bool UFRRecordSubsystem::IsBetterRecord(const FFRRunRecord& A, const FFRRunRecord& B)
+{
+	if (A.TotalScore != B.TotalScore)
+	{
+		return A.TotalScore > B.TotalScore;
+	}
+	return A.TotalTime < B.TotalTime;
+}
+
+void UFRRecordSubsystem::ApplyScoreRules(const UFRScoreSet* ScoreSet)
+{
+	if (!SaveData || !IsValid(ScoreSet))
+	{
+		return;
+	}
+	bool bChanged = false;
+	for (TPair<FName, FFRCourseRecords>& Course : SaveData->Courses)
+	{
+		TArray<FFRRunRecord>& Runs = Course.Value.Runs;
+		for (FFRRunRecord& Run : Runs)
+		{
+			// 점수가 있는 판도 기준 시간이 바뀌면 시간 점수가 달라지므로 모두 다시 계산한다 (파쿠르 점수는 그대로).
+			const int32 TimeScore = ScoreSet->ComputeTimeScore(Run.TotalTime);
+			const int32 ActionScore = Run.bScored ? Run.ActionScore : 0;
+			if (Run.TimeScore != TimeScore || Run.ActionScore != ActionScore ||
+				Run.TotalScore != TimeScore + ActionScore)
+			{
+				Run.TimeScore = TimeScore;
+				Run.ActionScore = ActionScore;
+				Run.TotalScore = TimeScore + ActionScore;
+				bChanged = true;
+			}
+		}
+		for (int32 Index = 1; Index < Runs.Num() && !bChanged; ++Index)
+		{
+			bChanged = IsBetterRecord(Runs[Index], Runs[Index - 1]);
+		}
+		Runs.StableSort(&UFRRecordSubsystem::IsBetterRecord);
+	}
+	if (bChanged)
+	{
+		UE_LOG(LogFRGameplay, Log, TEXT("기록 점수를 지금 점수 규칙으로 다시 계산했습니다."));
+		SaveToDisk();
+	}
 }
 
 TArray<FFRRunRecord> UFRRecordSubsystem::GetCourseRecords(FName CourseId) const
