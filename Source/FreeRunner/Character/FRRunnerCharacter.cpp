@@ -214,9 +214,11 @@ void AFRRunnerCharacter::ReportSampleTraversal()
 	const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, Capsule->GetScaledCapsuleHalfHeight());
 	const AActor* Obstacle = nullptr;
 	FVector Location = Feet;
-	// 벽 오르기 끝 잡기는 오른 벽이 장애물이다 (같은 벽을 다시 올라 잡아도 한 번만).
-	const AActor* ClimbedWall = GetFRMovementComponent()->GetLastWallActor();
-	if (Action == EFRParkourAction::LedgeGrab && Name.Contains(TEXT("Cliff")) && IsValid(ClimbedWall))
+	// 벽 타고 오르기가 넘긴 잡기(Catch_Cliff·Catch_Mantle 등)는 오른 벽이 장애물이다 (같은 벽을 다시 올라 잡아도 한 번만).
+	// 캐릭터가 벽에 붙어 있어 앞 스윕이 벽을 못 잡는 경우가 있었다 (Catch_Mantle, 2026-12-21).
+	const UFRCharacterMovementComponent* Movement = GetFRMovementComponent();
+	const AActor* ClimbedWall = Movement->GetLastWallActor();
+	if (Movement->IsCatchingClimbedLedge() && IsValid(ClimbedWall))
 	{
 		Obstacle = ClimbedWall;
 	}

@@ -31,8 +31,9 @@ void UFRFinishWidget::ShowIntro(const FFRRunResult& Result, const FFRRunRecord* 
 	}
 	if (ScoreBreakdownText)
 	{
-		ScoreBreakdownText->SetText(FText::FromString(FString::Printf(TEXT("TIME %s  +  PARKOUR %s  (%d MOVES)"),
-			*FRUIFormat::Score(Record.TimeScore), *FRUIFormat::Score(Record.ActionScore), Record.ActionCount)));
+		ScoreBreakdownText->SetText(FText::FromString(FString::Printf(TEXT("TIME %s  +  PARKOUR %s  (%d %s)"),
+			*FRUIFormat::Score(Record.TimeScore), *FRUIFormat::Score(Record.ActionScore), Record.ActionCount,
+			Record.ActionCount == 1 ? TEXT("MOVE") : TEXT("MOVES"))));
 	}
 	BreakdownText->SetText(FText::FromString(FString::Printf(TEXT("RUN %s    FALLS %d (%s)    BONUS %d (%s)"),
 		*FRUIFormat::RaceTime(Record.RunTime).ToString(), Record.FallCount,
