@@ -223,6 +223,7 @@ UE 5.9의 최신 기능을 적극 활용하고, 실행 성능(CPU/메모리)을 
 - `Content/` 중 `Content/FreeRunner/` 밖의 폴더는 **GASP 샘플이며 참고·기반용**이다.
 - 샘플 에셋의 이름 변경·이동·삭제는 다른 에셋의 참조가 깨질 수 있고 Git으로 복구할 수 없으므로(3장) 1장의 승인 대상이다. 필요하면 복제해서 쓴다.
 - 샘플을 지우는 정리 작업(사용하지 않는 MetaHuman, 예제 레벨 등)은 용량 정리가 필요할 때 사용자 승인 후 한꺼번에 진행한다.
+- **정리 기록 (2026-12-21, 사용자 승인, 8.4GB):** 통째로 안 쓰던 `AsphaltMat`(텍스처는 `Textures/Road`로 복사해 씀)·`Construction_VOL2`·`IsolatedExamples`(+ 이를 쓰던 예제 맵 `Levels/LookAtPOI_Level`·`LocomotorLevel`)를 지우고, `Deko_MatrixDemo`는 코스가 쓰는 광고판 재질과 그 의존 27개만 남겼다. 판단 기준은 `/Game/FreeRunner` 전체(+ 설정의 시작 맵·터치 입력)에서 하드·소프트 의존을 따라간 집합 밖인지. 다른 PC에서는 이 팩들을 설치하지 않아도 되고(Deko는 설치 후 남는 부분만 쓰임), 새로 쓰려면 Fab에서 다시 받는다. 아직 안 쓰는 부분이 남은 팩: CitySampleBuildings 6.5GB, Mega_Street_Props 2.0GB, 샘플 UEFN_Mannequin 0.9GB, FreeMusicStarterPack 0.8GB(다른 곡), GrassMat 0.75GB, Construction_VOL1 0.5GB, SCK_Casual01 0.1GB(다른 옷).
 
 ---
 

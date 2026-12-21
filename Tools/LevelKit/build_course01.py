@@ -2555,7 +2555,6 @@ SD_GROUPS = {'Tree': (True, 0), 'Prop': (True, 30000), 'Small': (False, 12000), 
 SD_GRASS_MI = MAT_DIR + 'MI_FR_Grass'
 SD_GRASS_PARENT = '/Game/GrassMat/Materials/IM_GrassMat_Inst3'  # even lawn (Inst1 has a stone path, 2 and 5 bare soil)
 SD_GRASS_PARAMS = {'Tile U': 1.0, 'Tile V': 1.0, 'Tile UV': 4.0, 'Saturation': 0.75}   # only 'Tile UV' tiles (Tile U/V do nothing visible); 4 = lawn-length blades; the pack's green is loud
-SD_ROAD_PARENT = '/Game/AsphaltMat/Materials/MI_AsphaltMat_Inst1'
 SD_ROAD_TILE_M = 4.0
 SD_ROAD_TEX_SRC = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()) + 'Import/Road/T_AsphaltRoad_BaseColor.png'  # not in Git
 SD_ROAD_TEX_DIR = '/Game/FreeRunner/Textures/Road'
