@@ -9,6 +9,7 @@
 #include "FRRunHUDWidget.generated.h"
 
 class APawn;
+class UImage;
 class UTextBlock;
 class UWidgetAnimation;
 class UFRRunSubsystem;
@@ -102,6 +103,10 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> ActionWordText;
 
+	/** 글자 뒤 팝아트 폭발 말풍선 (2026-12-13, M_FR_UI_ComicBurst: Color 벡터·Seed 스칼라). 색은 글자 묶음 색. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UImage> ActionWordBurst;
+
 	UPROPERTY(Transient, meta = (BindWidgetAnimOptional))
 	TObjectPtr<UWidgetAnimation> ActionWordAnim;
 
@@ -143,6 +148,20 @@ protected:
 	/** 글자 기울기 범위 (도, 좌우에 따라 부호가 바뀐다). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
 	FFloatInterval ActionWordAngle = FFloatInterval(6.f, 14.f);
+
+	/** 말풍선 폭 = 글자 폭 × 이 배수 + ActionBurstPadding (2026-12-13: 짧은 말·긴 말이 같은 크기라 어색했다). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords", meta = (ClampMin = "1"))
+	float ActionBurstWidthScale = 1.3f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords", meta = (ClampMin = "0"))
+	float ActionBurstPadding = 110.f;
+
+	/** 말풍선 폭 범위와 높이 (화면 단위). 높이는 글자 크기가 같아 고정. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FFloatInterval ActionBurstWidthRange = FFloatInterval(300.f, 640.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords", meta = (ClampMin = "0"))
+	float ActionBurstHeight = 270.f;
 
 	/** 보너스를 먹을 때마다 차례로 돌려 쓰는 감탄사. 연달아 같은 말이 나오지 않는다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI")

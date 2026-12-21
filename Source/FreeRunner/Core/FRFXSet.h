@@ -6,6 +6,7 @@
 #include "Engine/DataAsset.h"
 #include "FRFXSet.generated.h"
 
+class UMaterialInterface;
 class UNiagaraSystem;
 
 /** 이펙트 하나: 나이아가라 시스템 + 색·크기 (시스템의 User.Color·User.Scale로 넘긴다). 비어 있으면 띄우지 않는다. */
@@ -22,6 +23,21 @@ struct FREERUNNER_API FFRFXCue
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|FX", meta = (ClampMin = "0"))
 	float Scale = 1.f;
+
+	/** 만화 컷 세기 (0~1, 0이면 없음, 2026-12-13): 화면이 잠깐 인쇄 만화(망점·잉크 외곽선·색판 어긋남)로 바뀐다.
+	 * 테두리 망점 색은 Color. */
+	UPROPERTY(
+		EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|FX|ComicCut", meta = (ClampMin = "0", ClampMax = "1"))
+	float ComicCut = 0.f;
+
+	/** 히트스톱 시간 (초, 실제 시간). 0이면 멈추지 않는다. 게임 시간 전체가 느려지므로 짧게 둔다. */
+	UPROPERTY(
+		EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|FX|ComicCut", meta = (ClampMin = "0", ClampMax = "0.2"))
+	float HitStop = 0.f;
+
+	/** 시야각 펀치 (도). 양수 = 잠깐 좁아짐(당겨 봄), 음수 = 잠깐 넓어짐. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FreeRunner|FX|ComicCut")
+	float FOVPunch = 0.f;
 
 	bool IsSet() const { return System != nullptr; }
 };
@@ -105,6 +121,41 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Movement|Landing", meta = (ClampMin = "1"))
 	float LandMaxScale = 1.8f;
+
+	// ---- 만화 컷 (2026-12-13, 사용자 승인 설계 A안: 큰 동작 순간에만 화면이 인쇄 만화 한 컷이 된다) ----
+
+	/** 만화 컷 후처리 머티리얼 (Amount·Age 스칼라, Tint 벡터 파라미터). 비어 있으면 화면 효과 없이 히트스톱·펀치만. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut")
+	TObjectPtr<UMaterialInterface> ComicCutMaterial;
+
+	/** 만화 컷 길이 (초, 실제 시간). 앞쪽 ComicCutHoldRatio 동안 그대로 있다가 가운데부터 걷힌다. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0.05"))
+	float ComicCutDuration = 0.35f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0", ClampMax = "0.9"))
+	float ComicCutHoldRatio = 0.3f;
+
+	/** 히트스톱 동안의 전체 시간 배율. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0.01", ClampMax = "1"))
+	float HitStopTimeDilation = 0.05f;
+
+	/** 이 시간(초, 실제 시간) 안에 만화 컷이 다시 오면 연속으로 친다 (2026-12-13: 마주 보는 벽 연속 벽 점프가 0.5초마다
+	 * 같은 세기로 화면을 바꿔 피곤했다). 마주 보는 벽 3.5m 사이 연속 벽 점프 간격은 약 1.06초. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0"))
+	float ComicChainWindow = 1.6f;
+
+	/** 연속 중 약한 컷의 세기·히트스톱·펀치 배수. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0", ClampMax = "1"))
+	float ComicChainScale = 0.45f;
+
+	/** 연속 몇 번째마다 다시 크게 터뜨리는지 (3 = 1번째 크게, 2번째 약하게, 3번째 크게, 4·5번째 약하게, 6번째 크게...).
+	 * 1이면 줄이지 않는다. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "1"))
+	int32 ComicChainPeakEvery = 3;
+
+	/** 시야각 펀치 길이 (초, 실제 시간): 앞 15%에 들어갔다가 나머지 동안 돌아온다. */
+	UPROPERTY(EditDefaultsOnly, Category = "ComicCut", meta = (ClampMin = "0.05"))
+	float FOVPunchDuration = 0.3f;
 };
 
 namespace FRFX

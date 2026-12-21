@@ -33,6 +33,7 @@ public:
 	UFRCharacterMovementComponent* GetFRMovementComponent() const;
 
 	UFRMovementFeedbackComponent* GetMovementFeedback() const { return MovementFeedback; }
+	UFRMovementFXComponent* GetMovementFX() const { return MovementFX; }
 
 	/**
 	 * 진행 중인 파쿠르 동작(몽타주)과 이동 상태를 끊고 지정한 위치·방향으로 옮긴다.
@@ -290,6 +291,7 @@ private:
 	void HandleWallRunUpBoosted();
 
 	FDelegateHandle WallRunUpLedgeHandle;
+	FDelegateHandle LedgeRemountedHandle;
 	FDelegateHandle WallRunUpStartedHandle;
 	FDelegateHandle WallRunUpEndedHandle;
 	FDelegateHandle WallRunUpBoostedHandle;
@@ -298,6 +300,10 @@ private:
 	/** 샘플 올라서기가 시작됐는지 확인하는 타이머. */
 	FTimerHandle LedgeMountCheckTimer;
 	void CheckSampleLedgeMount();
+	/** 샘플 잡기가 가장자리 아래에서 끝나 이동 컴포넌트가 다시 올렸을 때: 보조 올라서기와 같은 박차기 몽타주. */
+	void HandleLedgeRemounted();
+	/** 보조 올라서기 겉모습(박차기 몽타주). */
+	void PlayLedgeMountMontage();
 
 	// ---- 걷기 연출 ----
 	void TickScriptedWalk(float DeltaSeconds);

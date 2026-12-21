@@ -23,6 +23,10 @@ namespace FRWallRunUp
 	constexpr float LedgeHandoffUpSpeed = 150.f;
 	/** 오르기를 시작할 때 벽까지 다가가는 최소 속도 (cm/s). 거의 멈춘 채 시작해도 벽에 금방 붙는다. */
 	constexpr float MinApproachSpeed = 300.f;
+	/** 샘플 잡기가 끝난 뒤 캡슐 표면과 벽 사이가 이 안이어야 다시 올린다 (cm). 멀면 이미 벽에서 떨어진 것. */
+	constexpr float RemountMaxWallGap = 60.f;
+	/** 다시 올리기 판정을 이 시간 안의 PhysFalling에서만 쓴다 (초). 샘플이 Walking을 거쳐 Falling으로 바꾸는 경우 포함. */
+	constexpr float RemountPendingTime = 0.3f;
 	const TCHAR* DefaultLedgeActorClass =
 		TEXT("/Game/Levels/LevelPrototyping/LevelBlock_Traversable.LevelBlock_Traversable_C");
 }
@@ -255,6 +259,7 @@ void UFRCharacterMovementComponent::EndWallRunUp(bool bReachedLedge)
 	SetMovementMode(MOVE_Falling);
 	if (bReachedLedge)
 	{
+		LedgeCatchTime = GetWorld()->GetTimeSeconds();
 		Velocity = FVector(0.f, 0.f, FMath::Max(Velocity.Z * 0.5f, FRWallRunUp::LedgeHandoffUpSpeed));
 		RememberAirLaunchDirection();
 		OnWallRunUpReachedLedge.Broadcast();
@@ -528,6 +533,8 @@ void UFRCharacterMovementComponent::StartWallRunUp(const FHitResult& WallHit)
 	WallRunUpProfileHeight = MaxClimbHeight;
 	bWallClimbBoostUsed = false;
 	bWallRunUpReachedLedge = false;
+	LedgeCatchTime = -1.f;
+	bLedgeRemountPending = false;
 	RememberWall(WallHit);
 	SetMovementMode(MOVE_Custom, static_cast<uint8>(EFRCustomMovementMode::WallRunUp));
 	OnWallRunUpStarted.Broadcast();
@@ -571,8 +578,14 @@ void UFRCharacterMovementComponent::PhysFalling(float DeltaTime, int32 Iteration
 {
 	// 엔진이 CalcVelocity 동안 Acceleration을 AirControl로 줄여 두므로, 원래 입력은 여기서 기억해 둔다.
 	AirInputAcceleration = Acceleration;
+	// 샘플 잡기가 가장자리 아래에서 끝났으면, 벽 동작(같은 벽 오르기 재시작 -> 윗면 없음으로 낙하) 대신 다시 올린다.
+	const bool bRemounted = TryLedgeRemount();
 	Super::PhysFalling(DeltaTime, Iterations);
-	if (MovementMode == MOVE_Falling)
+	if (bRemounted)
+	{
+		bHasPendingWallImpact = false;
+	}
+	else if (MovementMode == MOVE_Falling)
 	{
 		TryStartWallAction(false);
 	}
@@ -751,6 +764,54 @@ bool UFRCharacterMovementComponent::TryLedgeMountFallback()
 	Velocity = -LastLedgeWallNormal * LedgeMountForwardSpeed + FVector(0.f, 0.f, UpSpeed);
 	SuppressAirSteering();
 	UE_LOG(LogFRMovement, Verbose, TEXT("벽 타고 오르기: 샘플 올라서기 실패 -> 보조 올라서기 (위 %.0f)"), UpSpeed);
+	// 보조 올라서기로 넘어갔으므로 이 가장자리의 샘플 잡기는 더 지켜보지 않는다.
+	LedgeCatchTime = -1.f;
+	bLedgeRemountPending = false;
+	return true;
+}
+
+bool UFRCharacterMovementComponent::IsBelowCaughtLedge() const
+{
+	if (!CharacterOwner || !UpdatedComponent || LastLedgeWallNormal.IsNearlyZero())
+	{
+		return false;
+	}
+	const float Shortfall = LastLedgeTop.Z - GetFeetZ();
+	if (Shortfall < LedgeRemountMinShortfall || Shortfall > LedgeRemountMaxShortfall)
+	{
+		return false;
+	}
+	// 가장자리 지점(벽면 바로 안쪽)에서 벽 바깥쪽으로 잰 캡슐 중심 거리. 벽에 붙어 있으면 대략 캡슐 반지름이다.
+	const float Radius = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const float OutDistance =
+		FVector::DotProduct(UpdatedComponent->GetComponentLocation() - LastLedgeTop, LastLedgeWallNormal);
+	return OutDistance >= 0.f && OutDistance <= Radius + FRWallRunUp::LedgeProbeDepth + FRWallRunUp::RemountMaxWallGap;
+}
+
+bool UFRCharacterMovementComponent::TryLedgeRemount()
+{
+	if (!bLedgeRemountPending)
+	{
+		return false;
+	}
+	bLedgeRemountPending = false;
+	const bool bInTime = GetWorld()->GetTimeSeconds() - LedgeCatchTime <= FRWallRunUp::RemountPendingTime;
+	LedgeCatchTime = -1.f;
+	if (!bInTime || !IsBelowCaughtLedge())
+	{
+		return false;
+	}
+	UE_LOG(LogFRMovement, Verbose, TEXT("벽 타고 오르기: 샘플 잡기가 가장자리 %.0fcm 아래에서 끝남 -> 다시 올림"),
+		LastLedgeTop.Z - GetFeetZ());
+	if (!TryLedgeMountFallback())
+	{
+		return false;
+	}
+	// 샘플이 끝나며 잠깐 Walking을 거치면 쓴 벽 기억이 지워진다. 같은 벽에 다시 붙어 오르기를 시작하지 않게 다시 기억한다.
+	LastWallNormal = LastLedgeWallNormal;
+	LastWallPoint = LastLedgeTop;
+	bHasLastWall = true;
+	OnLedgeRemounted.Broadcast();
 	return true;
 }
 
@@ -762,6 +823,9 @@ bool UFRCharacterMovementComponent::LaunchParapetJump(const FVector& Direction)
 		return false;
 	}
 	const float Forward = FMath::Clamp(PreTraversalGroundSpeed, ParapetJumpMinForwardSpeed, ParapetJumpMaxForwardSpeed);
+	// 일부러 몽타주를 끊고 뛰는 것이므로 샘플 잡기 실패로 보고 다시 올리지 않는다.
+	LedgeCatchTime = -1.f;
+	bLedgeRemountPending = false;
 	SetMovementMode(MOVE_Falling);
 	Velocity = Dir * Forward + FVector(0.f, 0.f, ParapetJumpUpSpeed);
 	SuppressAirSteering();
@@ -1026,6 +1090,23 @@ void UFRCharacterMovementComponent::OnMovementModeChanged(EMovementMode Previous
 	if (MovementMode == MOVE_Flying && PreviousMovementMode != MOVE_Flying)
 	{
 		PreTraversalGroundSpeed = Velocity.Size2D();
+	}
+
+	// 벽 타고 오르기가 넘긴 샘플 잡기가 끝났다(Flying을 벗어남). 발이 가장자리 아래에 남았으면 다음 PhysFalling에서 다시 올린다.
+	// 샘플은 끝날 때 Walking을 거쳐 바닥이 없으면 Falling이 되므로 둘 다 본다.
+	if (PreviousMovementMode == MOVE_Flying && LedgeCatchTime >= 0.f)
+	{
+		const float Now = GetWorld()->GetTimeSeconds();
+		const bool bWatch = Now - LedgeCatchTime <= LedgeRemountWatchTime &&
+			(MovementMode == MOVE_Falling || MovementMode == MOVE_Walking) && IsBelowCaughtLedge();
+		bLedgeRemountPending = bWatch;
+		LedgeCatchTime = bWatch ? Now : -1.f;
+	}
+	else if (MovementMode == MOVE_Walking && PreviousMovementMode != MOVE_Flying)
+	{
+		// 다른 경로로 착지했으면 지난 가장자리는 잊는다.
+		LedgeCatchTime = -1.f;
+		bLedgeRemountPending = false;
 	}
 
 	// 어떤 경로로 끝나든(가장자리 도달, 시간 초과, 리스폰, 다른 동작) 한 곳에서 종료를 알린다.

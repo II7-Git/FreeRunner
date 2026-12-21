@@ -2,6 +2,7 @@
 
 #include "Character/FRCameraModifier.h"
 #include "Character/FRMovementFeedbackComponent.h"
+#include "Character/FRMovementFXComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -25,6 +26,7 @@ UFRMovementFeedbackComponent* UFRCameraModifier::GetFeedback()
 	{
 		CachedPawn = Pawn;
 		CachedFeedback = IsValid(Pawn) ? Pawn->FindComponentByClass<UFRMovementFeedbackComponent>() : nullptr;
+		CachedFX = IsValid(Pawn) ? Pawn->FindComponentByClass<UFRMovementFXComponent>() : nullptr;
 	}
 	return CachedFeedback.Get();
 }
@@ -47,10 +49,17 @@ void UFRCameraModifier::ModifyCamera(float DeltaTime, FVector ViewLocation, FRot
 		// 낙하 슬로우 모션 중에도 연출이 느려지지 않게 실제 프레임 시간으로 갱신한다.
 		Feedback->UpdateFeedback(static_cast<float>(FApp::GetDeltaTime()));
 	}
+	UFRMovementFXComponent* FX = CachedFX.Get();
+	if (FX && !bPaused)
+	{
+		FX->UpdateComicCut();
+	}
 
+	// 내려다보는 각도를 먼저 넣고 그 시선 반대쪽으로 물려야 카메라가 위로 올라가며 캐릭터를 계속 비춘다.
+	NewViewRotation.Pitch -= Feedback->GetCameraPitchDown();
 	ApplyPullBack(*Feedback, NewViewLocation, NewViewRotation);
 
-	NewFOV += Feedback->GetFOVBonus();
+	NewFOV += Feedback->GetFOVBonus() - (FX ? FX->GetFOVPunch() : 0.f);
 	NewViewRotation.Roll += Feedback->GetRoll();
 	NewViewRotation.Pitch -= Feedback->GetShakePitch();
 	NewViewLocation.Z -= Feedback->GetShakeDrop();
@@ -73,8 +82,15 @@ void UFRCameraModifier::ApplyPullBack(
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FRCameraPullBack), false, CachedPawn.Get());
 	FHitResult Hit;
 	float Allowed = 1.f;
-	if (World->SweepSingleByChannel(Hit, ViewLocation, Target, FQuat::Identity, ECC_Camera,
-			FCollisionShape::MakeSphere(PullBackProbeRadius), Params))
+	bool bBlocked = World->SweepSingleByChannel(Hit, ViewLocation, Target, FQuat::Identity, ECC_Camera,
+		FCollisionShape::MakeSphere(PullBackProbeRadius), Params);
+	if (bBlocked && Hit.bStartPenetrating)
+	{
+		// 벽 달리기처럼 샘플 리그가 카메라를 벽에 바짝 붙여 둔 경우, 구가 시작부터 벽에 겹쳐 거리 0으로 막혔다
+		// (카메라가 캐릭터 몸 위치까지 붙음, 2026-12-08 PIE). 그때는 선으로 다시 재서 벽을 따라 물린다.
+		bBlocked = World->LineTraceSingleByChannel(Hit, ViewLocation, Target, ECC_Camera, Params);
+	}
+	if (bBlocked)
 	{
 		const float Length = Offset.Size();
 		Allowed = Length > KINDA_SMALL_NUMBER ? FMath::Max(Hit.Distance - PullBackWallMargin, 0.f) / Length : 0.f;
@@ -91,13 +107,19 @@ void UFRCameraModifier::ModifyPostProcess(
 {
 	Super::ModifyPostProcess(DeltaTime, PostProcessBlendWeight, PostProcessSettings);
 
+	// 세기는 머티리얼 파라미터로 주고, 블렌더블은 그릴 때만 넣는다 (평소 비용 0).
+	const UFRMovementFXComponent* FX = CachedFX.Get();
+	UMaterialInstanceDynamic* Comic = FX ? FX->GetComicCutMaterial() : nullptr;
+	if (IsValid(Comic) && FX->GetComicCutAlpha() > KINDA_SMALL_NUMBER)
+	{
+		PostProcessBlendWeight = 1.f;
+		PostProcessSettings.WeightedBlendables.Array.Add(FWeightedBlendable(1.f, Comic));
+	}
 	const UFRMovementFeedbackComponent* Feedback = CachedFeedback.Get();
 	UMaterialInstanceDynamic* Lines = Feedback ? Feedback->GetSpeedLinesMaterial() : nullptr;
-	if (!IsValid(Lines) || Feedback->GetSpeedLinesAlpha() <= KINDA_SMALL_NUMBER)
+	if (IsValid(Lines) && Feedback->GetSpeedLinesAlpha() > KINDA_SMALL_NUMBER)
 	{
-		return;
+		PostProcessBlendWeight = 1.f;
+		PostProcessSettings.WeightedBlendables.Array.Add(FWeightedBlendable(1.f, Lines));
 	}
-	// 세기는 머티리얼 파라미터로 주고, 블렌더블은 그릴 때만 넣는다.
-	PostProcessBlendWeight = 1.f;
-	PostProcessSettings.WeightedBlendables.Array.Add(FWeightedBlendable(1.f, Lines));
 }

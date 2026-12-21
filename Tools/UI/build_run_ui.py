@@ -40,6 +40,10 @@ COL = {
 
 ANIM_FPS = 60
 
+# 효과 글자 뒤 팝아트 말풍선 (Tools/FX/build_comic.py가 만든다).
+UI_BURST_MATERIAL = '/Game/FreeRunner/UI/Materials/M_FR_UI_ComicBurst'
+ACTION_BURST_SIZE = (440, 270)
+
 wbs = unreal.get_editor_subsystem(unreal.WidgetBlueprintEditorSubsystem)
 eal = unreal.EditorAssetLibrary
 
@@ -256,11 +260,25 @@ def build_run_hud():
 
     # 만화 효과음 글자 ("BOING!"): 캔버스 왼쪽 위 기준 + 가운데 정렬. 위치·기울기·색은 C++이 띄울 때 정한다.
     # 바깥 상자는 C++이 기울이고, 애니메이션은 안쪽 글자만 움직인다 (같은 위젯이면 애니메이션이 각도를 덮는다).
-    action_box = _add(bp, unreal.VerticalBox, 'ActionWordBox', root)
+    # 2026-12-13 팝아트 개편: 글자 뒤에 동작 색 폭발 말풍선(망점·잉크 외곽선·그림자, M_FR_UI_ComicBurst — 색은 C++이
+    # 넣는다), 글자는 흰색 + 굵은 잉크 외곽선 + 잉크 그림자. 말풍선과 글자는 따로 튀어나와 겹쳐 흔들린다.
+    action_box = _add(bp, unreal.Overlay, 'ActionWordBox', root)
     _canvas_slot(action_box, (0, 0), (0.5, 0.5), (400, 300))
     _pivot_center(action_box)
-    action = _text(bp, 'ActionWordText', action_box, 'BOING!', 84, 'yellow', outline=7, justify='center')
-    _box_slot(action, 'center')
+    burst = _add(bp, unreal.Image, 'ActionWordBurst', action_box)
+    brush = burst.get_editor_property('brush')
+    brush.set_editor_property('resource_object', unreal.load_asset(UI_BURST_MATERIAL))
+    brush.set_editor_property('image_size', unreal.Vector2D(*ACTION_BURST_SIZE))
+    burst.set_editor_property('brush', brush)
+    bslot = burst.get_editor_property('slot')
+    bslot.set_horizontal_alignment(unreal.HorizontalAlignment.H_ALIGN_CENTER)
+    bslot.set_vertical_alignment(unreal.VerticalAlignment.V_ALIGN_CENTER)
+    _pivot_center(burst)
+    action = _text(bp, 'ActionWordText', action_box, 'BOING!', 84, 'white', outline=8, justify='center')
+    action.set_editor_property('shadow_offset', unreal.Vector2D(7, 7))
+    aslot = action.get_editor_property('slot')
+    aslot.set_horizontal_alignment(unreal.HorizontalAlignment.H_ALIGN_CENTER)
+    aslot.set_vertical_alignment(unreal.VerticalAlignment.V_ALIGN_CENTER)
     _pivot_center(action)
 
     if not wbs.compile_widget_blueprint(bp):
@@ -275,6 +293,14 @@ def build_run_hud():
                      translation_y=[(0, 20), (0.08, 0), (0.5, -10), (L, -45)],
                      **_scale([(0, 0.1), (0.08, 1.45), (0.16, 0.9), (0.24, 1.05), (0.32, 1.0), (L, 1.15)]))
     _opacity_track(b, L, [(0, 0.0), (0.04, 1.0), (0.5, 1.0), (L, 0.0)])
+    # 말풍선: 글자보다 한 박자 먼저 크게 터지고, 반대로 살짝 돌며, 가로·세로가 번갈아 찌그러진다.
+    b = _bind(bp, a, burst)
+    _transform_track(b, L,
+                     angle=[(0, 14), (0.07, -6), (0.15, 3), (0.24, 0), (L, -4)],
+                     translation_y=[(0, 20), (0.08, 0), (0.5, -10), (L, -45)],
+                     scale_x=[(0, 0.2), (0.06, 1.3), (0.13, 0.88), (0.2, 1.06), (0.3, 1.0), (L, 1.2)],
+                     scale_y=[(0, 0.2), (0.06, 1.1), (0.13, 1.08), (0.2, 0.96), (0.3, 1.0), (L, 1.2)])
+    _opacity_track(b, L, [(0, 0.0), (0.03, 1.0), (0.48, 1.0), (L, 0.0)])
 
     # 보너스 팝업: 튀어나와 크게 → 흔들리며 자리 잡고 → 위로 떠오르며 사라짐 (1.3초)
     L = 1.3
