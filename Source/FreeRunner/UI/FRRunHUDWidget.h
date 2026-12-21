@@ -110,6 +110,34 @@ protected:
 	UPROPERTY(Transient, meta = (BindWidgetAnimOptional))
 	TObjectPtr<UWidgetAnimation> ActionWordAnim;
 
+	/** 효과 글자 밑 얻은 점수 "+150 x1.5" (2026-12-21). 글자가 막 뜬 동작의 점수일 때만 보인다. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> ActionPointsText;
+
+	// ---- 점수 (2026-12-21) ----
+
+	/** 시간 위 "SCORE 12,340" — 주행 중 파쿠르 점수 합계 (시간 점수는 도착할 때 더한다). */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> ScoreText;
+
+	/** 점수 옆 콤보 배율 "x1.5". 콤보가 이어질 때만 보인다. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> ComboText;
+
+	/** 점수 옆에 잠깐 붙는 "+150". 효과 글자가 못 뜬 동작도 여기서 보인다. */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> ScorePopText;
+
+	UPROPERTY(Transient, meta = (BindWidgetAnimOptional))
+	TObjectPtr<UWidgetAnimation> ScorePopAnim;
+
+	UPROPERTY(Transient, meta = (BindWidgetAnimOptional))
+	TObjectPtr<UWidgetAnimation> ComboPopAnim;
+
+	/** 효과 글자가 뜬 뒤 이 시간 (실제 초) 안에 온 점수만 글자 밑에 붙인다 (다른 동작 글자에 엉뚱한 점수가 붙지 않게). */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords", meta = (ClampMin = "0"))
+	float ActionPointsAttachWindow = 0.1f;
+
 	// ---- 만화 효과음 글자 (동작별) ----
 
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
@@ -130,8 +158,18 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
 	FFRActionWordSet ParapetJumpWords;
 
+	/** 샘플 Traversal (2026-12-21). 질주 돌입 글자(TURBO!/ZIP!)는 너무 자주 떠서 뺐다. */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
-	FFRActionWordSet SpeedBurstWords;
+	FFRActionWordSet HurdleWords;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FFRActionWordSet VaultWords;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FFRActionWordSet MantleWords;
+
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
+	FFRActionWordSet LedgeGrabWords;
 
 	/** 이 낙하 속도(cm/s) 이상으로 착지해야 착지 글자를 띄운다 (자잘한 착지마다 뜨면 시끄럽다). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords", meta = (ClampMin = "0"))
@@ -184,6 +222,12 @@ private:
 	UFUNCTION()
 	void HandleFallPresentationChanged(bool bActive);
 
+	UFUNCTION()
+	void HandleScoreAdded(const FFRScoreEvent& ScoreEvent);
+
+	void HandleComboEnded();
+	void RefreshScore();
+
 	void HandleMovementEvent(EFRMovementEvent Event, const FFRMovementEventContext& Context);
 	void ShowActionWord(FFRActionWordSet& Set);
 	void ClearRunner();
@@ -194,6 +238,7 @@ private:
 
 	TWeakObjectPtr<UFRRunSubsystem> RunSubsystem;
 	FDelegateHandle DebugRunChangedHandle;
+	FDelegateHandle ComboEndedHandle;
 	EFRRunState CachedRunState = EFRRunState::Ready;
 	/** 마지막으로 표시한 시간 (1/100초). 같으면 글자를 다시 만들지 않는다. */
 	int32 ShownCentiseconds = INDEX_NONE;

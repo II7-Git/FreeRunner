@@ -38,9 +38,17 @@ protected:
 	virtual void NativeOnInitialized() override;
 	virtual void NativeDestruct() override;
 
-	/** 최종 기록 (크게). */
+	/** 최종 기록 시간. */
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> TotalTimeText;
+
+	/** 최종 점수 (크게, 2026-12-21). */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> TotalScoreText;
+
+	/** 점수 내역 "TIME 7,200 + PARKOUR 5,140 (32 MOVES)". */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UTextBlock> ScoreBreakdownText;
 
 	/** 주행 시간·낙하 패널티·보너스 내역. */
 	UPROPERTY(meta = (BindWidget))

@@ -198,6 +198,67 @@ struct FFRRunRecord
 
 	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
 	FDateTime Date;
+
+	/** 최종 점수 = 시간 점수 + 파쿠르 점수 (2026-12-21). 순위 기준. */
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
+	int32 TotalScore = 0;
+
+	/** 최종 기록(TotalTime)을 점수로 바꾼 값. */
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
+	int32 TimeScore = 0;
+
+	/** 파쿠르 동작으로 얻은 점수 (콤보 배율 포함). */
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
+	int32 ActionScore = 0;
+
+	/** 점수를 받은 파쿠르 동작 수. */
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
+	int32 ActionCount = 0;
+
+	/** 점수가 생기기 전(2026-12-21 이전)에 저장된 기록인지. 이 판은 파쿠르 점수를 몰라 시간 점수만 있다. */
+	UPROPERTY(SaveGame, BlueprintReadOnly, Category = "FreeRunner|Run")
+	bool bScored = false;
+};
+
+/** 점수를 주는 파쿠르 동작 (2026-12-21). 값을 기록하지 않으므로 순서는 바꿔도 된다. */
+UENUM(BlueprintType)
+enum class EFRParkourAction : uint8
+{
+	Hurdle UMETA(DisplayName = "Hurdle"),
+	Vault UMETA(DisplayName = "Vault"),
+	Mantle UMETA(DisplayName = "Mantle"),
+	/** 공중·벽 오르기 끝에 가장자리를 잡고 올라섬 (샘플 Catch 몽타주). */
+	LedgeGrab UMETA(DisplayName = "Ledge Grab"),
+	/** 벽 오르기 중 박차기. */
+	ClimbBoost UMETA(DisplayName = "Climb Boost"),
+	WallRun UMETA(DisplayName = "Wall Run"),
+	WallJump UMETA(DisplayName = "Wall Jump"),
+	/** 머리 위에 무언가 있는 곳을 슬라이딩으로 지나감. */
+	Slide UMETA(DisplayName = "Slide"),
+	ParapetJump UMETA(DisplayName = "Parapet Jump"),
+	Count UMETA(Hidden),
+};
+
+/** 파쿠르 점수 한 번 (UFRRunSubsystem::OnScoreAdded). */
+USTRUCT(BlueprintType)
+struct FFRScoreEvent
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "FreeRunner|Run")
+	EFRParkourAction Action = EFRParkourAction::Hurdle;
+
+	/** 이번에 더한 점수 (배율 적용 후). */
+	UPROPERTY(BlueprintReadOnly, Category = "FreeRunner|Run")
+	int32 Points = 0;
+
+	/** 이번 동작에 적용한 콤보 배율. */
+	UPROPERTY(BlueprintReadOnly, Category = "FreeRunner|Run")
+	float Multiplier = 1.f;
+
+	/** 이번 판 파쿠르 점수 합계. */
+	UPROPERTY(BlueprintReadOnly, Category = "FreeRunner|Run")
+	int32 ActionScore = 0;
 };
 
 /** 완료한 판의 결과. */

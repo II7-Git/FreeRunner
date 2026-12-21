@@ -22,8 +22,8 @@ void UFRTitleWidget::SetBestRecord(const FFRRunRecord* Best)
 	}
 	if (Best)
 	{
-		BestText->SetText(
-			FText::FromString(FString::Printf(TEXT("BEST %s"), *FRUIFormat::RaceTime(Best->TotalTime).ToString())));
+		BestText->SetText(FText::FromString(FString::Printf(TEXT("BEST %s PTS  /  %s"),
+			*FRUIFormat::Score(Best->TotalScore), *FRUIFormat::RaceTime(Best->TotalTime).ToString())));
 		BestText->SetVisibility(ESlateVisibility::HitTestInvisible);
 	}
 	else

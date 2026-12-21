@@ -26,6 +26,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FFROnSlideChangedSignature, bool /*bIsSlidin
 /** 벽 차고 점프·난간 박차기 점프처럼 이동 컴포넌트가 직접 띄우는 점프 (효과음 등 연출용). */
 DECLARE_MULTICAST_DELEGATE(FFROnWallJumpedSignature);
 DECLARE_MULTICAST_DELEGATE(FFROnParapetJumpedSignature);
+/** 슬라이딩으로 머리 위 물체 밑을 지나고 있다 (그 물체를 넘긴다). */
+DECLARE_MULTICAST_DELEGATE_OneParam(FFROnSlideUnderCoverSignature, const UPrimitiveComponent* /*Cover*/);
 
 /**
  * FreeRunner 이동 컴포넌트. 파쿠르 동작을 확장한다.
@@ -216,6 +218,9 @@ public:
 	/** 지금(또는 마지막) 벽 달리기 벽의 바깥 법선 (수평). 벽 차고 점프 직후에도 찬 벽의 법선이다. */
 	FVector GetWallRunNormal() const { return WallRunNormal; }
 
+	/** 직전에 오르기·벽 달리기를 한 벽 액터 (착지하면 비워짐). 벽 차고 점프 직후에도 찬 벽이다. */
+	AActor* GetLastWallActor() const { return LastWallActor.Get(); }
+
 	FFROnWallRunStartedSignature OnWallRunStarted;
 	FFROnWallRunEndedSignature OnWallRunEnded;
 	/** 벽 달리기 중 벽을 차고 뛰었다. */
@@ -340,6 +345,13 @@ public:
 	void EndSlide();
 
 	FFROnSlideChangedSignature OnSlideChanged;
+
+	/** 슬라이딩 중 머리 위에 무언가(덕트·물탱크 다리 사이 등)가 있는 곳을 지났다. 한 번의 슬라이딩에 한 번 (점수용). */
+	FFROnSlideUnderCoverSignature OnSlideUnderCover;
+
+	/** 슬라이딩 중 발에서 이 높이 (cm) 안에 머리 위 물체가 있으면 "밑으로 지나감"으로 본다. 서 있는 캡슐(약 180) 아래여야 한다. */
+	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Slide", meta = (ClampMin = "0"))
+	float SlideCoverCheckHeight = 170.f;
 
 	/** 이 속도 이상으로 달릴 때만 슬라이딩을 시작한다 (cm/s). */
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|Slide", meta = (ClampMin = "0"))
@@ -523,6 +535,10 @@ private:
 
 	/** 슬라이딩 중인지와 경과 시간, 다시 시작할 수 있는 월드 시각. */
 	bool bIsSliding = false;
+	/** 이번 슬라이딩에서 머리 위 물체를 이미 찾았다 (찾으면 더 트레이스하지 않는다). */
+	bool bSlideCoverFound = false;
+	/** 머리 위 물체 확인 (슬라이딩 중 한 프레임에 선 트레이스 한 번). */
+	void CheckSlideCover();
 	float SlideElapsed = 0.f;
 	float SlideAvailableTime = 0.f;
 	/** 벽 달리기 상태: 벽 쪽, 벽 바깥 법선(수평), 벽을 따라가는 방향과 속도, 경과 시간, 끝난 이유. */

@@ -860,6 +860,7 @@ bool UFRCharacterMovementComponent::TryStartSlide()
 	}
 
 	bIsSliding = true;
+	bSlideCoverFound = false;
 	SlideElapsed = 0.f;
 	UE_LOG(LogFRMovement, Verbose, TEXT("슬라이딩 시작: 속도 %.0f"), Velocity.Size2D());
 	OnSlideChanged.Broadcast(true);
@@ -876,6 +877,27 @@ void UFRCharacterMovementComponent::EndSlide()
 	SlideAvailableTime = GetWorld()->GetTimeSeconds() + SlideCooldown;
 	UE_LOG(LogFRMovement, Verbose, TEXT("슬라이딩 끝: 속도 %.0f"), Velocity.Size2D());
 	OnSlideChanged.Broadcast(false);
+}
+
+void UFRCharacterMovementComponent::CheckSlideCover()
+{
+	// 찾은 뒤에는 트레이스하지 않으므로 슬라이딩 한 번에 길어야 1초 남짓, 프레임마다 짧은 선 하나다.
+	if (bSlideCoverFound || !UpdatedComponent || SlideCoverCheckHeight <= 0.f)
+	{
+		return;
+	}
+	EnsureWallQueryParams();
+	const FVector Center = UpdatedComponent->GetComponentLocation();
+	const float HalfHeight = CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FVector Top(Center.X, Center.Y, Center.Z - HalfHeight + SlideCoverCheckHeight);
+	FHitResult CoverHit;
+	if (GetWorld()->LineTraceSingleByChannel(CoverHit, Center, Top, ECC_Visibility, WallQueryParams) &&
+		CoverHit.GetComponent())
+	{
+		bSlideCoverFound = true;
+		UE_LOG(LogFRMovement, Verbose, TEXT("슬라이딩: 머리 위 %s 밑을 지남"), *GetNameSafe(CoverHit.GetActor()));
+		OnSlideUnderCover.Broadcast(CoverHit.GetComponent());
+	}
 }
 
 float UFRCharacterMovementComponent::GetMaxSpeed() const
@@ -1016,6 +1038,7 @@ void UFRCharacterMovementComponent::CalcVelocity(
 	}
 
 	SlideElapsed += DeltaTime;
+	CheckSlideCover();
 
 	const FVector Horizontal(Velocity.X, Velocity.Y, 0.f);
 	const float Speed = Horizontal.Size();
