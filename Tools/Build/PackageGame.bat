@@ -18,7 +18,7 @@ setlocal EnableExtensions
 set "CONFIG=%~1"
 if "%CONFIG%"=="" set "CONFIG=Shipping"
 set "ENGINE_VERSION=5.9"
-set "GAME_MAP=/Game/Levels/DefaultLevel"
+set "GAME_MAP=/Game/FreeRunner/Maps/L_FR_Course01"
 for %%I in ("%~dp0..\..") do set "PROJECT_DIR=%%~fI"
 set "PROJECT_FILE=%PROJECT_DIR%\FreeRunner.uproject"
 set "OUT_DIR=%PROJECT_DIR%\Saved\Package"
