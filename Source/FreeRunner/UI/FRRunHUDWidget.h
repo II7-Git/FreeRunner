@@ -134,10 +134,6 @@ protected:
 	UPROPERTY(Transient, meta = (BindWidgetAnimOptional))
 	TObjectPtr<UWidgetAnimation> ComboPopAnim;
 
-	/** 효과 글자가 뜬 뒤 이 시간 (실제 초) 안에 온 점수만 글자 밑에 붙인다 (다른 동작 글자에 엉뚱한 점수가 붙지 않게). */
-	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords", meta = (ClampMin = "0"))
-	float ActionPointsAttachWindow = 0.1f;
-
 	// ---- 만화 효과음 글자 (동작별) ----
 
 	UPROPERTY(EditDefaultsOnly, Category = "FreeRunner|UI|ActionWords")
@@ -229,7 +225,8 @@ private:
 	void RefreshScore();
 
 	void HandleMovementEvent(EFRMovementEvent Event, const FFRMovementEventContext& Context);
-	void ShowActionWord(FFRActionWordSet& Set);
+	/** Action = 이 글자를 띄운 점수 동작 (점수가 없는 글자는 Count). 그 동작의 점수가 오면 글자 밑에 붙인다. */
+	void ShowActionWord(FFRActionWordSet& Set, EFRParkourAction Action = EFRParkourAction::Count);
 	void ClearRunner();
 
 	void RefreshStats();
@@ -253,5 +250,7 @@ private:
 	FDelegateHandle MovementEventHandle;
 	/** 마지막 글자를 띄운 실제 시각과 좌우 (번갈아 놓는다). */
 	double LastActionWordTime = -1000.0;
+	/** 지금 떠 있는 효과 글자의 점수 동작. 슬라이딩처럼 점수가 글자보다 늦게 와도 같은 동작이면 그 글자 밑에 붙인다. */
+	EFRParkourAction ActionWordAction = EFRParkourAction::Count;
 	bool bActionWordRight = true;
 };

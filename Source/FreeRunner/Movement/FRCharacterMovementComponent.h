@@ -221,6 +221,9 @@ public:
 	/** 직전에 오르기·벽 달리기를 한 벽 액터 (착지하면 비워짐). 벽 차고 점프 직후에도 찬 벽이다. */
 	AActor* GetLastWallActor() const { return LastWallActor.Get(); }
 
+	/** 벽 타고 오르기가 가장자리를 잡아 샘플 잡기(Catch_*)로 넘긴 뒤 그 잡기가 아직 끝나지 않았는지. */
+	bool IsCatchingClimbedLedge() const { return LedgeCatchTime >= 0.f; }
+
 	FFROnWallRunStartedSignature OnWallRunStarted;
 	FFROnWallRunEndedSignature OnWallRunEnded;
 	/** 벽 달리기 중 벽을 차고 뛰었다. */

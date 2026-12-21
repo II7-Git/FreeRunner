@@ -177,10 +177,10 @@ void UFRRunHUDWidget::HandleMovementEvent(EFRMovementEvent Event, const FFRMovem
 	switch (Event)
 	{
 	case EFRMovementEvent::WallJumped:
-		ShowActionWord(WallJumpWords);
+		ShowActionWord(WallJumpWords, EFRParkourAction::WallJump);
 		break;
 	case EFRMovementEvent::WallRunStarted:
-		ShowActionWord(WallRunWords);
+		ShowActionWord(WallRunWords, EFRParkourAction::WallRun);
 		break;
 	case EFRMovementEvent::Landed:
 		if (Context.Strength >= HeavyLandWordSpeed)
@@ -189,28 +189,28 @@ void UFRRunHUDWidget::HandleMovementEvent(EFRMovementEvent Event, const FFRMovem
 		}
 		break;
 	case EFRMovementEvent::SlideStarted:
-		ShowActionWord(SlideWords);
+		ShowActionWord(SlideWords, EFRParkourAction::Slide);
 		break;
 	case EFRMovementEvent::ClimbBoosted:
-		ShowActionWord(ClimbBoostWords);
+		ShowActionWord(ClimbBoostWords, EFRParkourAction::ClimbBoost);
 		break;
 	case EFRMovementEvent::ParapetJumped:
-		ShowActionWord(ParapetJumpWords);
+		ShowActionWord(ParapetJumpWords, EFRParkourAction::ParapetJump);
 		break;
 	case EFRMovementEvent::Traversed:
 		switch (Context.Action)
 		{
 		case EFRParkourAction::Hurdle:
-			ShowActionWord(HurdleWords);
+			ShowActionWord(HurdleWords, EFRParkourAction::Hurdle);
 			break;
 		case EFRParkourAction::Vault:
-			ShowActionWord(VaultWords);
+			ShowActionWord(VaultWords, EFRParkourAction::Vault);
 			break;
 		case EFRParkourAction::Mantle:
-			ShowActionWord(MantleWords);
+			ShowActionWord(MantleWords, EFRParkourAction::Mantle);
 			break;
 		case EFRParkourAction::LedgeGrab:
-			ShowActionWord(LedgeGrabWords);
+			ShowActionWord(LedgeGrabWords, EFRParkourAction::LedgeGrab);
 			break;
 		default:
 			break;
@@ -221,7 +221,7 @@ void UFRRunHUDWidget::HandleMovementEvent(EFRMovementEvent Event, const FFRMovem
 	}
 }
 
-void UFRRunHUDWidget::ShowActionWord(FFRActionWordSet& Set)
+void UFRRunHUDWidget::ShowActionWord(FFRActionWordSet& Set, EFRParkourAction Action)
 {
 	const UWorld* World = GetWorld();
 	if (!ActionWordBox || !ActionWordText || Set.Words.Num() == 0 || !World || !IsVisible())
@@ -247,6 +247,7 @@ void UFRRunHUDWidget::ShowActionWord(FFRActionWordSet& Set)
 		return;
 	}
 	LastActionWordTime = Now;
+	ActionWordAction = Action;
 	bActionWordRight = !bActionWordRight;
 	const float Side = bActionWordRight ? 1.f : -1.f;
 	const FVector2D ViewSize =
@@ -451,10 +452,10 @@ void UFRRunHUDWidget::HandleScoreAdded(const FFRScoreEvent& ScoreEvent)
 		}
 	}
 
-	// 이 동작의 효과 글자가 방금 떴으면 그 밑에 점수를 붙인다.
-	const UWorld* World = GetWorld();
-	if (ActionPointsText && ActionWordBox && World && ActionWordBox->GetVisibility() != ESlateVisibility::Collapsed &&
-		World->GetRealTimeSeconds() - LastActionWordTime <= ActionPointsAttachWindow)
+	// 떠 있는 효과 글자가 이 동작의 글자면 그 밑에 점수를 붙인다. 시각이 아니라 동작으로 맞춰서,
+	// 슬라이딩(글자는 시작할 때, 점수는 덮인 곳에 들어갈 때)처럼 늦게 온 점수도 붙고 다른 동작 글자에는 붙지 않는다.
+	if (ActionPointsText && ActionWordBox && ActionWordBox->GetVisibility() != ESlateVisibility::Collapsed &&
+		ActionWordAction == ScoreEvent.Action)
 	{
 		ActionPointsText->SetText(FText::FromString(
 			bCombo ? FString::Printf(TEXT("%s %s"), *Points, *FRUIFormat::Multiplier(ScoreEvent.Multiplier)) : Points));
