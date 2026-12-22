@@ -5,8 +5,11 @@ Unreal Engine 5.9와 C++로 만들었고, 싱글플레이 전용입니다.
 
 ![도시 전경](Docs/Images/hero_city.jpg)
 
-<!-- 플레이 영상: 추가 예정 -->
-> 🎬 플레이 영상은 준비 중입니다.
+### 플레이 영상
+
+[![FreeRunner 플레이 영상](https://img.youtube.com/vi/re8soOh7iwo/maxresdefault.jpg)](https://youtu.be/re8soOh7iwo)
+
+이미지를 누르면 YouTube에서 영상을 볼 수 있습니다.
 
 ---
 
