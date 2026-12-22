@@ -1,7 +1,7 @@
 #!/bin/sh
 # FreeRunner: block direct pushes to main/dev (they only change through GitHub PRs, see CLAUDE.md 3).
-# GitHub branch protection is not available for this private repo on the free plan, so this is the guard.
-# Override for a push the user explicitly asked for: FR_ALLOW_PROTECTED_PUSH=1 git push ...
+# GitHub branch protection also rejects these pushes; this hook stops them earlier, before anything is uploaded.
+# FR_ALLOW_PROTECTED_PUSH=1 git push ... skips this hook only, GitHub still rejects the push while protection is on.
 # Enable once per clone: git config core.hooksPath Tools/Git/hooks
 # This replaces .git/hooks, so it also runs the Git LFS pre-push step (uploads LFS objects).
 
